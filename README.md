@@ -19,6 +19,23 @@ creation with `BadMatch`. Adding multiple screens, other depths, PseudoColor,
 or alternate visuals should update the runtime harness expectations at the same
 time.
 
+## Waiting for X events
+
+`XNextEvent`, `XPeekEvent`, `XMaskEvent`, `XWindowEvent`, `XIfEvent`, and
+`XPeekIfEvent` check the queue, flush on a miss, and wait for a matching
+event. Other events stay in queue order. Link the browser application with
+`-sASYNCIFY=1` to let these calls suspend. A JavaScript caller can await a C
+entry point with `Module.ccall(name, type, argTypes, args, {async: true})`
+when `ccall` is exported. In a build without suspension, a blocking read
+that would have to wait returns `BadImplementation`.
+
+An embedding that owns its event loop can use `XPending` and the
+`XCheck*Event` functions to poll. Set the optional
+`Module.x11WasmEventsQueued` callback to schedule that work after events
+arrive. Enqueues within one JavaScript turn may share a notification.
+Check the queue in the callback because another reader may already have
+consumed the event.
+
 ## Optional window manager
 
 Decoration controls bundle Lucide icons locally. See `THIRD_PARTY_NOTICES.md`

@@ -11,6 +11,54 @@ int localeModifiers;
 int browserDisplay;
 int damageSerial;
 
+static Bool
+IsExpose(Display *display, XEvent *event, XPointer arg)
+{
+    (void)display;
+    (void)arg;
+    return event->type == Expose;
+}
+
+EMSCRIPTEN_KEEPALIVE void
+X11WasmTestPostWaitEvent(int unrelated, int putBack)
+{
+    Display *display = XOpenDisplay(NULL);
+    Window root = DefaultRootWindow(display);
+    XEvent event = {0};
+
+    event.xany.type = unrelated ? ClientMessage : Expose;
+    event.xany.window = root;
+    event.xany.display = display;
+    if (putBack) {
+        XPutBackEvent(display, &event);
+    } else {
+        XSendEvent(display, root, False, NoEventMask, &event);
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestBlockingRead(int mode)
+{
+    Display *display = XOpenDisplay(NULL);
+    XEvent event;
+    int status;
+
+    XSync(display, True);
+    switch (mode) {
+    case 0: status = XNextEvent(display, &event); break;
+    case 1: status = XPeekEvent(display, &event); break;
+    case 2: status = XMaskEvent(display, ExposureMask, &event); break;
+    case 3: status = XWindowEvent(display, DefaultRootWindow(display),
+                ExposureMask, &event); break;
+    case 4: status = XIfEvent(display, &event, IsExpose, NULL); break;
+    default: status = XPeekIfEvent(display, &event, IsExpose, NULL); break;
+    }
+    return status == Success && event.type == Expose
+            && XCheckTypedEvent(display, ClientMessage, &event) == (mode >= 2)
+            && XCheckTypedEvent(display, Expose, &event) == (mode == 1 || mode == 5)
+            && XPending(display) == 0;
+}
+
 static void
 SetStatus(
     const char *text)

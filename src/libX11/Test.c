@@ -7919,10 +7919,8 @@ X11WasmTestXlibApis(void)
     reparentChildrenReturn = NULL;
     BrowserClearEventQueue();
 
-    memset(&structureEvent, 0x7f, sizeof(structureEvent));
     serialBeforeWait = LastKnownRequestProcessed(&x11wasm_browserDisplay.display);
-    if ((XNextEvent(&x11wasm_browserDisplay.display, &structureEvent) != Success)
-	    || (structureEvent.type != 0)
+    if ((XPending(&x11wasm_browserDisplay.display) != 0)
 	    || (LastKnownRequestProcessed(&x11wasm_browserDisplay.display)
 		<= serialBeforeWait)) {
 	goto cleanup;
@@ -7997,9 +7995,8 @@ X11WasmTestXlibApis(void)
     }
     memset(&structureEvent, 0x7f, sizeof(structureEvent));
     serialBeforeWait = LastKnownRequestProcessed(&x11wasm_browserDisplay.display);
-    if ((XWindowEvent(&x11wasm_browserDisplay.display, window, StructureNotifyMask,
-		    &structureEvent) != Success)
-	    || (structureEvent.type != 0)
+    if (XCheckWindowEvent(&x11wasm_browserDisplay.display, window,
+		    StructureNotifyMask, &structureEvent)
 	    || (LastKnownRequestProcessed(&x11wasm_browserDisplay.display)
 		<= serialBeforeWait)
 	    || (XEventsQueued(&x11wasm_browserDisplay.display, QueuedAlready) != 1)) {

@@ -344,6 +344,7 @@ BrowserQueueEventInternal(
     x11wasm_eventQueue[tail].internal = internal;
     x11wasm_eventQueueCount++;
     BrowserUpdateQueueLength();
+    X11WasmJsNotifyEvent();
     return 1;
 }
 

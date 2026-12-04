@@ -380,6 +380,27 @@ BrowserTakeQueuedEventAfterPump(
 	    NULL);
 }
 
+/* A wakeup may be for another window or event type. Recheck after each
+ * enqueue, leaving unmatched events in their original order. */
+static int
+BrowserWaitForQueuedEvent(
+    Display *display,
+    X11WasmQueuedEventPredicate predicate,
+    XPointer arg,
+    int remove,
+    XEvent *event)
+{
+    if (BrowserTakeQueuedEventAfterPump(display, predicate, arg, remove, event)) {
+        return Success;
+    }
+    while (X11WasmJsWaitForEvent()) {
+        if (BrowserTakeQueuedEvent(display, predicate, arg, remove, event, NULL)) {
+            return Success;
+        }
+    }
+    return BadImplementation;
+}
+
 EMSCRIPTEN_KEEPALIVE int
 XEventsQueued(
     Display *display,
@@ -403,38 +424,11 @@ XPending(
 }
 
 int
-BrowserPopEventAfterPump(
-    Display *display,
-    XEvent *event)
-{
-    if (BrowserPopEvent(event, NULL)) {
-	return 1;
-    }
-    (void)XFlush(display);
-    return BrowserPopEvent(event, NULL);
-}
-
-int
-BrowserPopMatchingEventAfterPump(
-    Display *display,
-    Window window,
-    long mask,
-    XEvent *event)
-{
-    if (BrowserPopMatchingEvent(window, mask, event)) {
-	return 1;
-    }
-    (void)XFlush(display);
-    return BrowserPopMatchingEvent(window, mask, event);
-}
-
-int
 XPeekEvent(
     Display *display,
     XEvent *event)
 {
-    (void)BrowserTakeQueuedEventAfterPump(display, NULL, NULL, 0, event);
-    return Success;
+    return BrowserWaitForQueuedEvent(display, NULL, NULL, 0, event);
 }
 
 int
@@ -442,12 +436,7 @@ XNextEvent(
     Display *display,
     XEvent *event)
 {
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
-    }
-    BrowserInitDisplay();
-    (void)BrowserPopEventAfterPump(display, event);
-    return Success;
+    return BrowserWaitForQueuedEvent(display, NULL, NULL, 1, event);
 }
 
 int
@@ -460,9 +449,8 @@ XMaskEvent(
 
     match[0] = (long)None;
     match[1] = mask;
-    (void)BrowserTakeQueuedEventAfterPump(display, BrowserWindowMaskQueuedEvent,
+    return BrowserWaitForQueuedEvent(display, BrowserWindowMaskQueuedEvent,
 	    (XPointer)match, 1, event);
-    return Success;
 }
 
 Bool
@@ -538,9 +526,8 @@ XIfEvent(
 
     userPredicate.predicate = predicate;
     userPredicate.arg = arg;
-    (void)BrowserTakeQueuedEventAfterPump(display, BrowserUserQueuedEvent,
+    return BrowserWaitForQueuedEvent(display, BrowserUserQueuedEvent,
 	    (XPointer)&userPredicate, 1, event);
-    return Success;
 }
 
 Bool
@@ -569,9 +556,8 @@ XPeekIfEvent(
 
     userPredicate.predicate = predicate;
     userPredicate.arg = arg;
-    (void)BrowserTakeQueuedEventAfterPump(display, BrowserUserQueuedEvent,
+    return BrowserWaitForQueuedEvent(display, BrowserUserQueuedEvent,
 	    (XPointer)&userPredicate, 0, event);
-    return Success;
 }
 
 int
@@ -591,6 +577,7 @@ XPutBackEvent(
     x11wasm_eventQueue[x11wasm_eventQueueHead].internal = 0;
     x11wasm_eventQueueCount++;
     BrowserUpdateQueueLength();
+    X11WasmJsNotifyEvent();
     return Success;
 }
 
@@ -601,12 +588,10 @@ XWindowEvent(
     long mask,
     XEvent *event)
 {
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
-    }
-    BrowserInitDisplay();
-    (void)BrowserPopMatchingEventAfterPump(display, window, mask, event);
-    return Success;
+    long match[2] = {(long)window, mask};
+
+    return BrowserWaitForQueuedEvent(display, BrowserWindowMaskQueuedEvent,
+            (XPointer)match, 1, event);
 }
 
 Status

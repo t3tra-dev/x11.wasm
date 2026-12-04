@@ -14,6 +14,32 @@
   const X11WasmMergeInto = mergeInto;
 
   X11WasmMergeInto(X11WasmLibraryManager.library, {
+  $X11WasmEventSignal: { waiters: [], notifyPending: false },
+
+  X11WasmJsWaitForEvent__deps: ["$X11WasmEventSignal"],
+  X11WasmJsWaitForEvent__async: true,
+  X11WasmJsWaitForEvent: function () {
+    if (typeof Asyncify === "undefined") return 0;
+    return Asyncify.handleAsync(() => new Promise((resolve) => {
+      X11WasmEventSignal.waiters.push(resolve);
+    }));
+  },
+
+  X11WasmJsNotifyEvent__deps: ["$X11WasmEventSignal"],
+  X11WasmJsNotifyEvent: function () {
+    const signal = X11WasmEventSignal;
+    if (signal.waiters.length) {
+      for (const wake of signal.waiters.splice(0)) wake(1);
+    }
+    if (!signal.notifyPending && typeof Module["x11WasmEventsQueued"] === "function") {
+      signal.notifyPending = true;
+      queueMicrotask(() => {
+        signal.notifyPending = false;
+        Module["x11WasmEventsQueued"]?.();
+      });
+    }
+  },
+
   X11WasmJsFlush__deps: ["$X11WasmBridge"],
   X11WasmJsFlush: function () {
     return X11WasmBridge.call("flush", []) | 0;

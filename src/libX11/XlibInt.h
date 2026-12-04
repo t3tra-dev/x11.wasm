@@ -1345,18 +1345,10 @@ unsigned int BrowserPointerButtonMask(
 int BrowserPopEvent(
     XEvent *eventPtr,
     int *internalPtr);
-int BrowserPopEventAfterPump(
-    Display *display,
-    XEvent *event);
 int BrowserPopMatchingEvent(
     Window window,
     long mask,
     XEvent *eventPtr);
-int BrowserPopMatchingEventAfterPump(
-    Display *display,
-    Window window,
-    long mask,
-    XEvent *event);
 int BrowserTakeQueuedEvent(
     Display *display,
     X11WasmQueuedEventPredicate predicate,

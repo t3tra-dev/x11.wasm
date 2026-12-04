@@ -356,6 +356,7 @@ interface X11WasmBackend {
 type X11WasmBackendSnapshot = X11WasmBackend;
 
 declare const Module: {
+  x11WasmEventsQueued?: () => void;
   x11WasmBackend?: X11WasmBackend;
   x11WasmCreateBackend?: (module: typeof Module) => unknown;
   x11WasmBridgeDiagnostics?: {
@@ -636,6 +637,8 @@ declare const HEAPU16: Uint16Array;
 declare const HEAP32: Int32Array;
 
 declare const X11WasmBridge: any;
+declare const Asyncify: { handleAsync(fn: () => Promise<number>): unknown };
+declare const X11WasmEventSignal: { waiters: Array<(value: number) => void>; notifyPending: boolean };
 declare function X11WasmDecodeTextRun(utf8: number, length: number): {
   text: string;
   offsets: number[];

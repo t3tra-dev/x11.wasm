@@ -1418,3 +1418,23 @@ test("XIC lookup and IM accessors honor focused input context", async ({
 
   expect(result).toBe(1);
 });
+
+test("blocking Xlib reads yield until a matching enqueue and preserve other events", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const results = await page.evaluate(async () => {
+    const module = /** @type {{ccall: Function, _X11WasmTestPostWaitEvent: Function,
+      x11WasmEventsQueued?: () => void}} */ (/** @type {any} */ (window).Module);
+    const passed = [];
+    let notifications = 0;
+    module.x11WasmEventsQueued = () => { notifications++; };
+    for (let mode = 0; mode < 6; mode++) {
+      if (mode >= 2) setTimeout(() => module._X11WasmTestPostWaitEvent(1, 0), 0);
+      setTimeout(() => module._X11WasmTestPostWaitEvent(0, mode % 2), 15);
+      passed.push(await module.ccall("X11WasmTestBlockingRead", "number",
+        ["number"], [mode], { async: true }));
+    }
+    return { passed, notifications };
+  });
+  expect(results.passed).toEqual([1, 1, 1, 1, 1, 1]);
+  expect(results.notifications).toBeGreaterThanOrEqual(6);
+});

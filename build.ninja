@@ -24,7 +24,7 @@ rule x11wasm_compile_commands
   description = generate x11.wasm compile_commands.json
 
 rule x11wasm_link_browser
-  command = root=$$(pwd) && emcache="$x11wasm_emcache" && case "$$emcache" in /*) ;; *) emcache="$$root/$$emcache";; esac && mkdir -p "$$root/$x11wasm_browser_dist" "$$emcache" && EM_CACHE="$$emcache" emcc "$$root/$x11wasm_browser_main" "$$root/$x11wasm_browser_geometry" "$$root/$x11wasm_browser_manager" "$$root/$x11wasm_browser_manager_focus" "$$root/$x11wasm_lib" --js-library "$$root/$x11wasm_js_library" --pre-js "$$root/$x11wasm_js_pre" --shell-file "$$root/test/browser/shell.html" -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=0 -sERROR_ON_UNDEFINED_SYMBOLS=1 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -o "$$root/$x11wasm_browser_app"
+  command = root=$$(pwd) && emcache="$x11wasm_emcache" && case "$$emcache" in /*) ;; *) emcache="$$root/$$emcache";; esac && mkdir -p "$$root/$x11wasm_browser_dist" "$$emcache" && EM_CACHE="$$emcache" emcc "$$root/$x11wasm_browser_main" "$$root/$x11wasm_browser_geometry" "$$root/$x11wasm_browser_manager" "$$root/$x11wasm_browser_manager_focus" "$$root/$x11wasm_lib" --js-library "$$root/$x11wasm_js_library" --pre-js "$$root/$x11wasm_js_pre" --shell-file "$$root/test/browser/shell.html" -sASYNCIFY=1 -sEXPORTED_RUNTIME_METHODS=ccall -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=0 -sERROR_ON_UNDEFINED_SYMBOLS=1 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -o "$$root/$x11wasm_browser_app"
   description = link x11.wasm browser harness
 
 build build/typecheck-js.stamp: x11wasm_typecheck_js $
