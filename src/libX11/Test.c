@@ -97,6 +97,10 @@ X11WasmTestTextEventLevels(void)
 	    || (XLookupKeysym(&event.xkey, 0) != XK_a)) {
 	goto cleanup;
     }
+    event.xkey.keycode = XKeysymToKeycode(display, XK_Tab);
+    if (XLookupKeysym(&event.xkey, 1) != XK_Tab) {
+	goto cleanup;
+    }
     result = 1;
 cleanup:
     memcpy(x11wasm_browserDisplay.keycodeMap[200], savedMapping, sizeof(savedMapping));
@@ -9804,6 +9808,7 @@ X11WasmTestXlibApis(void)
     queryFontStruct = XLoadQueryFont(&x11wasm_browserDisplay.display,
 	    "-browser-Helvetica-medium-r-normal--18-180-96-96-p-90-iso8859-1");
     if ((queryFontStruct == NULL)
+	    || XLoadQueryFont(&x11wasm_browserDisplay.display, "") != NULL
 	    || !XGetFontProperty(queryFontStruct, pixelSizeAtom,
 		    &fontPropertyValue)
 	    || (fontPropertyValue != 18UL)

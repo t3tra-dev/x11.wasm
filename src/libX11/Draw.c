@@ -1768,6 +1768,9 @@ XLoadQueryFont(
     Display *display,
     _Xconst char *name)
 {
+    if (name == NULL || *name == '\0') {
+        return NULL;
+    }
     Font font;
     X11WasmResource *resourcePtr;
     char *fontName = BrowserFontXLFD(name, 0);

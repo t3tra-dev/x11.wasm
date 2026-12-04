@@ -1839,8 +1839,8 @@ BrowserKeySymForKeycodeLevel(
     if (knownKeySym != NoSymbol) {
 	return knownKeySym;
     }
+    /* A learned single-symbol key (e.g. Tab) keeps its symbol with Shift. */
     if ((keycode <= X11_WASM_MAX_KEYCODE)
-	    && (index == 0)
 	    && (x11wasm_browserDisplay.keycodeMap[keycode][0] != NoSymbol)) {
 	return x11wasm_browserDisplay.keycodeMap[keycode][0];
     }
