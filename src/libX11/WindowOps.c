@@ -1,5 +1,6 @@
 #include "XlibInt.h"
 #include <sys/param.h>
+#include <unistd.h>
 #include <X11/Xresource.h>
 
 typedef struct BrowserXrmEntry {
@@ -63,8 +64,9 @@ char *
 XDisplayName(
     _Xconst char *displayName)
 {
-    return (char *)((displayName != NULL && displayName[0] != '\0')
-	    ? displayName : "browser");
+    if (displayName && *displayName) return (char *)displayName;
+    char *environment = getenv("DISPLAY");
+    return environment && *environment ? environment : "browser";
 }
 
 char *
@@ -1447,12 +1449,27 @@ BrowserGetDefaultDatabase(
     if (display->db != NULL) {
 	return (XrmDatabase)display->db;
     }
+    XrmDatabase database = NULL;
+    const char *home = getenv("HOME");
+    char path[PATH_MAX];
     resources = XResourceManagerString(display);
     if (resources != NULL) {
-	display->db = (struct _XrmHashBucketRec *)XrmGetStringDatabase(
-		resources);
+	database = XrmGetStringDatabase(resources);
+    } else if (home && *home && snprintf(path, sizeof(path), "%s/.Xdefaults", home) < sizeof(path)) {
+	database = XrmGetFileDatabase(path);
     }
-    return (XrmDatabase)display->db;
+
+    const char *environment = getenv("XENVIRONMENT");
+    if (environment) {
+	XrmCombineFileDatabase(environment, &database, True);
+    } else if (home && *home) {
+	char host[256];
+	if (gethostname(host, sizeof(host)) == 0 &&
+		snprintf(path, sizeof(path), "%s/.Xdefaults-%s", home, host) < sizeof(path))
+	    XrmCombineFileDatabase(path, &database, True);
+    }
+    display->db = database;
+    return database;
 }
 
 char *

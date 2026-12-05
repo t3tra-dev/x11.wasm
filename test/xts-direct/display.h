@@ -6,16 +6,42 @@
 
 int xtest_putenv(char *);
 
-#ifdef T_XOpenDisplay
-static void resourceStartup(void)
+#if defined(T_XOpenDisplay) || defined(T_XDisplayString) || defined(T_XGetDefault)
+static void environmentStartup(void)
 {
-    static const unsigned char defaults[] = "xts.foreground: red\n";
     startup();
-    if (Dsp) XChangeProperty(Dsp, DefaultRootWindow(Dsp), XA_RESOURCE_MANAGER, XA_STRING,
-                             8, PropModeReplace, defaults, sizeof(defaults) - 1);
-}
-#define startup resourceStartup
+    if (!Dsp) return;
+    /* These TPs require only the environment and a private filesystem. */
+    if (setenv("DISPLAY", config.display, 1) < 0) {
+        delete("Cannot set DISPLAY for the child program");
+        return;
+    }
+#ifdef T_XGetDefault
+    config.posix_system = tet_thistest >= 3;
+    if (tet_thistest == 5) {
+        char name[256] = ".Xdefaults-";
+        size_t prefix = strlen(name);
+        if (gethostname(name + prefix, sizeof(name) - prefix) != 0 ||
+                rename("/HstXdefaults", name) != 0)
+            delete("Cannot stage the hostname-specific X defaults file");
+    }
+#elif defined(T_XDisplayString)
+    config.posix_system = tet_thistest == 2;
+#else
+    config.posix_system = tet_thistest == 5;
+    static const unsigned char defaults[] = "xts.foreground: red\n";
+    XChangeProperty(Dsp, DefaultRootWindow(Dsp), XA_RESOURCE_MANAGER, XA_STRING,
+                    8, PropModeReplace, defaults, sizeof(defaults) - 1);
 #endif
+}
+#define startup environmentStartup
+#endif
+
+#ifdef T_XCloseDisplay
+_Noreturn void xts_child_exit(int status);
+#define exit xts_child_exit
+#endif
+
 #ifdef T_XSetCloseDownMode
 #include "fonts.h"
 Colormap makecolmap(Display *, Visual *, int);

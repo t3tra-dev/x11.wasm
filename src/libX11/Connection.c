@@ -35,7 +35,7 @@ BrowserClientForId(unsigned long id)
 Display *
 BrowserOpenConnection(const char *name)
 {
-    char *displayName = BrowserDisplayName(name);
+    char *displayName = BrowserDisplayName(XDisplayName(name));
     if (!displayName) return NULL;
     Display *primary = X11WasmGetDisplay(NULL);
     if (primaryState != PrimaryOpen) {
