@@ -1,3 +1,4 @@
+devcntl.c
 crechild.c
 gettime.c
 makecolmap.c

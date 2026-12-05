@@ -28,15 +28,14 @@ const char *reverttoname(int);
 typedef Bool (*Predicate)(Display *, XEvent *, XPointer);
 #endif
 
-#if defined(T_XGrabKeyboard) || defined(T_XGrabPointer) || defined(T_XGrabButton) || defined(T_XGrabKey)
-/* The selected assertions never inject input or modify the modifier map.
- * Device injection helpers appear only in unused upstream helper functions.
- * Leave them undefined so a test requiring XTEST cannot silently use a stub. */
 int getkeycode(Display *);
 void keypress(Display *, int);
 void keyrel(Display *, int);
 void modpress(Display *, unsigned int);
 void modrel(Display *, unsigned int);
 void buttonpress(Display *, unsigned int);
-static void restoredevstate(void) {}
-#endif
+void buttonrel(Display *, unsigned int);
+void restoredevstate(void);
+int noext(int);
+int nbuttons(void);
+const char *alloweventmodename(int);
