@@ -140,64 +140,82 @@
   }
 
   /**
-   * Return the X pixels in one row of a disk. A pixel exactly on the
-   * circumference belongs to the disk on the left and at the top.
+   * Return the X pixels in one row of an ellipse, including the left and
+   * top boundaries and excluding the right and bottom boundaries.
    * @param {number} cx
-   * @param {number} radius
+   * @param {number} radiusX
+   * @param {number} radiusY
    * @param {number} offset Y relative to the center
    * @returns {[number, number]}
    */
-  function diskSpan(cx, radius, offset) {
-    const halfSpan = Math.sqrt(radius * radius - offset * offset);
-    const left = Math.ceil(cx - halfSpan);
-    const right = halfSpan === 0 ? Math.floor(cx) + 1 : Math.ceil(cx + halfSpan);
+  function ellipseSpan(cx, radiusX, radiusY, offset) {
+    const halfSpan = Math.sqrt(radiusY * radiusY - offset * offset) * radiusX / radiusY;
+    const tolerance = Number.EPSILON * (Math.abs(cx) + radiusX) * 4;
+    const left = Math.ceil(cx - halfSpan - tolerance);
+    const right = halfSpan === 0 ? Math.floor(cx) + 1 : Math.ceil(cx + halfSpan - tolerance);
     return [left, right];
   }
 
   /**
-   * Scan-convert a solid circular stroke at integer X pixel centers.
-   * The two butt-cap planes select a wedge of the annulus, or its
-   * complement for a sweep greater than 180 degrees.
+   * Scan-convert a filled arc or a solid circular stroke at integer X
+   * pixel centers. Pie slices and butt caps use two radial half-planes.
+   * A chord instead cuts the ellipse along the line between the endpoints.
    * @param {number} cx
    * @param {number} cy
-   * @param {number} radius
-   * @param {number} lineWidth
+   * @param {number} radiusX
+   * @param {number} radiusY
+   * @param {number} lineWidth Zero for a filled arc
    * @param {number} angle1
    * @param {number} angle2
+   * @param {boolean} pieSlice
    * @param {number} canvasWidth
    * @param {number} canvasHeight
    */
-  function circularArcPixels(cx, cy, radius, lineWidth, angle1, angle2,
-    canvasWidth, canvasHeight) {
+  function arcPixels(cx, cy, radiusX, radiusY, lineWidth, angle1, angle2,
+    pieSlice, canvasWidth, canvasHeight) {
     const path = new Path2D();
-    const outer = radius + lineWidth / 2;
-    const inner = Math.max(0, radius - lineWidth / 2);
+    const outerX = radiusX + lineWidth / 2;
+    const outerY = radiusY + lineWidth / 2;
+    const inner = lineWidth ? Math.max(0, radiusX - lineWidth / 2) : 0;
     const turn = 360 * 64;
     const full = Math.abs(angle2) >= turn;
-    const complement = !full && Math.abs(angle2) > turn / 2;
+    const complement = pieSlice && !full && Math.abs(angle2) > turn / 2;
     const start = angle2 < 0 ? angle1 + angle2 : angle1;
     const end = start + Math.abs(angle2);
-    const angles = complement ? [end, start + turn / 2] : [start, end + turn / 2];
-    const cuts = full ? [] : angles.map(angle => {
+    const endpoints = [start, end].map(angle => {
       const theta = (angle % turn) * (2 * Math.PI / turn);
-      const dx = Math.cos(theta), dy = -Math.sin(theta);
-      // A horizontal cut has no X intercept.
       return {
-        dx: Math.abs(angle % (turn / 2)) === turn / 4 ? 0 : dx,
-        dy: angle % (turn / 2) === 0 ? 0 : dy,
+        x: Math.abs(angle % (turn / 2)) === turn / 4 ? 0 : radiusX * Math.cos(theta),
+        y: angle % (turn / 2) === 0 ? 0 : -radiusY * Math.sin(theta),
       };
     });
+    const [a, b] = endpoints;
+    const cuts = [];
+    if (!full && pieSlice) {
+      const [first, last] = complement ? [b, a] : [a, b];
+      cuts.push({x: cx, y: cy, dx: first.x, dy: first.y},
+        {x: cx, y: cy, dx: -last.x, dy: -last.y});
+    } else if (!full) {
+      // Symmetric endpoints give exactly horizontal/vertical chords.
+      const tolerance = 8 * Number.EPSILON;
+      const dx = a.x - b.x, dy = a.y - b.y;
+      cuts.push({x: cx + b.x, y: cy + b.y,
+        dx: Math.abs(dx) < tolerance * radiusX ? 0 : dx,
+        dy: Math.abs(dy) < tolerance * radiusY ? 0 : dy});
+    }
 
-    const bottom = Math.min(canvasHeight, cy + outer);
-    for (let y = Math.max(0, Math.ceil(cy - outer)); y < bottom; y++) {
+    const bottom = Math.min(canvasHeight, cy + outerY);
+    for (let y = Math.max(0, Math.ceil(cy - outerY)); y < bottom; y++) {
       const offset = y - cy;
       let wedgeLeft = 0;
       let wedgeRight = canvasWidth;
-      for (const {dx, dy} of cuts) {
+      for (const cut of cuts) {
+        const {dx, dy} = cut;
+        const row = y - cut.y;
         if (dy === 0) {
-          if (dx * offset > 0 || (offset === 0 && dx > 0)) wedgeRight = 0;
+          if (dx * row > 0 || (row === 0 && dx > 0)) wedgeRight = 0;
         } else {
-          const limit = cx + offset * dx / dy;
+          const limit = cut.x + row * dx / dy;
           // Preserve an integral intersection after the trig round trip.
           const tolerance = Number.EPSILON * 8 * (Math.abs(cx) + Math.abs(limit) + 1);
           const edge = Math.ceil(limit - tolerance);
@@ -206,10 +224,10 @@
         }
       }
 
-      const [outerLeft, outerRight] = diskSpan(cx, outer, offset);
+      const [outerLeft, outerRight] = ellipseSpan(cx, outerX, outerY, offset);
       const spans = [[outerLeft, outerRight]];
       if (inner > 0 && offset >= -inner && offset < inner) {
-        const [innerLeft, innerRight] = diskSpan(cx, inner, offset);
+        const [innerLeft, innerRight] = ellipseSpan(cx, inner, inner, offset);
         spans[0][1] = innerLeft;
         spans.push([innerRight, outerRight]);
       }
@@ -1345,9 +1363,6 @@
       const strokeWidth = positiveInt(lineWidth, 1);
       const drawArcPath = (drawContext = context) => {
         drawContext.beginPath();
-        if (fill && pieSlice && !full) {
-          drawContext.moveTo(centerX, centerY);
-        }
         drawContext.ellipse(
           centerX,
           centerY,
@@ -1370,28 +1385,16 @@
       /** @type {boolean | null} */
       let changed = false;
       if (fill) {
-        changed = this.rasterDrawShape(
-          context,
-          bounds,
-          (drawContext) => {
-            drawArcPath(drawContext);
-            drawContext.fillStyle = this.paintStyleForPixel(drawContext, pixel);
-            if (!full) {
-              drawContext.closePath();
-            }
-            drawContext.fill();
-          },
-        );
+        const pixels = arcPixels(centerX, centerY, radiusX, radiusY, 0, angle1,
+          angle2, pieSlice, context.canvas.width, context.canvas.height);
+        const fillPath = (drawContext = context) => {
+          drawContext.fillStyle = this.paintStyleForPixel(drawContext, pixel);
+          drawContext.fill(pixels);
+        };
+        changed = this.rasterDrawShape(context, bounds, fillPath);
         if (changed === null) {
           this.withCurrentClip(context, () => {
-            this.withCurrentDrawStyle(context, () => {
-              drawArcPath();
-              context.fillStyle = this.paintStyleForPixel(context, pixel);
-              if (!full) {
-                context.closePath();
-              }
-              context.fill();
-            });
+            this.withCurrentDrawStyle(context, fillPath);
           });
           changed = true;
         }
@@ -1400,8 +1403,8 @@
         const useCircularPixels = width === height && lineWidth > 0 &&
           style.lineStyle === LINE_SOLID &&
           (full || lineCapForStyle(style.capStyle) === "butt");
-        const pixels = useCircularPixels ? circularArcPixels(centerX, centerY,
-          radiusX, strokeWidth, angle1, angle2, context.canvas.width, context.canvas.height) : null;
+        const pixels = useCircularPixels ? arcPixels(centerX, centerY, radiusX,
+          radiusY, strokeWidth, angle1, angle2, true, context.canvas.width, context.canvas.height) : null;
         const strokePath = (drawContext = context) => {
           if (pixels) {
             drawContext.fillStyle = drawContext.strokeStyle;
