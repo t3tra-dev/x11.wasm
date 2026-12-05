@@ -4,7 +4,7 @@
 #include "XIFeedback.h"
 
 typedef struct {
-    Time time;
+    int64_t time;
     int axes[BrowserXIAxes];
 } MotionSample;
 
@@ -24,6 +24,31 @@ typedef struct {
     XValuatorState axes;
     int values[BrowserXIAxes];
 } PointerStateReply;
+
+/* A timestamp on the wire names the nearest 32-bit epoch. No input can
+ * precede the first epoch of this server's lifetime. */
+static int64_t motionClock;
+static int haveMotionClock;
+
+static int64_t
+ResolveMotionTime(Time time, int64_t now)
+{
+    return time == CurrentTime ? now : now + (int32_t)((uint32_t)time - (uint32_t)now);
+}
+
+static int64_t
+MotionClock(void)
+{
+    uint32_t now = BrowserRequestEffectiveTime(CurrentTime);
+    if (!haveMotionClock) {
+        haveMotionClock = 1;
+        motionClock = now;
+    } else {
+        int64_t observed = ResolveMotionTime(now, motionClock);
+        if (observed > motionClock) motionClock = observed;
+    }
+    return motionClock;
+}
 
 static int coreAxes[2] = {0, 1};
 static DeviceState devices[BROWSER_XI_KEYBOARD + 1];
@@ -59,6 +84,7 @@ Require(Display *d, XDevice *dev, int minor, int pointer)
 void
 BrowserXIDeviceReset(void)
 {
+    haveMotionClock = 0;
     BrowserXIResetInput();
     coreAxes[0] = 0;
     coreAxes[1] = 1;
@@ -121,7 +147,8 @@ BrowserXIDeviceSetPosition(XID id, int x, int y, Time time)
     int coords[] = { x, y };
     if (!s || !BrowserXiIsPointer(id)) return;
     sample = &s->motion[s->motionNext];
-    sample->time = BrowserRequestEffectiveTime(time);
+    sample->time = ResolveMotionTime(time, MotionClock());
+    if (sample->time > motionClock) motionClock = sample->time;
     for (int i = 0; i < BrowserXIAxes; i++) {
         int64_t v = coords[i];
         if (s->mode == Relative) v -= s->position[i];
@@ -341,15 +368,16 @@ XGetDeviceMotionEvents(Display *d, XDevice *dev, Time start, Time stop,
     if (mode) *mode = s->mode;
     if (axes) *axes = BrowserXIAxes;
     BrowserXIResetMotionHint(d, dev->device_id);
-    Time now = BrowserRequestEffectiveTime(CurrentTime);
-    if (!stop || (int32_t)(stop - now) > 0) stop = now;
-    if ((start && (int32_t)(start - stop) > 0) || !s->motionCount) return NULL;
+    int64_t now = MotionClock();
+    int64_t first = ResolveMotionTime(start, now);
+    int64_t last = ResolveMotionTime(stop, now);
+    if (last > now) last = now;
+    if (first < 0 || first > last || !s->motionCount) return NULL;
     for (unsigned int i = 0; i < s->motionCount; i++) {
         unsigned int at = (s->motionNext + X11_WASM_MOTION_BUFFER_SIZE - s->motionCount + i)
                 % X11_WASM_MOTION_BUFFER_SIZE;
         MotionSample *sample = &s->motion[at];
-        if ((start && (int32_t)(sample->time - start) < 0) ||
-                (int32_t)(sample->time - stop) > 0) continue;
+        if (sample->time < first || sample->time > last) continue;
         if (!result) {
             result = malloc(s->motionCount * (sizeof(*result) + sizeof(sample->axes)));
             if (!result) {
@@ -357,7 +385,7 @@ XGetDeviceMotionEvents(Display *d, XDevice *dev, Time start, Time stop,
                 return NULL;
             }
         }
-        result[n].time = sample->time;
+        result[n].time = (uint32_t)sample->time;
         result[n].data = (int *)(result + s->motionCount) + n * BrowserXIAxes;
         memcpy(result[n].data, sample->axes, sizeof(sample->axes));
         n++;
