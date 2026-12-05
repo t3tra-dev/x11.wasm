@@ -372,80 +372,39 @@ BrowserPaintArcAt(Drawable target, unsigned long pixel, int dx, int dy, void *sh
             arc->pieSlice, arc->lineWidth);
 }
 
-static int
-BrowserDrawArc(
-    Display **displayPtr,
-    Drawable drawable,
-    GC gc,
-    int x,
-    int y,
-    unsigned int width,
-    unsigned int height,
-    int angle1,
-    int angle2,
-    unsigned char requestCode)
+static X11WasmResource *
+BrowserArcDrawable(Display **display, Drawable drawable, GC gc)
 {
-    X11WasmResource *resourcePtr = BrowserDrawableResourceOrError(displayPtr,
-	    drawable, requestCode);
-    unsigned int lineWidth;
-    int pad;
-
-    if (resourcePtr == NULL) {
-	return 0;
-    }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
-	return 0;
-    }
-    if (!BrowserValidateDrawableDimensions(displayPtr, width, height,
-	    requestCode)) {
-	return 0;
-    }
-    lineWidth = BrowserGCLineWidth(gc);
-    pad = (int)((lineWidth + 1U) / 2U) + 1;
-    BrowserApplyGCStyle(gc);
-    BrowserApplyGCClip(gc, drawable);
-    PaintArc arc = {x, y, width, height, angle1, angle2, 0, 0, gc ? gc->line_width : 0};
-    BrowserPaintOnTargets(resourcePtr, gc, gc, BrowserGCPixel(gc), x - pad, y - pad,
-            width + 2 * pad, height + 2 * pad, BrowserPaintArcAt, &arc);
-    BrowserMarkResourceDamage(resourcePtr, x - pad, y - pad,
-	    width + (unsigned int)(pad * 2),
-	    height + (unsigned int)(pad * 2));
-    return 1;
+    X11WasmResource *resource = BrowserDrawableResourceOrError(display, drawable, X11_WASM_XREQ_POLY_ARC);
+    if (!resource || !BrowserDrawableGCDepthMatchesOrError(display, resource, drawable,
+                                                           gc, X11_WASM_XREQ_POLY_ARC))
+        return NULL;
+    return resource;
 }
 
 int XDrawArc(Display *d, Drawable dr, GC g, int x, int y, unsigned int w,
-	unsigned int h, int a1, int a2)
+        unsigned int h, int a1, int a2)
 {
-    if (!BrowserDrawArc(&d, dr, g, x, y, w, h, a1, a2,
-	    X11_WASM_XREQ_POLY_ARC)) {
-	return Success;
-    }
+    X11WasmResource *resource = BrowserArcDrawable(&d, dr, g);
+    if (!resource || !BrowserValidateDrawableDimensions(&d, w, h, X11_WASM_XREQ_POLY_ARC))
+        return Success;
+    const int turn = 360 * 64;
+    if (a2 > turn) a2 = turn;
+    if (a2 < -turn) a2 = -turn;
+    XArc arc = {x, y, w, h, a1 % turn, a2};
+    BrowserStrokeArcs(resource, g, &arc, 1);
     return XNoOp(d);
 }
-int XDrawArcs(Display *d, Drawable dr, GC g, XArc *a, int n)
-{
-    int i;
 
-    if ((a == NULL) || (n <= 0)) {
-	return Success;
-    }
-    if (BrowserDrawableResourceOrError(&d, dr,
-	    X11_WASM_XREQ_POLY_ARC) == NULL) {
-	return Success;
-    }
-    if (!BrowserOptionalGCOrError(&d, g, X11_WASM_XREQ_POLY_ARC)) {
-	return Success;
-    }
-    for (i = 0; i < n; i++) {
-	if (!BrowserDrawArc(&d, dr, g, a[i].x, a[i].y, a[i].width,
-		a[i].height, a[i].angle1, a[i].angle2,
-		X11_WASM_XREQ_POLY_ARC)) {
-	    return Success;
-	}
-    }
+int XDrawArcs(Display *d, Drawable dr, GC g, XArc *arcs, int count)
+{
+    if (!arcs || count <= 0) return Success;
+    X11WasmResource *resource = BrowserArcDrawable(&d, dr, g);
+    if (!resource) return Success;
+    BrowserStrokeArcs(resource, g, arcs, count);
     return XNoOp(d);
 }
+
 typedef struct { double x, y; } StrokePoint;
 typedef struct {
     int y, left, right, odd;

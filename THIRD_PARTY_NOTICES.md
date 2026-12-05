@@ -13,6 +13,14 @@ repository.
 in `LICENSES/X11.txt`.
 
 
+## Arc rasterization
+
+`src/libX11/ArcWide.c` and `ArcThin.c` adapt the machine-independent
+`miarc.c`, `mifillarc.h`, `mizerarc.c`, and `mizerarc.h` from X.Org
+xserver 21.1.16. The Open Group and Digital Equipment Corporation notices
+are reproduced in `LICENSES/X11.txt`. The source archive is available
+from [X.Org](https://www.x.org/releases/individual/xserver/xorg-server-21.1.16.tar.xz).
+
 ## X11 Public Headers
 
 The public headers under `include/X11/` include X11 material also distributed
