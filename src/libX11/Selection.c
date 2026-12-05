@@ -1373,11 +1373,12 @@ BrowserResourceIsVisible(
     return 0;
 }
 
-X11WasmResource *
-BrowserFindTopVisibleChildAt(
+static X11WasmResource *
+BrowserTopChildAt(
     X11WasmResource *parentPtr,
     int x,
-    int y)
+    int y,
+    int includeInputOnly)
 {
     X11WasmResource *childPtr;
 
@@ -1388,6 +1389,7 @@ BrowserFindTopVisibleChildAt(
     for (childPtr = parentPtr->lastChildPtr; childPtr != NULL;
 	    childPtr = childPtr->prevSiblingPtr) {
 	if ((childPtr->type != X11_WASM_RESOURCE_WINDOW)
+		|| (!includeInputOnly && childPtr->c_class == InputOnly)
 		|| !BrowserResourceIsVisible(childPtr)) {
 	    continue;
 	}
@@ -1398,6 +1400,29 @@ BrowserFindTopVisibleChildAt(
 	}
     }
     return NULL;
+}
+
+X11WasmResource *
+BrowserFindTopVisibleChildAt(X11WasmResource *parent, int x, int y)
+{
+    return BrowserTopChildAt(parent, x, y, True);
+}
+
+/* Resolve a pixel on the visible surface, using the same stacking order as
+ * pointer hit testing. InputOnly windows have no drawable surface. */
+X11WasmResource *
+BrowserPointDrawable(X11WasmResource *window, int *x, int *y)
+{
+    X11WasmResource *child;
+    while ((child = BrowserTopChildAt(window, *x, *y, False)) != NULL) {
+        *x -= child->x + (int)child->borderWidth;
+        *y -= child->y + (int)child->borderWidth;
+        if (child->depth != window->depth || *x < 0 || *y < 0 ||
+                (unsigned)*x >= child->width || (unsigned)*y >= child->height)
+            return NULL;
+        window = child;
+    }
+    return window;
 }
 
 Window
