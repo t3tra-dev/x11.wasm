@@ -107,6 +107,7 @@ void WireError(X11WasmWire *w, int code, uint32_t value)
         p[1] = code;
         WirePut16(w, p + 2, w->sequence);
         WirePut32(w, p + 4, value);
+        WirePut16(w, p + 8, w->minor);
         p[10] = w->opcode;
     }
 }
@@ -289,6 +290,7 @@ static int ServiceClient(X11WasmWire *w)
             WireDrainEvents(w);
             w->sequence++;
             w->opcode = request[0];
+            w->minor = w->opcode >= 128 ? request[1] : 0;
             w->requestError = 0;
             if (WireU16(w, request + 2)) {
                 WireDispatch(w, request, frame);
