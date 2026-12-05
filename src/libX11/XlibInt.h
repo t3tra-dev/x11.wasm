@@ -602,6 +602,8 @@ X11WasmResource *BrowserPointDrawable(X11WasmResource *window, int *x, int *y);
 X11WasmResource *BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y,
         int *width, int *height);
 void BrowserApplyGCStyleAt(GC gc, int offsetX, int offsetY);
+void BrowserPaintStyledRectangle(X11WasmResource *resource, GC gc, GC style, unsigned long pixel,
+        int x, int y, unsigned int width, unsigned int height);
 void BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
         int x, int y, unsigned int width, unsigned int height);
 void BrowserApplyGCStyle(
@@ -1038,8 +1040,8 @@ int BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int
         XFontStruct **metrics);
 void BrowserLoadBdfFont(Display *display, const char *name, X11WasmResource *font);
 void BrowserFreeBdfBitmaps(struct BrowserBdfBitmaps *bitmaps);
-int BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long pixel,
-        int x, int y, const unsigned char *text, int count, int twoByte, int draw);
+int BrowserBdfGlyphRun(const X11WasmResource *font, X11WasmResource *target, GC gc, GC style,
+        int x, int y, const unsigned char *text, int count, int twoByte);
 int BrowserBdfFontHasGlyph(const XFontStruct *metrics, unsigned int code);
 XFontStruct *BrowserCopyFontMetrics(const XFontStruct *source, Font fid);
 int BrowserFontPatternMatches(

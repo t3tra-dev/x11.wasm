@@ -339,8 +339,8 @@ LookupGlyph(const X11WasmResource *font, unsigned int code)
 
 /* Core text uses font encoding indices, including embedded zero bytes. */
 int
-BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long pixel,
-        int x, int y, const unsigned char *text, int count, int twoByte, int draw)
+BrowserBdfGlyphRun(const X11WasmResource *font, X11WasmResource *target, GC gc, GC style,
+        int x, int y, const unsigned char *text, int count, int twoByte)
 {
     int advance = 0;
     for (int i = 0; i < count; i++) {
@@ -349,7 +349,7 @@ BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long
         const BdfGlyph *glyph = LookupGlyph(font, code);
         if (!glyph) continue;
         const XCharStruct *c = &glyph->metrics;
-        if (draw && glyph->bitmap) {
+        if (target && glyph->bitmap) {
             int width = c->rbearing - c->lbearing;
             int stride = (width + 7) / 8;
             for (int row = 0; row < c->ascent + c->descent; row++) {
@@ -360,9 +360,9 @@ BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long
                     int right = left;
                     while (right < width && (bits[right / 8] & (0x80 >> (right % 8)))) right++;
                     if (right > left) {
-                        X11WasmJsDrawRectangle(BrowserJsXId(drawable), pixel,
+                        BrowserPaintStyledRectangle(target, gc, style, gc->foreground,
                                 x + advance + c->lbearing + left, y - c->ascent + row,
-                                right - left, 1, 1);
+                                right - left, 1);
                     }
                     left = right;
                 }

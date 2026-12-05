@@ -561,7 +561,7 @@ BrowserStrokeCap(StrokeRaster *raster, StrokePoint p, StrokePoint direction,
  * the backing surface of the topmost visible InputOutput child at each
  * point, while clip masks and patterns keep the original drawable origin. */
 void
-BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
+BrowserPaintStyledRectangle(X11WasmResource *resource, GC gc, GC style, unsigned long pixel,
         int x, int y, unsigned int width, unsigned int height)
 {
     if (!gc || gc->subwindow_mode != IncludeInferiors || !resource->firstChildPtr) {
@@ -585,7 +585,7 @@ BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixe
             int tx = col, ty = row, run = (int)right - col;
             X11WasmResource *target = BrowserDrawableRectangle(resource, &tx, &ty, &run, NULL);
             if (target) {
-                BrowserApplyGCStyleAt(gc, tx - col, ty - row);
+                BrowserApplyGCStyleAt(style, tx - col, ty - row);
                 BrowserApplyGCClipAt(gc, target->id, tx - col, ty - row);
                 X11WasmJsDrawRectangle(BrowserJsXId(target->id), pixel, tx, ty, run, band, 1);
                 if (target != resource) BrowserMarkResourceDamage(target, tx, ty, run, band);
@@ -594,8 +594,15 @@ BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixe
         }
         row += band;
     }
-    BrowserApplyGCStyle(gc);
+    BrowserApplyGCStyle(style);
     BrowserApplyGCClip(gc, resource->id);
+}
+
+void
+BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
+        int x, int y, unsigned int width, unsigned int height)
+{
+    BrowserPaintStyledRectangle(resource, gc, gc, pixel, x, y, width, height);
 }
 
 static int
@@ -2966,17 +2973,14 @@ X11WasmDrawTextInContext(
 }
 
 /* ImageText always uses GXcopy and FillSolid. Clip and plane masks still apply. */
-static void
-ApplyImageTextStyle(GC gc)
+static GC
+ImageTextStyle(GC gc, X11WasmGC *effective)
 {
-    if (gc) {
-        X11WasmGC effective = *(X11WasmGC *)gc;
-        effective.values.function = GXcopy;
-        effective.values.fill_style = FillSolid;
-        BrowserApplyGCStyle(&effective.values);
-    } else {
-        BrowserApplyGCStyle(NULL);
-    }
+    if (!gc) return NULL;
+    *effective = *(X11WasmGC *)gc;
+    effective->values.function = GXcopy;
+    effective->values.fill_style = FillSolid;
+    return &effective->values;
 }
 
 int
@@ -3017,11 +3021,12 @@ BrowserDrawUtf8ImageString(
 		&ascent, &descent);
     }
     width = BrowserFontResourceTextWidth(fontPtr, charWidth, utf8, length);
-    ApplyImageTextStyle(gc);
+    X11WasmGC effective;
+    GC style = ImageTextStyle(gc, &effective);
+    BrowserApplyGCStyle(style);
     BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsDrawRectangle(BrowserJsXId(drawable),
-	    (gc != NULL) ? gc->background : 0, x, y - ascent,
-	    (unsigned int)width, (unsigned int)(ascent + descent), 1);
+    BrowserPaintStyledRectangle(resourcePtr, gc, style, gc ? gc->background : 0,
+            x, y - ascent, (unsigned int)width, (unsigned int)(ascent + descent));
     (void)X11WasmJsDrawText(BrowserJsXId(drawable), BrowserGCPixel(gc), x, y,
 	    utf8, length);
     BrowserMarkResourceDamage(resourcePtr, x, y - ascent,
@@ -3043,18 +3048,17 @@ DrawCoreString(Display *display, Drawable drawable, GC gc, int x, int y,
         X11WasmResource *target = BrowserDrawableResourceOrError(&display, drawable, request);
         if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
             return Success;
+        X11WasmGC effective;
+        GC style = image ? ImageTextStyle(gc, &effective) : gc;
+        BrowserApplyGCStyle(style);
         BrowserApplyGCClip(gc, drawable);
         if (image) {
-            int width = BrowserBdfGlyphRun(font, drawable, 0, x, y, text, count, twoByte, 0);
-            ApplyImageTextStyle(gc);
-            X11WasmJsDrawRectangle(BrowserJsXId(drawable), gc->background,
+            int width = BrowserBdfGlyphRun(font, NULL, gc, style, x, y, text, count, twoByte);
+            BrowserPaintStyledRectangle(target, gc, style, gc->background,
                     width < 0 ? x + width : x, y - font->bdfMetrics->ascent,
-                    abs(width), font->bdfMetrics->ascent + font->bdfMetrics->descent, 1);
-        } else {
-            BrowserApplyGCStyle(gc);
+                    abs(width), font->bdfMetrics->ascent + font->bdfMetrics->descent);
         }
-        int width = BrowserBdfGlyphRun(font, drawable, gc->foreground, x, y,
-                text, count, twoByte, 1);
+        int width = BrowserBdfGlyphRun(font, target, gc, style, x, y, text, count, twoByte);
         BrowserMarkResourceDamage(target, 0, 0, target->width, target->height);
         if (advance) *advance = width;
         return Success;
