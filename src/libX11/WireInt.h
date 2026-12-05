@@ -18,7 +18,7 @@ struct X11WasmWire {
     unsigned long sequence;
     uint32_t base;
     int ready, msb, failed, requestError;
-    unsigned char opcode;
+    unsigned char opcode, minor;
 };
 
 uint16_t WireU16(const X11WasmWire *, const unsigned char *);

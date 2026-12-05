@@ -7,6 +7,50 @@ static void StatusReply(X11WasmWire *w, int status)
         reply[1] = status;
 }
 
+static void QueryExtension(X11WasmWire *w, const unsigned char *name, size_t size)
+{
+    unsigned char *reply = WireReply(w, 0);
+    if (!reply)
+        return;
+    for (size_t i = 0; i < x11wasm_browserExtensionCount; ++i) {
+        const X11WasmExtensionInfo *ext = &x11wasm_browserExtensions[i];
+        if (ext->wire && strlen(ext->name) == size && !memcmp(name, ext->name, size)) {
+            reply[8] = True;
+            reply[9] = ext->majorOpcode;
+            reply[10] = ext->firstEvent;
+            reply[11] = ext->firstError;
+            return;
+        }
+    }
+}
+
+static void ListExtensions(X11WasmWire *w)
+{
+    size_t bytes = 0;
+    unsigned int count = 0;
+    for (size_t i = 0; i < x11wasm_browserExtensionCount; ++i) {
+        const X11WasmExtensionInfo *ext = &x11wasm_browserExtensions[i];
+        if (ext->wire) {
+            bytes += 1 + strlen(ext->name);
+            ++count;
+        }
+    }
+    unsigned char *reply = WireReply(w, bytes);
+    if (!reply)
+        return;
+    reply[1] = count;
+    unsigned char *name = reply + 32;
+    for (size_t i = 0; i < x11wasm_browserExtensionCount; ++i) {
+        const X11WasmExtensionInfo *ext = &x11wasm_browserExtensions[i];
+        if (ext->wire) {
+            size_t len = strlen(ext->name);
+            *name++ = len;
+            memcpy(name, ext->name, len);
+            name += len;
+        }
+    }
+}
+
 void WireControl(X11WasmWire *w, const unsigned char *p, size_t n)
 {
     Display *d = w->display;
@@ -118,10 +162,10 @@ void WireControl(X11WasmWire *w, const unsigned char *p, size_t n)
     }
     case X_QueryExtension:
         if (WireTail(w, n, 8, U16(4), 1))
-            (void)WireReply(w, 0);
+            QueryExtension(w, p + 8, U16(4));
         return;
     case X_ListExtensions:
-        (void)WireReply(w, 0);
+        ListExtensions(w);
         return;
     case X_ChangeKeyboardMapping: {
         size_t count = (size_t)p[1] * p[5];
