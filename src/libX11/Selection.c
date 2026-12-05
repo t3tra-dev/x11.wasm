@@ -1767,7 +1767,7 @@ BrowserQueueKeyEventFieldsToTarget(
     }
     event.xkey.keycode = resolvedKeycode;
     event.xkey.same_screen = True;
-    Bool wasDown = testKey && BrowserKeycodeIsDown(resolvedKeycode);
+    Bool wasDown = testKey && BrowserKeycodeIsDown(resolvedKeycode, x11wasm_browserDisplay.keymap);
     BrowserUpdateKeymapState(resolvedKeycode, type == KeyPress);
     if (testKey) BrowserApplyTestModifier(resolvedKeycode, type == KeyPress, wasDown);
     forceTarget = BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
