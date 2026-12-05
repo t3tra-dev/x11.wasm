@@ -2565,6 +2565,37 @@ BrowserWindowResizeIsRedirected(
 	    && (resourcePtr->height != (unsigned int)changes->height));
 }
 
+/* With no background, mapping leaves the existing screen contents in place.
+ * Save the parent's visible pixels (including mapped siblings) before this
+ * window participates in XGetImage's child composition. */
+static void
+BrowserPreserveMapUnderlay(Display *display, X11WasmResource *window)
+{
+    X11WasmResource *parent = window->parentPtr;
+    Pixmap pixmap;
+    int hasPixel;
+    if (window->c_class != InputOutput || window->atts.backing_store == Always
+            || parent == NULL || parent->depth != window->depth
+            || !BrowserResourceIsVisible(parent))
+        return;
+
+    BrowserResolveWindowBackgroundStyle(window, &hasPixel, NULL, &pixmap);
+    if (hasPixel || pixmap != None)
+        return;
+
+    int x = window->x + (int)window->borderWidth;
+    int y = window->y + (int)window->borderWidth;
+    int dx = 0, dy = 0;
+    unsigned int width = window->width, height = window->height;
+    if (!BrowserNormalizeCopyArea(parent, window, &x, &y, &width, &height, &dx, &dy))
+        return;
+    XImage *image = XGetImage(display, parent->id, x, y, width, height, AllPlanes, ZPixmap);
+    if (image) {
+        XPutImage(display, window->id, NULL, image, 0, 0, dx, dy, width, height);
+        XDestroyImage(image);
+    }
+}
+
 int
 XMapWindow(
     Display *display,
@@ -2581,6 +2612,7 @@ XMapWindow(
 	(void)BrowserQueueMapRequest(resourcePtr);
 	return Success;
     }
+    BrowserPreserveMapUnderlay(display, resourcePtr);
     resourcePtr->mapped = 1;
     (void)X11WasmJsMapWindow(BrowserJsXId(window));
     if ((resourcePtr->parent == x11wasm_browserDisplay.rootWindow)

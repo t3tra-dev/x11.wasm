@@ -1324,7 +1324,8 @@ BrowserSyncWindowStyle(
 	    hasBackgroundPixel, backgroundPixel,
 	    BrowserStylePixmap(backgroundPixmap),
 	    hasBorderPixel, borderPixel, BrowserStylePixmap(borderPixmap),
-	    hasCursor, BrowserCursorShape(cursor));
+	    hasCursor, BrowserCursorShape(cursor), !resourcePtr->hasBackgroundPixel
+	    && resourcePtr->atts.background_pixmap == ParentRelative);
 }
 
 void

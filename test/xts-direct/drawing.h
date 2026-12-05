@@ -5,6 +5,12 @@
 #include "pixels.h"
 #include "fonts.h"
 
+Pixmap badpixm(Display *);
+Pixmap maketile(Display *, Drawable);
+int checktile(Display *, Drawable, struct area *, int, int, Pixmap);
+void pattern(Display *, Drawable);
+int checkpattern(Display *, Drawable, struct area *);
+
 static const char *gcfunctionname(int function) {
     static const char *const names[] = {
         "GXclear", "GXand", "GXandReverse", "GXcopy", "GXandInverted", "GXnoop",
