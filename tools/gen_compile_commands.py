@@ -10,6 +10,12 @@ from pathlib import Path
 
 XLIB_SOURCES = [
     "XTest.c",
+    "XInput.c",
+    "XIEvents.c",
+    "XIGrabs.c",
+    "XIDevice.c",
+    "XIDeviceMap.c",
+    "XIFeedback.c",
     "Alloc.c",
     "Wire.c",
     "WireEvents.c",
