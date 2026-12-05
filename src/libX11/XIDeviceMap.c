@@ -78,22 +78,38 @@ BrowserXISwitchDeviceMaps(XID oldCore, XID newCore)
     s->modifierMapSerial++;
 }
 
-unsigned int
-BrowserXIDeviceModifiers(XID id)
+static unsigned int
+ModifierMask(XID id, unsigned int keycode)
 {
     DeviceMap *m = Map(id);
     unsigned int mask = 0;
     if (!m || !BrowserXiIsKeyboard(id)) return 0;
+    int core = id == BrowserXiCoreKeyboard;
+    int width = core ? x11wasm_browserDisplay.modifierMapMaxKeyPerMod : m->modifierWidth;
+    const KeyCode *keys = core ? x11wasm_browserDisplay.modifierMap : m->modifiers;
     for (int i = 0; i < X11_WASM_MODIFIER_COUNT; i++) {
-        for (int j = 0; j < m->modifierWidth; j++) {
-            KeyCode key = m->modifiers[i * m->modifierWidth + j];
-            if (key && BrowserXIDeviceKeyDown(id, key)) {
+        for (int j = 0; j < width; j++) {
+            KeyCode key = keys[i * width + j];
+            if (key && (keycode ? key == keycode : BrowserXIDeviceKeyDown(id, key))) {
                 mask |= 1u << i;
                 break;
             }
         }
     }
     return mask;
+}
+
+unsigned int
+BrowserXIDeviceModifiers(XID id)
+{
+    return ModifierMask(id, 0);
+}
+
+unsigned int
+BrowserXIDeviceKeyModifiers(XID id, unsigned int keycode)
+{
+    return keycode >= X11_WASM_MIN_KEYCODE && keycode <= X11_WASM_MAX_KEYCODE
+            ? ModifierMask(id, keycode) : 0;
 }
 
 unsigned int
