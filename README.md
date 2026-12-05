@@ -80,35 +80,40 @@ upstream Xlib/XCB and checks flush visibility and blocking event reads with
 independent Wasm clients.
 
 The XTS adapter runs unmodified native test binaries against the Wasm display in
-Chromium. Install the project's Playwright dependencies and Chromium, then build
-XTS on the host. `XTS_SRC` and `XTS_BUILD` below refer to its source and build
-directories. The Xproto harness parses a conventional host/display name, so use
-the adapter's ephemeral loopback TCP listener for that suite. The default
-transport for Xlib clients is a Unix socket in a private temporary directory.
+Chromium. Build XTS on the host and use the LLVM tools matching the Emscripten
+compiler. Set `XTS_SRC` and `XTS_BUILD` to the XTS source and build directories.
 
 ```sh
-ninja -f ninja/wire-coverage.ninja
-mkdir -p build/xts
-node tools/xts-display.cjs --tcp --profile build/xts/server.profraw \
-  python3 tools/xts-results.py --config "$XTS_SRC/xts5/tetexec.cfg.in" \
-  --output build/xts "$XTS_BUILD/xts5/Xproto" \
-  "$XTS_BUILD/xts5/Xlib12/XFlush" "$XTS_BUILD/xts5/Xlib12/XSync" \
-  "$XTS_BUILD/xts5/Xlib12/XEventsQueued" "$XTS_BUILD/xts5/Xlib12/XPending"
-llvm-profdata merge -sparse build/xts/server.profraw -o build/xts/server.profdata
-llvm-cov report build/wire-coverage/x11-server.wasm \
-  -instr-profile=build/xts/server.profdata src/libX11/Wire*.c
+make test-xts XTS_SRC="$XTS_SRC" XTS_BUILD="$XTS_BUILD"
 ```
 
-`results.json` records each TET test purpose and preserves `UNTESTED`,
-`UNSUPPORTED` and `NOTINUSE`. Each executable has its own journal and
-stdout log. Use the LLVM tools matching the Emscripten compiler. For an
-uninstrumented run, build `wire-server` and omit `--profile`.
+The baseline runs every Xproto test listed by the upstream test sources, all
+purposes in XFlush, XSync, XPending, XEventsQueued, XCreatePixmap and
+XGetGeometry, and TP1 of XSendEvent, ConfigureNotify and PropertyNotify.
+`build/xts/results.json` records each TET result and `build/xts/wire-coverage.txt`
+contains the LLVM report. Individual journals, logs and the profile are under
+`build/xts/`.
 
-With XTS revision `6cf94400`, all 122 Xproto executables and the six
-Xlib executables for XFlush, XSync, XPending, XEventsQueued, XCreatePixmap
-and XGetGeometry produced 289 PASS, 122 UNTESTED, 2 UNSUPPORTED and
-1 NOTINUSE. LLVM recorded 1,522 of 1,882 lines (80.87%) and 828 of 1,456
-branches (56.87%) in the seven `src/libX11/Wire*.c` files during this run.
+To run individual test purposes, pass `--tp EXECUTABLE N[,N...]`. Repeated
+selections for the same executable are combined. A positional executable or
+suite directory runs in full. The runner reports `INCOMPLETE` and exits with
+an error if the journal omits a selected purpose.
+
+```sh
+ninja -f build.ninja wire-server
+node tools/xts-display.cjs --tcp \
+  python3 tools/xts-results.py --config "$XTS_SRC/xts5/tetexec.cfg.in" \
+  --output build/xts-events --tp "$XTS_BUILD/xts5/Xlib12/XSendEvent" 1
+```
+
+The Xproto harness requires the adapter's loopback TCP listener. The default
+transport for Xlib clients is a Unix socket in a private temporary directory.
+
+At XTS revision `6cf94400`, the baseline ran 417 purposes from 131 executables.
+TET recorded 292 PASS, 122 UNTESTED, 2 UNSUPPORTED and 1 NOTINUSE.
+LLVM recorded 1,704 of 1,882 lines (90.54%) and 1,253 of 1,456 branches
+(86.06%) across the seven `src/libX11/Wire*.c` files. In `WireEvents.c` it
+covered 284 of 292 lines (97.26%) and 545 of 556 branches (98.02%).
 
 ## Waiting for X events
 
