@@ -40,6 +40,7 @@ void pfcount(int, int);
 #define delete xts_delete
 void delete(const char *, ...);
 int isdeleted(void);
+int atov(char *);
 void untested(const char *, ...);
 void unsupported(const char *, ...);
 void _startcall(Display *);
