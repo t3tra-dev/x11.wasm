@@ -2,3 +2,8 @@ crechild.c
 stackorder.c
 regid.c
 buildtree.c
+gettime.c
+makecolmap.c
+badcmap.c
+xthost.c
+pointer.c

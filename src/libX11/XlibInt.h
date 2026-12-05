@@ -1095,6 +1095,7 @@ void BrowserFreePixmapBacking(
     X11WasmResource *resourcePtr);
 void BrowserFreeProperty(
     X11WasmProperty *propertyPtr);
+void BrowserResetAtomsAndProperties(void);
 void BrowserFreePropertyList(
     X11WasmResource *resourcePtr);
 void BrowserFreeTemporaryStringList(
