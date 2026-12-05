@@ -57,6 +57,7 @@
       "mapWindow",
       "measureText",
       "putImage",
+      "renamePixmap",
       "reparentWindow",
       "restackWindow",
       "setClipMask",

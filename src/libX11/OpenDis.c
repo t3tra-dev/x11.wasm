@@ -152,7 +152,7 @@ BrowserInitDisplay(void)
     BrowserInitKeyboardMap(state);
 
     BrowserInitGC(&state->display, &state->defaultGC);
-    state->screen.default_gc = &state->defaultGC;
+    state->screen.default_gc = &state->defaultGC.values;
 
     state->rootResource.id = state->rootWindow;
     state->rootResource.type = X11_WASM_RESOURCE_WINDOW;

@@ -1363,7 +1363,8 @@ X11WasmFindResource(
     BrowserInitDisplay();
     for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 	    resourcePtr = resourcePtr->nextPtr) {
-	if (resourcePtr->id == id) {
+	if ((resourcePtr->id == id) && !(resourcePtr->type == X11_WASM_RESOURCE_PIXMAP
+                && resourcePtr->clientReleased)) {
 	    return resourcePtr;
 	}
     }
@@ -1534,8 +1535,11 @@ BrowserDeleteCloseDownResource(
 	(void)BrowserDestroyWindowResource(resourcePtr);
 	return;
     }
-    if ((resourcePtr->type == X11_WASM_RESOURCE_PIXMAP)
-	    || (resourcePtr->type == X11_WASM_RESOURCE_CURSOR)) {
+    if (resourcePtr->type == X11_WASM_RESOURCE_PIXMAP) {
+        BrowserFreePixmapResource(resourcePtr);
+        return;
+    }
+    if (resourcePtr->type == X11_WASM_RESOURCE_CURSOR) {
 	(void)X11WasmJsDestroyResource(BrowserJsXId(id));
     }
     X11WasmDeleteResource(id);
