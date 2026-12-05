@@ -1617,16 +1617,32 @@ BrowserKnownKeySymForKeycode(
     }
 }
 
+static int
+BrowserCanAssignKeycode(
+    unsigned int keycode)
+{
+    return keycode >= X11_WASM_MIN_KEYCODE && keycode <= X11_WASM_MAX_KEYCODE
+	    && !x11wasm_browserDisplay.keycodeMapExplicit[keycode]
+	    && BrowserKnownKeySymForKeycode(keycode) == NoSymbol
+	    && BrowserBaseAsciiKeySymForKeycode(keycode) == NoSymbol;
+}
+
 unsigned int
 BrowserNextSyntheticKeycode(void)
 {
-    unsigned int keycode = x11wasm_browserDisplay.nextSyntheticKeycode;
+    unsigned int start = x11wasm_browserDisplay.nextSyntheticKeycode;
 
-    x11wasm_browserDisplay.nextSyntheticKeycode++;
-    if (x11wasm_browserDisplay.nextSyntheticKeycode > X11_WASM_MAX_KEYCODE) {
-	x11wasm_browserDisplay.nextSyntheticKeycode = X11_WASM_SYNTHETIC_KEYCODE_START;
-    }
-    return keycode;
+    do {
+	unsigned int keycode = x11wasm_browserDisplay.nextSyntheticKeycode++;
+
+	if (x11wasm_browserDisplay.nextSyntheticKeycode > X11_WASM_MAX_KEYCODE) {
+	    x11wasm_browserDisplay.nextSyntheticKeycode = X11_WASM_SYNTHETIC_KEYCODE_START;
+	}
+	if (BrowserCanAssignKeycode(keycode)) {
+	    return keycode;
+	}
+    } while (x11wasm_browserDisplay.nextSyntheticKeycode != start);
+    return 0;
 }
 
 KeySym
@@ -1882,36 +1898,31 @@ BrowserKeycodeFromKeySym(
     }
     for (keycode = X11_WASM_MIN_KEYCODE; keycode <= X11_WASM_MAX_KEYCODE;
 	    keycode++) {
-	if (x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
-	    continue;
-	}
-	if (x11wasm_browserDisplay.keycodeMap[keycode][0] == keySym) {
+	if (x11wasm_browserDisplay.keycodeMap[keycode][0] == keySym
+		&& BrowserCanAssignKeycode(keycode)) {
 	    return keycode;
 	}
     }
     keycode = BrowserKnownKeycodeForKeySym(keySym);
+    if (keycode == 0) {
+	keycode = BrowserAsciiKeycodeFromKeySym(keySym);
+    }
     if (keycode != 0) {
 	if (x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
 	    return 0;
 	}
-	BrowserRememberKeycode(keycode, keySym);
-	return keycode;
-    }
-    keycode = BrowserAsciiKeycodeFromKeySym(keySym);
-    if (keycode != 0) {
-	if (x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
-	    return 0;
+	for (level = 0; level < X11_WASM_KEYSYMS_PER_KEYCODE; level++) {
+	    if (BrowserKeySymForKeycodeLevel(keycode, level) == keySym) {
+		BrowserRememberKeycode(keycode, keySym);
+		return keycode;
+	    }
 	}
-	BrowserRememberKeycode(keycode, keySym);
-	return keycode;
     }
-    keycode = ((unsigned int)keySym & 0xffU);
-    if (BrowserIsUnicodeKeySym(keySym)
-	    || (keycode < X11_WASM_MIN_KEYCODE)
-	    || (keycode > X11_WASM_MAX_KEYCODE)) {
+    keycode = (unsigned int)keySym & 0xffU;
+    if (BrowserIsUnicodeKeySym(keySym) || !BrowserCanAssignKeycode(keycode)) {
 	keycode = BrowserNextSyntheticKeycode();
     }
-    if (x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
+    if (keycode == 0) {
 	return 0;
     }
     BrowserRememberKeycode(keycode, keySym);
