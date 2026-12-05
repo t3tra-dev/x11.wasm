@@ -42,10 +42,9 @@ static int nsupvis(void)
     return selectedVisualCount;
 }
 
-static Colormap makecolmap(Display *dpy, Visual *visual, int alloc)
-{
-    return XCreateColormap(dpy, DefaultRootWindow(dpy), visual, alloc);
-}
+Colormap makecolmap(Display *, Visual *, int);
+int lg(unsigned long);
+void freereg(void);
 
 static Colormap badcolormap(Display *dpy, Window window)
 {
