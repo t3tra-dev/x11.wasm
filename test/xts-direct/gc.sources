@@ -1,0 +1,8 @@
+badfont.c
+badpixm.c
+checkpixel.c
+crechild.c
+dumpimage.c
+outfile.c
+regid.c
+savimage.c
