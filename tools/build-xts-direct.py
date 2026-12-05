@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -40,17 +41,15 @@ def read_plan(manifests):
 def build_mc(xts, out):
     source_dir = xts / "xts5/src/bin/mc"
     sources = sorted(source_dir.glob("*.c"))
-    sections = source_dir / "sections.c"
-    source = sections.read_text()
-    # Skipping an assertion bypasses the code that ends its .ER expansion.
-    # Clear the error context so the next assertion records its own Good/Bad type.
-    skip = "if (!isassertwanted(State.assertion)) {\n\t\t\tState.defaultreq = 0;"
-    if source.count(skip) != 1:
-        raise ValueError(f"{sections}: unrecognized XTS assertion selection")
+    # The pinned mc normally skips parsing unselected assertions. Process all
+    # parser and codegen state, but emit definitions and TET entries only for -a.
     with TemporaryDirectory(dir=out) as temp:
-        fixed = Path(temp) / sections.name
-        fixed.write_text(source.replace(skip, skip + "\n\t\t\tState.err = ER_NONE;"))
-        sources[sources.index(sections)] = fixed
+        for name in ("sections.c", "code.c"):
+            original = source_dir / name
+            local = Path(temp) / name
+            shutil.copyfile(original, local)
+            sources[sources.index(original)] = local
+        run(["patch", "-p1", "-s", "-i", ROOT / "tools/xts-mc-selection.patch"], cwd=temp)
         mc = out / "mc"
         run([os.environ.get("HOST_CC", "cc"), "-std=gnu11", "-w", f'-DBUILD_TET_ROOT="{xts}"',
              "-I", source_dir, *sources, "-o", mc])

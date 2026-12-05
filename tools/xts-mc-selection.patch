@@ -1,0 +1,58 @@
+--- a/sections.c
++++ b/sections.c
+@@ -517,7 +517,7 @@
+ 		 * Are we interested in this assertion?  If not then just skip
+ 		 * code and strategy until the next assertion.
+ 		 */
+-		if (!isassertwanted(State.assertion)) {
++		if (Cmdname != CMD_MC && !isassertwanted(State.assertion)) {
+ 			State.defaultreq = 0;
+ 			State.discardtest = 1;
+ 			skip(fp, buf);
+--- a/code.c
++++ b/code.c
+@@ -161,6 +161,8 @@
+ 
+ #define	NRSEPS	" \t\n\""
+ 
++/* MC parses every purpose so one-shot directives are consumed in order. */
++static FILE *selected_code;
+ static	int 	Testnum;
+ static	char	*Ictype[MAXTP];
+ static	short	Icnum[MAXTP];
+@@ -226,6 +228,8 @@
+ 	 * List out the test function names.
+ 	 */
+ 	for (i = 1; i <= Testnum; i++) {
++		if (!isassertwanted(Icnum[i]))
++			continue;
+ 		if (!gbflag)
+ 			fprintf(FpCode, "\t{ t%03d, %d },\n", Icnum[i], Icnum[i]);
+ 		else
+@@ -962,6 +966,14 @@
+ void
+ funcstart(void)
+ {
++	if (!isassertwanted(State.assertion)) {
++		selected_code = FpCode;
++		FpCode = tmpfile();
++		if (FpCode == NULL) {
++			err("Could not open scratch file for unselected purpose");
++			errexit();
++		}
++	}
+ 
+ 	fprintf(FpCode, "%svoid t%03d(void){\n\n", (dflag)?"" : "static ",  State.assertion);
+ 	NeedTpcleanup = 0;
+@@ -986,6 +998,11 @@
+ 	}
+ */
+ 	fprintf(FpCode, "}\n\n");
++	if (selected_code != NULL) {
++		fclose(FpCode);
++		FpCode = selected_code;
++		selected_code = NULL;
++	}
+ }
+ 
+ void
