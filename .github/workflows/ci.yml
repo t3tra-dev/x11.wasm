@@ -19,11 +19,11 @@ jobs:
       matrix:
         suite: [Browser and protocol, XTS]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: emscripten-core/setup-emsdk@v16
         with:
           version: 7.0.1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -61,7 +61,7 @@ jobs:
 
       - name: Upload XTS journals and coverage
         if: always() && matrix.suite == 'XTS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: xts-results
           path: |
@@ -72,7 +72,7 @@ jobs:
 
       - name: Upload failed browser traces
         if: failure() && matrix.suite != 'XTS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-traces
           path: test-results/
