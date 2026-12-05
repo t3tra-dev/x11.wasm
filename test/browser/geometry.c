@@ -1,12 +1,13 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <emscripten.h>
+#include <X11Wasm/Browser.h>
 #include <string.h>
 
 EMSCRIPTEN_KEEPALIVE unsigned int
 X11WasmTestGeometryWindow(void)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window window = XCreateSimpleWindow(display, DefaultRootWindow(display),
 	    19, 23, 137, 88, 0, 0, 0);
 
@@ -18,7 +19,7 @@ X11WasmTestGeometryWindow(void)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestGeometryValue(unsigned int window, int field)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root;
     int x, y;
     unsigned int width, height, border, depth;
@@ -48,7 +49,7 @@ X11WasmTestGeometryConfigure(unsigned int window, unsigned int mask,
     changes.width = width;
     changes.height = height;
     changes.border_width = border;
-    return XConfigureWindow(XOpenDisplay(NULL), window, mask, &changes);
+    return XConfigureWindow(X11WasmGetDisplay(NULL), window, mask, &changes);
 }
 
 EMSCRIPTEN_KEEPALIVE void
@@ -80,13 +81,13 @@ X11WasmTestGeometryHints(unsigned int window, int mode)
 	hints.max_width = 220;
 	hints.max_height = 160;
     }
-    XSetWMNormalHints(XOpenDisplay(NULL), window, &hints);
+    XSetWMNormalHints(X11WasmGetDisplay(NULL), window, &hints);
 }
 
 EMSCRIPTEN_KEEPALIVE unsigned int
 X11WasmTestGeometryHit(int x, int y)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root = DefaultRootWindow(display);
     Window child = None;
     int translatedX, translatedY;
@@ -99,7 +100,7 @@ X11WasmTestGeometryHit(int x, int y)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestGeometryWmState(unsigned int window, int action, int value)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Atom property = XInternAtom(display, "WM_STATE", False);
     Atom type;
     int format, result = -1;

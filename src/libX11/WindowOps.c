@@ -49,7 +49,7 @@ Display *
 XOpenDisplay(
     _Xconst char *displayName)
 {
-    return X11WasmGetDisplay(displayName);
+    return BrowserOpenConnection(displayName);
 }
 
 char *
@@ -2297,14 +2297,13 @@ XrmParseCommand(
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestOpenDisplayNames(void)
 {
-    if ((XOpenDisplay(NULL) != &x11wasm_browserDisplay.display)
-	    || (XOpenDisplay("") != &x11wasm_browserDisplay.display)
-	    || (XOpenDisplay("browser") != &x11wasm_browserDisplay.display)
-	    || (XOpenDisplay(":0") != &x11wasm_browserDisplay.display)
-	    || (XOpenDisplay(":0.0") != &x11wasm_browserDisplay.display)
-	    || (XOpenDisplay("browser:0") != &x11wasm_browserDisplay.display)
-	    || (XOpenDisplay("browser:0.0") != &x11wasm_browserDisplay.display)) {
-	return 0;
+    const char *names[] = { NULL, "", "browser", ":0", ":0.0", "browser:0", "browser:0.0" };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        Display *display = XOpenDisplay(names[i]);
+        if (!display) return 0;
+        int sameRoot = DefaultRootWindow(display) == x11wasm_browserDisplay.rootWindow;
+        XCloseDisplay(display);
+        if (!sameRoot) return 0;
     }
     if ((XOpenDisplay("definitely-invalid") != NULL)
 	    || (XOpenDisplay(":1") != NULL)
@@ -2321,45 +2320,23 @@ XCloseDisplay(
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (!client || client->closing) return Success;
+    client->closing = 1;
+    int status = XSync(display, False);
     BrowserForgetIMInstantiateCallbacks(display);
-    x11wasm_focusedInputContext = NULL;
-    if (display == &x11wasm_browserDisplay.display) {
-	BrowserResetHostAccessControl();
-	BrowserClearFontPath();
-	BrowserClearPassiveGrabs();
-	x11wasm_browserDisplay.pointerGrabWindow = None;
-	x11wasm_browserDisplay.pointerGrabConfineWindow = None;
-	BrowserSetPointerGrabCursor(None);
-	x11wasm_browserDisplay.pointerGrabEventMask = 0;
-	x11wasm_browserDisplay.pointerGrabOwnerEvents = 0;
-	x11wasm_browserDisplay.pointerGrabPointerMode = GrabModeAsync;
-	x11wasm_browserDisplay.pointerGrabKeyboardMode = GrabModeAsync;
-	x11wasm_browserDisplay.pointerGrabPassive = 0;
-	x11wasm_browserDisplay.motionHistoryStart = 0;
-	x11wasm_browserDisplay.motionHistoryCount = 0;
-	x11wasm_browserDisplay.keyboardGrabWindow = None;
-	x11wasm_browserDisplay.keyboardGrabOwnerEvents = 0;
-	x11wasm_browserDisplay.keyboardGrabPointerMode = GrabModeAsync;
-	x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
-	x11wasm_browserDisplay.keyboardGrabPassive = 0;
-	x11wasm_browserDisplay.serverGrabDepth = 0;
-	BrowserSyncServerGrabState();
-	x11wasm_browserDisplay.synchronize = 0;
-	x11wasm_browserDisplay.threadsInitialized = 0;
-	x11wasm_browserDisplay.displayLockDepth = 0;
-	x11wasm_browserDisplay.afterFunction = NULL;
-	x11wasm_browserDisplay.runningAfterFunction = 0;
-	x11wasm_browserDisplay.display.db = NULL;
-	BrowserSyncSynchronizeState(display);
-	BrowserApplyCloseDownMode();
-	x11wasm_browserDisplay.closeDownMode = DestroyAll;
-	x11wasm_browserDisplay.closeSerial++;
-	BrowserStartNextClient();
-	BrowserSyncPointerGrabCursor();
-	BrowserSyncPointerGrabState();
-	BrowserSyncKeyboardGrabState();
+    if (x11wasm_focusedInputContext && x11wasm_focusedInputContext->inputMethod->display == display) {
+        x11wasm_focusedInputContext = NULL;
     }
-    return XSync(display, False);
+    if (BrowserIsLastConnection(client)) {
+        BrowserResetHostAccessControl();
+        BrowserClearFontPath();
+        x11wasm_browserDisplay.motionHistoryStart = 0;
+        x11wasm_browserDisplay.motionHistoryCount = 0;
+        x11wasm_browserDisplay.threadsInitialized = 0;
+    }
+    BrowserCloseConnection(client);
+    return status;
 }
 
 Window
@@ -2433,6 +2410,9 @@ XCreateWindow(
     resourcePtr->borderWidth = borderWidth;
     resourcePtr->depth = windowDepth;
     resourcePtr->c_class = windowClass;
+    if (valueMask & CWEventMask) {
+        BrowserSelectMask(display, resourcePtr, attributes->event_mask);
+    }
     BrowserApplyWindowAttributes(resourcePtr, valueMask, attributes);
     BrowserLinkChildAtTop(resourcePtr, parent);
     (void)X11WasmJsCreateWindow(BrowserJsXId(resourcePtr->id),
@@ -2525,6 +2505,7 @@ BrowserDestroyWindowResource(
 
 static int
 BrowserWindowSubstructureIsRedirected(
+    Display *display,
     X11WasmResource *resourcePtr)
 {
     X11WasmResource *parentPtr;
@@ -2535,11 +2516,12 @@ BrowserWindowSubstructureIsRedirected(
 	return 0;
     }
     parentPtr = BrowserWindowResource(resourcePtr->parent);
-    return BrowserResourceWantsEvent(parentPtr, SubstructureRedirectMask);
+    return BrowserRedirectsRequest(display, parentPtr, SubstructureRedirectMask);
 }
 
 static int
 BrowserWindowResizeIsRedirected(
+    Display *display,
     X11WasmResource *resourcePtr,
     unsigned int valueMask,
     XWindowChanges *changes)
@@ -2547,7 +2529,7 @@ BrowserWindowResizeIsRedirected(
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 	    || (changes == NULL)
-	    || !BrowserResourceWantsEvent(resourcePtr, ResizeRedirectMask)) {
+	    || !BrowserRedirectsRequest(display, resourcePtr, ResizeRedirectMask)) {
 	return 0;
     }
     return ((valueMask & CWWidth)
@@ -2577,7 +2559,7 @@ BrowserMapWindowResource(
 	}
 	return Success;
     }
-    if (BrowserWindowSubstructureIsRedirected(resourcePtr)) {
+    if (BrowserWindowSubstructureIsRedirected(display, resourcePtr)) {
 	(void)BrowserQueueMapRequest(resourcePtr);
 	return Success;
     }
@@ -2800,12 +2782,12 @@ XConfigureWindow(
     if (visibilityRootPtr == NULL) {
 	visibilityRootPtr = resourcePtr;
     }
-    if (BrowserWindowSubstructureIsRedirected(resourcePtr)) {
+    if (BrowserWindowSubstructureIsRedirected(display, resourcePtr)) {
 	(void)BrowserQueueConfigureRequest(resourcePtr, valueMask, changes);
 	return Success;
     }
     BrowserCaptureVisibilitySnapshot(visibilityRootPtr, &visibilitySnapshot);
-    if (BrowserWindowResizeIsRedirected(resourcePtr, valueMask, changes)) {
+    if (BrowserWindowResizeIsRedirected(display, resourcePtr, valueMask, changes)) {
 	effectiveChanges = *changes;
 	(void)BrowserQueueResizeRequest(resourcePtr, valueMask, changes);
 	resizeRedirected = 1;
@@ -2983,7 +2965,7 @@ XGetWindowAttributes(
     attributes->map_state = BrowserResourceIsVisible(resourcePtr) ? IsViewable
 	    : (resourcePtr->mapped ? IsUnviewable : IsUnmapped);
     attributes->all_event_masks = resourcePtr->atts.event_mask;
-    attributes->your_event_mask = resourcePtr->atts.event_mask;
+    attributes->your_event_mask = BrowserClientMask(resourcePtr, BrowserClientForDisplay(display));
     attributes->do_not_propagate_mask =
 	    resourcePtr->atts.do_not_propagate_mask;
     attributes->override_redirect = resourcePtr->atts.override_redirect;
@@ -3625,7 +3607,7 @@ XFreeThreads(void)
 {
     BrowserInitDisplay();
     x11wasm_browserDisplay.threadsInitialized = 0;
-    x11wasm_browserDisplay.displayLockDepth = 0;
+    for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) c->lockDepth = 0;
     return True;
 }
 
@@ -3636,9 +3618,8 @@ XLockDisplay(
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
-    if (display == &x11wasm_browserDisplay.display) {
-	x11wasm_browserDisplay.displayLockDepth++;
-    }
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client) client->lockDepth++;
 }
 
 void
@@ -3648,10 +3629,8 @@ XUnlockDisplay(
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
-    if ((display == &x11wasm_browserDisplay.display)
-	    && (x11wasm_browserDisplay.displayLockDepth > 0)) {
-	x11wasm_browserDisplay.displayLockDepth--;
-    }
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client && client->lockDepth > 0) client->lockDepth--;
 }
 
 Bool
@@ -3896,7 +3875,7 @@ XCreateGC(
     BrowserInitGC(display, gc);
     BrowserApplyGCValues(gc, valueMask, values);
     gcontext = (GContext)X11WasmAllocXId(display);
-    BrowserRegisterGC(gc, gcontext, resourcePtr->depth);
+    BrowserRegisterGC(display, gc, gcontext, resourcePtr->depth);
     (void)XNoOp(display);
     return gc;
 }

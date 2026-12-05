@@ -1054,9 +1054,6 @@ BrowserApplyWindowAttributes(
     if (mask & CWSaveUnder) {
 	resourcePtr->atts.save_under = atts->save_under;
     }
-    if (mask & CWEventMask) {
-	resourcePtr->atts.event_mask = atts->event_mask;
-    }
     if (mask & CWDontPropagate) {
 	resourcePtr->atts.do_not_propagate_mask = atts->do_not_propagate_mask;
     }

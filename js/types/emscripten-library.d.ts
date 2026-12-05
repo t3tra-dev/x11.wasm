@@ -638,7 +638,7 @@ declare const HEAP32: Int32Array;
 
 declare const X11WasmBridge: any;
 declare const Asyncify: { handleAsync(fn: () => Promise<number>): unknown };
-declare const X11WasmEventSignal: { waiters: Array<(value: number) => void>; notifyPending: boolean };
+declare const X11WasmEventSignal: { waiters: Record<number, Array<(value: number) => void>>; notifyPending: boolean };
 declare function X11WasmDecodeTextRun(utf8: number, length: number): {
   text: string;
   offsets: number[];

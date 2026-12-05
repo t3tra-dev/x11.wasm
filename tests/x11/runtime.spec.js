@@ -1438,3 +1438,30 @@ test("blocking Xlib reads yield until a matching enqueue and preserve other even
   expect(results.passed).toEqual([1, 1, 1, 1, 1, 1]);
   expect(results.notifications).toBeGreaterThanOrEqual(6);
 });
+
+test("Xlib connections share resources and isolate events and ownership", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const line = await page.evaluate(() => {
+    const mod = /** @type {{_X11WasmTestIndependentConnections: () => number}} */ (
+      /** @type {any} */ (window).Module);
+    return mod._X11WasmTestIndependentConnections();
+  });
+  expect(line, "failing assertion in test/browser/main.c").toBe(0);
+});
+
+test("blocking on the second connection preserves the first connection's event", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(async () => {
+    const mod = /** @type {{ccall: Function, _X11WasmTestWakeConnection: Function}} */ (
+      /** @type {any} */ (window).Module);
+    setTimeout(() => mod._X11WasmTestWakeConnection(0), 0);
+    setTimeout(() => mod._X11WasmTestWakeConnection(1), 30);
+    const delivered = await mod.ccall("X11WasmTestReadSecondConnection", "number",
+      ["number"], [0], { async: true });
+    setTimeout(() => mod._X11WasmTestWakeConnection(2), 0);
+    const closed = await mod.ccall("X11WasmTestReadSecondConnection", "number",
+      ["number"], [1], { async: true });
+    return [delivered, closed];
+  });
+  expect(result).toEqual([1, 1]);
+});

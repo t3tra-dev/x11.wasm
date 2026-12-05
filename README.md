@@ -6,7 +6,7 @@ Browser-oriented X11/Xlib compatibility layer for WASM applications.
 
 The browser backend intentionally exposes a small X11 display model:
 
-- one display with one screen (`DefaultScreen == 0`, `ScreenCount == 1`);
+- one shared browser display with one screen (`DefaultScreen == 0`, `ScreenCount == 1`);
 - one 24-bit `TrueColor` default visual (`visualid == 1`, RGB masks
   `0xff0000`, `0x00ff00`, and `0x0000ff`, `bits_per_rgb == 8`);
 - one window depth (`24`) plus pixmap formats for depth 1 bitmap pixmaps and
@@ -18,6 +18,17 @@ reported as missing by visual/depth queries and rejected by window or colormap
 creation with `BadMatch`. Adding multiple screens, other depths, PseudoColor,
 or alternate visuals should update the runtime harness expectations at the same
 time.
+
+Each successful `XOpenDisplay` opens a logical client connection to the same
+WASM instance. Clients share the root window, XIDs, atoms and properties. Each
+has its own `Display *`, event queue, window event masks and default GC.
+`XGetWindowAttributes` reports the caller's mask in `your_event_mask` and the
+union in `all_event_masks`. Select input explicitly on the root when needed.
+`XSync(dpy, True)` discards only that connection's queued events. Closing a
+connection releases its subscriptions and applies its resource close-down mode.
+
+These connections use direct in-process Xlib calls. Wire requests, buffered
+replies and pollable connection file descriptors are outside this model.
 
 ## Waiting for X events
 

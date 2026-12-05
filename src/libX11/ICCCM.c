@@ -3268,19 +3268,20 @@ XConvertSelection(
 	    X11_WASM_XREQ_CONVERT_SELECTION) == NULL) {
 	return Success;
     }
+    BrowserClient *client = BrowserClientForDisplay(display);
     owner = BrowserSelectionOwnerWindow(selection);
     if (owner == None) {
-	if (BrowserConvertExternalClipboardSelection(requestor, selection,
+	if (BrowserConvertExternalClipboardSelection(client, requestor, selection,
 		target, property, time)) {
 	    return Success;
 	}
-	(void)BrowserQueueSelectionNotify(requestor, selection, target, None,
+	(void)BrowserQueueSelectionNotify(client, requestor, selection, target, None,
 		time);
 	return Success;
     }
-    if (!BrowserQueueSelectionRequest(owner, requestor, selection, target,
+    if (!BrowserQueueSelectionRequest(client, owner, requestor, selection, target,
 	    property, time)) {
-	(void)BrowserQueueSelectionNotify(requestor, selection, target, None,
+	(void)BrowserQueueSelectionNotify(client, requestor, selection, target, None,
 		time);
     }
     return Success;
@@ -3338,7 +3339,7 @@ XSetSelectionOwner(
 
     if (owner == None) {
 	if (oldOwner != None) {
-	    (void)BrowserQueueSelectionClear(oldOwner, selection, effectiveTime,
+	    (void)BrowserQueueSelectionClear(ownerPtr->client, oldOwner, selection, effectiveTime,
 		    serial);
 	}
 	BrowserDeleteSelectionOwner(selection);
@@ -3349,13 +3350,13 @@ XSetSelectionOwner(
     if (ownerPtr == NULL) {
 	return Success;
     }
-    ownerPtr->owner = owner;
-    ownerPtr->time = effectiveTime;
-
-    if ((oldOwner != None) && (oldOwner != owner)) {
-	(void)BrowserQueueSelectionClear(oldOwner, selection, effectiveTime,
+    if (oldOwner != None && (oldOwner != owner || ownerPtr->client->display != display)) {
+	(void)BrowserQueueSelectionClear(ownerPtr->client, oldOwner, selection, effectiveTime,
 		serial);
     }
+    ownerPtr->client = BrowserClientForDisplay(display);
+    ownerPtr->owner = owner;
+    ownerPtr->time = effectiveTime;
     BrowserSyncSelectionOwner(selection, owner, effectiveTime);
     return Success;
 }
@@ -4479,6 +4480,9 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
     if (mask & CWColormap) {
 	oldColormap = r->atts.colormap;
     }
+    if ((mask & CWEventMask) && !BrowserSelectMask(display, r, atts->event_mask)) {
+        return Success;
+    }
     BrowserApplyWindowAttributes(r, mask, atts);
     if (mask & (CWEventMask | CWDontPropagate)) {
 	BrowserSyncWindowEventMask(r);
@@ -4510,7 +4514,7 @@ int XSelectInput(Display *display, Window window, long mask)
 		X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
 	    return Success;
 	}
-	r->atts.event_mask = mask;
+	if (!BrowserSelectMask(display, r, mask)) return Success;
 	BrowserSyncWindowEventMask(r);
     }
     return Success;
@@ -4552,7 +4556,7 @@ XCirculateSubwindows(
 	return Success;
     }
     resourcePtr = BrowserFindCirculateSubwindow(parentPtr, direction, &place);
-    if (BrowserResourceWantsEvent(parentPtr, SubstructureRedirectMask)) {
+    if (BrowserRedirectsRequest(display, parentPtr, SubstructureRedirectMask)) {
 	if (resourcePtr != NULL) {
 	    (void)BrowserQueueCirculateRequest(resourcePtr, place);
 	}
@@ -4894,7 +4898,7 @@ XAddHosts(
 	    return Success;
 	}
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	for (i = 0; i < nhosts; i++) {
 	    BrowserRememberHostAddress(&hosts[i]);
 	}
@@ -4934,7 +4938,7 @@ XRemoveHosts(
 	    return Success;
 	}
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	for (i = 0; i < nhosts; i++) {
 	    BrowserForgetHostAddress(&hosts[i]);
 	}
@@ -4964,7 +4968,7 @@ XSetAccessControl(
 	    X11_WASM_XREQ_SET_ACCESS_CONTROL)) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	x11wasm_browserDisplay.hostAccessEnabled = (mode == EnableAccess);
 	BrowserSyncHostAccessControl();
     }

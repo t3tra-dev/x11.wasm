@@ -68,17 +68,16 @@ BrowserDeleteSelectionOwner(
     }
 }
 
-void
-BrowserDeleteSelectionOwnersForWindow(
-    Window window)
+static void
+BrowserForgetSelectionOwners(Window window, BrowserClient *client)
 {
     X11WasmSelectionOwner **linkPtr = &x11wasm_selectionOwnerList;
 
     while (*linkPtr != NULL) {
 	X11WasmSelectionOwner *ownerPtr = *linkPtr;
 
-	if (ownerPtr->owner == window) {
-	    BrowserFailQueuedSelectionRequestsForOwner(window);
+	if (ownerPtr->owner == window || ownerPtr->client == client) {
+	    BrowserFailQueuedSelectionRequestsForOwner(ownerPtr->owner, ownerPtr->selection);
 	    BrowserSyncSelectionOwner(ownerPtr->selection, None, x11wasm_eventTime);
 	    *linkPtr = ownerPtr->nextPtr;
 	    ckfree(ownerPtr);
@@ -86,6 +85,18 @@ BrowserDeleteSelectionOwnersForWindow(
 	}
 	linkPtr = &ownerPtr->nextPtr;
     }
+}
+
+void
+BrowserDeleteSelectionOwnersForWindow(Window window)
+{
+    BrowserForgetSelectionOwners(window, NULL);
+}
+
+void
+BrowserForgetClientSelections(BrowserClient *client)
+{
+    BrowserForgetSelectionOwners(None, client);
 }
 
 Window
@@ -114,6 +125,7 @@ BrowserSelectionEventTime(
 
 int
 BrowserQueueSelectionClear(
+    BrowserClient *client,
     Window owner,
     Atom selection,
     Time time,
@@ -129,11 +141,12 @@ BrowserQueueSelectionClear(
     event.xselectionclear.window = owner;
     event.xselectionclear.selection = selection;
     event.xselectionclear.time = BrowserSelectionEventTime(time);
-    return BrowserQueueEvent(&event);
+    return BrowserEnqueue(client, &event, 0, 0);
 }
 
 int
 BrowserQueueSelectionNotify(
+    BrowserClient *client,
     Window requestor,
     Atom selection,
     Atom target,
@@ -148,7 +161,7 @@ BrowserQueueSelectionNotify(
     event.xselection.target = target;
     event.xselection.property = property;
     event.xselection.time = BrowserSelectionEventTime(time);
-    return BrowserQueueEvent(&event);
+    return BrowserEnqueue(client, &event, 0, 0);
 }
 
 int
@@ -360,6 +373,7 @@ cleanup:
 
 int
 BrowserConvertExternalClipboardSelection(
+    BrowserClient *client,
     Window requestor,
     Atom selection,
     Atom target,
@@ -377,7 +391,7 @@ BrowserConvertExternalClipboardSelection(
 		time)) {
 	    return 0;
 	}
-	(void)BrowserQueueSelectionNotify(requestor, selection, target,
+	(void)BrowserQueueSelectionNotify(client, requestor, selection, target,
 		property, time);
 	return 1;
     }
@@ -388,44 +402,51 @@ BrowserConvertExternalClipboardSelection(
 	    effectiveProperty, time)) {
 	return 0;
     }
-    (void)BrowserQueueSelectionNotify(requestor, selection, target,
+    (void)BrowserQueueSelectionNotify(client, requestor, selection, target,
 	    effectiveProperty, time);
     return 1;
 }
 
 void
 BrowserFailQueuedSelectionRequestsForOwner(
-    Window owner)
+    Window owner, Atom selection)
 {
-    int offset;
-
-    if (owner == None) {
-	return;
+    for (BrowserClient *client = &x11wasm_primaryClient; client; client = client->next) {
+        for (int offset = 0; offset < client->display->qlen; offset++) {
+            int index = (client->head + offset) % client->capacity;
+            XEvent *event = &client->queue[index].event;
+            if (event->type != SelectionRequest || event->xselectionrequest.owner != owner
+                    || event->xselectionrequest.selection != selection) {
+                continue;
+            }
+            XSelectionRequestEvent request = event->xselectionrequest;
+            BrowserClient *requestor = BrowserClientForId(client->queue[index].requestorId);
+            if (requestor == client) {
+                BrowserSetCommonEventFields(event, SelectionNotify, request.requestor, request.time);
+                event->xselection.display = client->display;
+                event->xselection.selection = request.selection;
+                event->xselection.target = request.target;
+                event->xselection.property = None;
+                event->xselection.time = BrowserSelectionEventTime(request.time);
+            } else {
+                for (int pos = offset; pos + 1 < client->display->qlen; pos++) {
+                    client->queue[(client->head + pos) % client->capacity] =
+                        client->queue[(client->head + pos + 1) % client->capacity];
+                }
+                client->display->qlen--;
+                offset--;
+                if (requestor) {
+                    BrowserQueueSelectionNotify(requestor, request.requestor, request.selection,
+                            request.target, None, request.time);
+                }
+            }
+        }
     }
-    for (offset = 0; offset < x11wasm_eventQueueCount; offset++) {
-	int index = (x11wasm_eventQueueHead + offset) % x11wasm_eventQueueCapacity;
-	XSelectionRequestEvent request;
-	XEvent notify;
-
-	if ((x11wasm_eventQueue[index].event.type != SelectionRequest)
-		|| (x11wasm_eventQueue[index].event.xselectionrequest.owner != owner)) {
-	    continue;
-	}
-	request = x11wasm_eventQueue[index].event.xselectionrequest;
-	BrowserSetCommonEventFields(&notify, SelectionNotify, request.requestor,
-		request.time);
-	notify.xselection.requestor = request.requestor;
-	notify.xselection.selection = request.selection;
-	notify.xselection.target = request.target;
-	notify.xselection.property = None;
-	notify.xselection.time = BrowserSelectionEventTime(request.time);
-	x11wasm_eventQueue[index].event = notify;
-    }
-    BrowserUpdateQueueLength();
 }
 
 int
 BrowserQueueSelectionRequest(
+    BrowserClient *client,
     Window owner,
     Window requestor,
     Atom selection,
@@ -445,7 +466,12 @@ BrowserQueueSelectionRequest(
     event.xselectionrequest.target = target;
     event.xselectionrequest.property = property;
     event.xselectionrequest.time = BrowserSelectionEventTime(time);
-    return BrowserQueueEvent(&event);
+    X11WasmSelectionOwner *record = BrowserFindSelectionOwner(selection);
+    if (!record || !BrowserEnqueue(record->client, &event, 0, 0)) return 0;
+    BrowserClient *recipient = record->client;
+    int tail = (recipient->head + recipient->display->qlen - 1) % recipient->capacity;
+    recipient->queue[tail].requestorId = client->id;
+    return 1;
 }
 
 int
@@ -460,10 +486,7 @@ BrowserPopEvent(
 void
 BrowserClearEventQueue(void)
 {
-    BrowserClearCompositionPayloads();
-    x11wasm_eventQueueHead = 0;
-    x11wasm_eventQueueCount = 0;
-    BrowserUpdateQueueLength();
+    BrowserClearClientQueue(&x11wasm_primaryClient);
 }
 
 Window
@@ -620,8 +643,8 @@ BrowserPointerGrabAllowsEvent(
 	return 1;
     }
     if (x11wasm_browserDisplay.pointerGrabOwnerEvents
-	    && (BrowserSelectedEventTarget(BrowserEventWindow(eventPtr),
-		    eventMask, 1) != None)) {
+	    && (BrowserSelectedInputTarget(BrowserEventWindow(eventPtr),
+                    eventMask, 1, x11wasm_browserDisplay.pointerGrabClient) != None)) {
 	return 1;
     }
     return (x11wasm_browserDisplay.pointerGrabEventMask & eventMask) != 0;
@@ -647,34 +670,12 @@ BrowserEventMatchesWindowMask(
     return 1;
 }
 
-int
-BrowserSendEventMaskMatches(
-    const XEvent *eventPtr,
-    X11WasmResource *resourcePtr,
-    long mask)
-{
-    long eventMask = BrowserEventMask(eventPtr);
-
-    if (resourcePtr == NULL) {
-	return 0;
-    }
-    if ((mask == NoEventMask) || (eventMask == NoEventMask)) {
-	return 1;
-    }
-    if ((mask & eventMask) == 0) {
-	return 0;
-    }
-    return BrowserResourceWantsEvent(resourcePtr, mask & eventMask);
-}
-
 Window
 BrowserSendEventTarget(
     Window window,
     Bool propagate,
-    long mask,
-    const XEvent *eventPtr)
+    long *mask)
 {
-    long eventMask = BrowserEventMask(eventPtr);
     X11WasmResource *resourcePtr;
 
     BrowserInitDisplay();
@@ -696,54 +697,34 @@ BrowserSendEventTarget(
 	window = BrowserResolveEventWindow(window);
     }
     resourcePtr = BrowserWindowResource(window);
-    if (!propagate || (mask == NoEventMask) || (eventMask == NoEventMask)) {
-	return BrowserSendEventMaskMatches(eventPtr, resourcePtr, mask)
-		? window : None;
-    }
-    for (; resourcePtr != NULL; resourcePtr = BrowserWindowResource(
-	    resourcePtr->parent)) {
-	if (BrowserSendEventMaskMatches(eventPtr, resourcePtr, mask)) {
-	    return (Window)resourcePtr->id;
-	}
-	if (resourcePtr->atts.do_not_propagate_mask & eventMask) {
-	    return None;
-	}
-	if (resourcePtr->id == x11wasm_browserDisplay.rootWindow) {
-	    break;
-	}
+    if (*mask == NoEventMask) return window;
+    for (; resourcePtr; resourcePtr = resourcePtr->parentPtr) {
+        if (BrowserResourceWantsEvent(resourcePtr, *mask)) return resourcePtr->id;
+        *mask &= ~resourcePtr->atts.do_not_propagate_mask;
+        if (!propagate || !*mask) break;
     }
     return None;
 }
 
 Window
-BrowserSelectedEventTarget(
-    Window window,
-    long eventMask,
-    int propagate)
+BrowserSelectedInputTarget(Window window, long mask, int propagate, Display *grabber)
 {
-    X11WasmResource *resourcePtr;
-
-    BrowserInitDisplay();
-    resourcePtr = BrowserWindowResource(window);
-    if (eventMask == NoEventMask) {
-	return (resourcePtr != NULL) ? window : None;
-    }
-    if (!propagate) {
-	return BrowserResourceWantsEvent(resourcePtr, eventMask) ? window : None;
-    }
-    for (; resourcePtr != NULL; resourcePtr = BrowserWindowResource(
-	    resourcePtr->parent)) {
-	if (BrowserResourceWantsEvent(resourcePtr, eventMask)) {
-	    return (Window)resourcePtr->id;
-	}
-	if (resourcePtr->atts.do_not_propagate_mask & eventMask) {
-	    return None;
-	}
-	if (resourcePtr->id == x11wasm_browserDisplay.rootWindow) {
-	    break;
-	}
+    BrowserClient *client = grabber ? BrowserClientForDisplay(grabber) : NULL;
+    X11WasmResource *r = BrowserWindowResource(window);
+    if (!mask) return r ? window : None;
+    for (; r; r = r->parentPtr) {
+        long selected = client ? BrowserClientMask(r, client) : r->atts.event_mask;
+        if (selected & mask) return r->id;
+        mask &= ~r->atts.do_not_propagate_mask;
+        if (!propagate || !mask) break;
     }
     return None;
+}
+
+Window
+BrowserSelectedEventTarget(Window window, long mask, int propagate)
+{
+    return BrowserSelectedInputTarget(window, mask, propagate, NULL);
 }
 
 int
@@ -775,34 +756,37 @@ BrowserTakeQueuedEvent(
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
-    for (offset = 0; offset < x11wasm_eventQueueCount; offset++) {
-	int index = (x11wasm_eventQueueHead + offset) % x11wasm_eventQueueCapacity;
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client == NULL) {
+        return 0;
+    }
+    for (offset = 0; offset < display->qlen; offset++) {
+	int index = (client->head + offset) % client->capacity;
 
 	if ((predicate != NULL)
-		&& !predicate(display, &x11wasm_eventQueue[index].event, arg)) {
+		&& !predicate(display, &client->queue[index].event, arg)) {
 	    continue;
 	}
 	if (eventPtr != NULL) {
-	    *eventPtr = x11wasm_eventQueue[index].event;
+	    *eventPtr = client->queue[index].event;
 	}
 	if (internalPtr != NULL) {
-	    *internalPtr = x11wasm_eventQueue[index].internal;
+	    *internalPtr = client->queue[index].internal;
 	}
 	if (remove) {
 	    if (offset == 0) {
-		x11wasm_eventQueueHead = (x11wasm_eventQueueHead + 1) % x11wasm_eventQueueCapacity;
+		client->head = (client->head + 1) % client->capacity;
 	    } else {
-		while (offset < x11wasm_eventQueueCount - 1) {
-		    int dest = (x11wasm_eventQueueHead + offset) % x11wasm_eventQueueCapacity;
-		    int src = (x11wasm_eventQueueHead + offset + 1) % x11wasm_eventQueueCapacity;
+		while (offset < display->qlen - 1) {
+		    int dest = (client->head + offset) % client->capacity;
+		    int src = (client->head + offset + 1) % client->capacity;
 
-		    x11wasm_eventQueue[dest] = x11wasm_eventQueue[src];
+		    client->queue[dest] = client->queue[src];
 		    offset++;
 		}
 	    }
-	    x11wasm_eventQueueCount--;
+	    display->qlen--;
 	}
-	BrowserUpdateQueueLength();
 	return 1;
     }
     if (eventPtr != NULL) {
@@ -811,7 +795,6 @@ BrowserTakeQueuedEvent(
     if (internalPtr != NULL) {
 	*internalPtr = 0;
     }
-    BrowserUpdateQueueLength();
     return 0;
 }
 
@@ -1797,7 +1780,10 @@ BrowserQueueKeyEventFieldsToTarget(
     forceTarget = BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
 	    && !x11wasm_browserDisplay.keyboardGrabOwnerEvents;
     deliveryTarget = forceTarget ? target
-	    : BrowserSelectedEventTarget(target, BrowserEventMask(&event), 1);
+	    : BrowserSelectedInputTarget(target, BrowserEventMask(&event), 1,
+                    x11wasm_browserDisplay.keyboardGrabClient);
+    if (!deliveryTarget && x11wasm_browserDisplay.keyboardGrabClient)
+        deliveryTarget = x11wasm_browserDisplay.keyboardGrabWindow;
     if (deliveryTarget == None) {
 	if (type == KeyRelease) {
 	    BrowserReleasePassiveKeyboardGrabIfIdle();
@@ -1811,7 +1797,10 @@ BrowserQueueKeyEventFieldsToTarget(
 	event.xkey.x = x;
 	event.xkey.y = y;
     }
-    queued = BrowserQueueEvent(&event);
+    queued = x11wasm_browserDisplay.keyboardGrabClient
+            ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.keyboardGrabClient),
+                    &event, 0, 0)
+            : BrowserQueueEvent(&event);
     if (type == KeyRelease) {
 	BrowserReleasePassiveKeyboardGrabIfIdle();
     }

@@ -91,7 +91,7 @@ typedef struct X11WasmResource {
     unsigned long clientSerial;
     int retained;
     int temporary;
-    int inSaveSet;
+    struct BrowserSubscription *subscriptions;
 } X11WasmResource;
 
 typedef struct _XRegion {
@@ -128,6 +128,7 @@ typedef struct X11WasmDisplayState {
     Window pointerWindow;
     Window pointerCaptureWindow;
     Window pointerGrabWindow;
+    Display *pointerGrabClient;
     Window pointerGrabConfineWindow;
     Cursor pointerGrabCursor;
     unsigned int pointerGrabEventMask;
@@ -137,6 +138,7 @@ typedef struct X11WasmDisplayState {
     Time pointerGrabTime;
     int pointerGrabPassive;
     Window keyboardGrabWindow;
+    Display *keyboardGrabClient;
     int keyboardGrabOwnerEvents;
     int keyboardGrabPointerMode;
     int keyboardGrabKeyboardMode;
@@ -145,22 +147,16 @@ typedef struct X11WasmDisplayState {
     X11WasmPassiveButtonGrab *passiveButtonGrabs;
     X11WasmPassiveKeyGrab *passiveKeyGrabs;
     int serverGrabDepth;
-    int synchronize;
+    Display *serverGrabClient;
     int threadsInitialized;
-    int displayLockDepth;
-    XAfterFunction afterFunction;
-    int runningAfterFunction;
     unsigned long flushSerial;
     unsigned long syncSerial;
     unsigned long closeSerial;
-    unsigned long currentClientSerial;
     unsigned long nextClientSerial;
-    int closeDownMode;
     int screenSaverTimeout;
     int screenSaverInterval;
     int screenSaverPreferBlanking;
     int screenSaverAllowExposures;
-    unsigned long screenSaverEventMask;
     int screenSaverActive;
     int screenSaverSuspendCount;
     unsigned long screenSaverTimerResetIdle;
@@ -297,8 +293,8 @@ extern int X11WasmJsSetWindowStyle(unsigned int window, int hasBackground,
 extern int X11WasmJsCreateCursor(unsigned int cursor, const void *rgba,
 	int dataLength, unsigned int width, unsigned int height, unsigned int hotX,
 	unsigned int hotY);
-extern int X11WasmJsWaitForEvent(void);
-extern void X11WasmJsNotifyEvent(void);
+extern int X11WasmJsWaitForEvent(unsigned long clientId);
+extern void X11WasmJsNotifyEvent(unsigned long clientId, int queued);
 extern int X11WasmJsFlush(void);
 extern int X11WasmJsSetRequestState(unsigned int requestSerial,
 	unsigned int flushSerial, unsigned int syncSerial);
@@ -653,8 +649,8 @@ X11WasmJsWarpPointer(int rootX, int rootY, unsigned int targetWindow,
     (void)time;
     return 0;
 }
-static inline int X11WasmJsWaitForEvent(void) { return 0; }
-static inline void X11WasmJsNotifyEvent(void) {}
+static inline int X11WasmJsWaitForEvent(unsigned long clientId) { return 0; }
+static inline void X11WasmJsNotifyEvent(unsigned long clientId, int queued) {}
 static inline int
 X11WasmJsFlush(void)
 { return 0; }

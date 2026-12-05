@@ -3124,7 +3124,7 @@ XSetModifierMapping(
     } else {
 	BrowserInitDisplay();
     }
-    if ((display != &x11wasm_browserDisplay.display) || (mapPtr == NULL)
+    if ((BrowserClientForDisplay(display) == NULL) || (mapPtr == NULL)
 	    || (mapPtr->max_keypermod < 0)) {
 	(void)XNoOp(display);
 	return MappingFailed;

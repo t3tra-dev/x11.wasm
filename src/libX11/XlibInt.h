@@ -222,10 +222,61 @@
 
 typedef struct X11WasmQueuedEvent {
     XEvent event;
+    unsigned long requestorId;
     int internal;
 } X11WasmQueuedEvent;
 
+/* The server owns the XID namespace and window tree. Each client has
+ * its own Display, input queue and subscriptions on that tree. */
+typedef struct BrowserSavedWindow {
+    Window window;
+    struct BrowserSavedWindow *next;
+} BrowserSavedWindow;
+
+typedef struct BrowserClient {
+    Display *display;
+    unsigned long id;
+    int closeMode;
+    int closing;
+    BrowserSavedWindow *saveSet;
+    X11WasmQueuedEvent *queue;
+    int head;
+    int capacity;
+    XAfterFunction afterFunction;
+    int runningAfterFunction;
+    unsigned long screenSaverMask;
+    int saverSuspensions;
+    int lockDepth;
+    int synchronize;
+    struct BrowserClient *next;
+} BrowserClient;
+
+typedef struct BrowserSubscription {
+    BrowserClient *client;
+    long mask;
+    struct BrowserSubscription *next;
+} BrowserSubscription;
+
+extern BrowserClient x11wasm_primaryClient;
+BrowserClient *BrowserClientForDisplay(Display *display);
+BrowserClient *BrowserClientForId(unsigned long id);
+Display *BrowserOpenConnection(const char *name);
+void BrowserSaveWindow(BrowserClient *client, Window window, int insert);
+int BrowserIsLastConnection(BrowserClient *client);
+void BrowserCloseConnection(BrowserClient *client);
+void BrowserResizeClientScreens(void);
+int BrowserRedirectsRequest(Display *display, X11WasmResource *window, long mask);
+long BrowserClientMask(X11WasmResource *window, BrowserClient *client);
+int BrowserSelectMask(Display *display, X11WasmResource *window, long mask);
+void BrowserFreeSubscriptions(X11WasmResource *window);
+int BrowserDeliverEvent(XEvent *event, Window target, long mask, int internal);
+int BrowserEnqueue(BrowserClient *client, const XEvent *event, int internal, int prepend);
+void BrowserClearClientQueue(BrowserClient *client);
+void BrowserForgetClientSelections(BrowserClient *client);
+void BrowserForgetContexts(Display *display);
+
 typedef struct X11WasmCompositionPayload {
+    unsigned long clientId;
     unsigned long id;
     char *utf8;
     int utf8Length;
@@ -282,6 +333,7 @@ struct X11WasmColorEntry {
 };
 
 typedef struct X11WasmSelectionOwner {
+    BrowserClient *client;
     Atom selection;
     Window owner;
     Time time;
@@ -435,12 +487,8 @@ extern Time x11wasm_externalClipboardTime;
 extern Atom x11wasm_nextAtom;
 extern XErrorHandler x11wasm_errorHandler;
 extern XIOErrorHandler x11wasm_ioErrorHandler;
-extern X11WasmQueuedEvent *x11wasm_eventQueue;
 extern X11WasmCompositionPayload *x11wasm_compositionPayloadList;
 extern unsigned long x11wasm_nextCompositionPayloadId;
-extern int x11wasm_eventQueueHead;
-extern int x11wasm_eventQueueCount;
-extern int x11wasm_eventQueueCapacity;
 extern unsigned long x11wasm_eventSerial;
 extern unsigned long x11wasm_damageSerial;
 extern Time x11wasm_eventTime;
@@ -633,11 +681,10 @@ unsigned short BrowserClampUShort(
 short BrowserClampShort(
     int value);
 void BrowserClearEventQueue(void);
-void BrowserEnsureEventQueueSpace(void);
 void BrowserClearExternalClipboardText(void);
 void BrowserClearFontPath(void);
 void BrowserClearHostAccessList(void);
-void BrowserClearCompositionPayloads(void);
+void BrowserClearCompositionPayloads(unsigned long clientId);
 void BrowserClearInputContext(
     void);
 void BrowserClearICPreeditText(
@@ -681,6 +728,7 @@ Atom BrowserCompoundTextAtom(void);
 Atom BrowserLengthAtom(void);
 Atom BrowserMultipleAtom(void);
 int BrowserConvertExternalClipboardSelection(
+    BrowserClient *client,
     Window requestor,
     Atom selection,
     Atom target,
@@ -798,7 +846,7 @@ void BrowserDeleteGCDashes(
 int BrowserDeleteProperty(
     X11WasmResource *resourcePtr,
     Atom atom);
-void BrowserApplyCloseDownMode(void);
+void BrowserApplyCloseDownMode(unsigned long clientId, int mode);
 void BrowserDeleteTemporaryResources(void);
 void BrowserDeleteSelectionOwner(
     Atom selection);
@@ -850,7 +898,7 @@ int BrowserActivatePassiveKeyGrab(
     unsigned int keycode,
     unsigned int state,
     Time time);
-void BrowserClearPassiveGrabs(void);
+void BrowserForgetClientGrabs(Display *display);
 void BrowserDeletePassiveGrabsForWindow(
     Window window);
 X11WasmResource *BrowserDrawableResourceOrError(
@@ -891,7 +939,7 @@ int BrowserExternalClipboardTextProperty(
     Atom target,
     XTextProperty *textPropPtr);
 void BrowserFailQueuedSelectionRequestsForOwner(
-    Window owner);
+    Window owner, Atom selection);
 Status BrowserFetchTextPropertyString(
     Display *display,
     Window window,
@@ -1418,6 +1466,7 @@ int BrowserQueueCirculateRequest(
     X11WasmResource *resourcePtr,
     int place);
 int BrowserQueueCopyExposureEvents(
+    Display *display,
     X11WasmResource *sourcePtr,
     X11WasmResource *targetPtr,
     Drawable drawable,
@@ -1453,6 +1502,7 @@ int BrowserQueueExpose(
 void BrowserQueueViewableExposeTree(
     X11WasmResource *resourcePtr);
 int BrowserQueueGraphicsExposeEvent(
+    Display *display,
     Drawable drawable,
     const XRectangle *rectPtr,
     int count,
@@ -1484,6 +1534,7 @@ int BrowserQueueKeyEventFieldsAtWindow(
     unsigned int time,
     int imeControl);
 int BrowserQueueNoExposeEvent(
+    Display *display,
     Drawable drawable,
     unsigned char requestCode);
 int BrowserQueueReparentNotify(
@@ -1504,17 +1555,20 @@ int BrowserFocusEndpointDetail(
     Window oldTarget,
     Window nextTarget);
 int BrowserQueueSelectionClear(
+    BrowserClient *client,
     Window owner,
     Atom selection,
     Time time,
     unsigned long serial);
 int BrowserQueueSelectionNotify(
+    BrowserClient *client,
     Window requestor,
     Atom selection,
     Atom target,
     Atom property,
     Time time);
 int BrowserQueueSelectionRequest(
+    BrowserClient *client,
     Window owner,
     Window requestor,
     Atom selection,
@@ -1558,6 +1612,7 @@ void BrowserRegionSetRectangles(
     const XRectangle *rects,
     int count);
 void BrowserRegisterGC(
+    Display *display,
     GC gc,
     GContext gcontext,
     unsigned int depth);
@@ -1634,6 +1689,7 @@ void BrowserRevertInputFocusForUnviewableWindow(
 int BrowserResourceWantsEvent(
     X11WasmResource *resourcePtr,
     long mask);
+Window BrowserSelectedInputTarget(Window window, long mask, int propagate, Display *grabber);
 Window BrowserSelectedEventTarget(
     Window window,
     long eventMask,
@@ -1657,15 +1713,8 @@ Window BrowserSelectionOwnerWindow(
     Atom selection);
 int BrowserSelectionTargetIsText(
     Atom target);
-int BrowserSendEventMaskMatches(
-    const XEvent *eventPtr,
-    X11WasmResource *resourcePtr,
-    long mask);
 Window BrowserSendEventTarget(
-    Window window,
-    Bool propagate,
-    long mask,
-    const XEvent *eventPtr);
+    Window window, Bool propagate, long *mask);
 void BrowserSetCommonEventFields(
     XEvent *eventPtr,
     int type,
@@ -1815,6 +1864,7 @@ X11WasmResource *BrowserStackingResource(
 unsigned int BrowserStandardColormapXId(
     XID xid);
 unsigned long BrowserStoreCompositionPayload(
+    unsigned long clientId,
     const char *utf8,
     int utf8Length);
 void BrowserStoreBitmapImage(
@@ -1989,7 +2039,6 @@ void BrowserUpdatePointerState(
     int rootX,
     int rootY,
     unsigned int state);
-void BrowserUpdateQueueLength(void);
 int BrowserUtf8CharacterCount(
     const char *utf8,
     int length);

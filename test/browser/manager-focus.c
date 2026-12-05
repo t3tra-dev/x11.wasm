@@ -1,11 +1,12 @@
 #include <X11/XlibWasm.h>
 #include <X11/keysym.h>
 #include <emscripten.h>
+#include <X11Wasm/Browser.h>
 
 EMSCRIPTEN_KEEPALIVE unsigned int
 X11WasmTestManagerFocusWindow(void)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window window = None;
     int revertTo;
 
@@ -16,7 +17,7 @@ X11WasmTestManagerFocusWindow(void)
 EMSCRIPTEN_KEEPALIVE unsigned int
 X11WasmTestManagerTopWindow(void)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root, parent, *children = NULL;
     unsigned int count = 0;
     Window top = None;
@@ -32,7 +33,7 @@ X11WasmTestManagerTopWindow(void)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestManagerFocusChild(unsigned int window)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
 
     XSelectInput(display, (Window)window, KeyPressMask | ButtonPressMask);
     XMapWindow(display, (Window)window);
@@ -44,7 +45,7 @@ X11WasmTestManagerFocusChild(unsigned int window)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestManagerChildKey(unsigned int window)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     XEvent event;
 
     return XCheckWindowEvent(display, (Window)window, KeyPressMask, &event)

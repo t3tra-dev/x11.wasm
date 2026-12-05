@@ -299,7 +299,7 @@ int XCopyArea(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
     (void)X11WasmJsCopyArea(BrowserJsXId(s), BrowserJsXId(t), sx, sy, w, h,
 	    dx, dy);
     BrowserMarkResourceDamage(targetPtr, dx, dy, w, h);
-    (void)BrowserQueueCopyExposureEvents(sourcePtr, targetPtr, t, g, sx, sy,
+    (void)BrowserQueueCopyExposureEvents(d, sourcePtr, targetPtr, t, g, sx, sy,
 	    w, h, dx, dy, X11_WASM_XREQ_COPY_AREA);
     return XNoOp(d);
 }
@@ -339,7 +339,7 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
 	    (g != NULL) ? g->background : 0xffffff, p,
 	    (g != NULL) && (g->clip_mask == s));
     BrowserMarkResourceDamage(targetPtr, dx, dy, w, h);
-    (void)BrowserQueueCopyExposureEvents(sourcePtr, targetPtr, t, g, sx, sy,
+    (void)BrowserQueueCopyExposureEvents(d, sourcePtr, targetPtr, t, g, sx, sy,
 	    w, h, dx, dy, X11_WASM_XREQ_COPY_PLANE);
     return XNoOp(d);
 }

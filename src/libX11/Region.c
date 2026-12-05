@@ -210,6 +210,7 @@ BrowserCopyTargetRectangle(
 
 int
 BrowserQueueCopyExposureEvents(
+    Display *display,
     X11WasmResource *sourcePtr,
     X11WasmResource *targetPtr,
     Drawable drawable,
@@ -235,7 +236,7 @@ BrowserQueueCopyExposureEvents(
     }
     if (!BrowserCopyTargetRectangle(targetPtr, width, height, destX, destY,
 	    &targetRect)) {
-	return BrowserQueueNoExposeEvent(drawable, requestCode);
+	return BrowserQueueNoExposeEvent(display, drawable, requestCode);
     }
     if ((sourcePtr != NULL)
 	    && ((sourcePtr->type != X11_WASM_RESOURCE_WINDOW)
@@ -252,10 +253,10 @@ BrowserQueueCopyExposureEvents(
 	BrowserAppendRectangle(&exposedRects, &exposedCount, &targetRect);
     }
     if (exposedCount == 0) {
-	return BrowserQueueNoExposeEvent(drawable, requestCode);
+	return BrowserQueueNoExposeEvent(display, drawable, requestCode);
     }
     for (i = 0; i < exposedCount; i++) {
-	(void)BrowserQueueGraphicsExposeEvent(drawable, &exposedRects[i],
+	(void)BrowserQueueGraphicsExposeEvent(display, drawable, &exposedRects[i],
 		exposedCount - i - 1, requestCode);
     }
     ckfree(exposedRects);

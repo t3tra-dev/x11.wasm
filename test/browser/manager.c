@@ -9,7 +9,7 @@ static Window managerParts[3];
 EMSCRIPTEN_KEEPALIVE unsigned int
 X11WasmTestManagerWindow(int mode)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root = DefaultRootWindow(display);
     Window frame, metadata, widget;
     Atom protocol = XInternAtom(display, "WM_DELETE_WINDOW", False);
@@ -45,7 +45,7 @@ X11WasmTestManagerWindow(int mode)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestManagerOptions(unsigned int window, int option, int value)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     if (option == 0) {
 	static const char *types[] = {"_NET_WM_WINDOW_TYPE_NORMAL",
 	    "_NET_WM_WINDOW_TYPE_POPUP_MENU", "_CUSTOM_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG",
@@ -143,7 +143,7 @@ X11WasmTestManagerPart(int field)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestManagerCloseEvent(unsigned int expected)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     XEvent event;
 
     return XCheckTypedWindowEvent(display, expected, ClientMessage, &event)

@@ -194,7 +194,8 @@ X11WasmQueueCompositionEvent(
     event.xclient.format = 32;
     event.xclient.data.l[0] = (long)phase;
     event.xclient.data.l[1] = (long)utf8Length;
-    payloadId = BrowserStoreCompositionPayload(utf8, utf8Length);
+    payloadId = BrowserStoreCompositionPayload(BrowserClientForDisplay(
+            BrowserWindowResource(target)->display)->id, utf8, utf8Length);
     event.xclient.data.l[2] = (long)payloadId;
     if (!BrowserQueueEvent(&event)) {
 	BrowserForgetCompositionPayload(payloadId);
@@ -206,6 +207,7 @@ X11WasmQueueCompositionEvent(
 
 unsigned long
 BrowserStoreCompositionPayload(
+    unsigned long clientId,
     const char *utf8,
     int utf8Length)
 {
@@ -216,6 +218,7 @@ BrowserStoreCompositionPayload(
     }
     payloadPtr = (X11WasmCompositionPayload *)ckalloc(
 	    sizeof(X11WasmCompositionPayload));
+    payloadPtr->clientId = clientId;
     payloadPtr->utf8 = (char *)ckalloc((size_t)utf8Length + 1);
     memcpy(payloadPtr->utf8, utf8, (size_t)utf8Length);
     payloadPtr->utf8[utf8Length] = '\0';
@@ -252,12 +255,16 @@ BrowserForgetCompositionPayload(
 }
 
 void
-BrowserClearCompositionPayloads(void)
+BrowserClearCompositionPayloads(unsigned long clientId)
 {
-    while (x11wasm_compositionPayloadList != NULL) {
-	X11WasmCompositionPayload *payloadPtr = x11wasm_compositionPayloadList;
-
-	x11wasm_compositionPayloadList = payloadPtr->nextPtr;
+    X11WasmCompositionPayload **link = &x11wasm_compositionPayloadList;
+    while (*link) {
+        X11WasmCompositionPayload *payloadPtr = *link;
+        if (payloadPtr->clientId != clientId) {
+            link = &payloadPtr->nextPtr;
+            continue;
+        }
+        *link = payloadPtr->nextPtr;
 	ckfree(payloadPtr->utf8);
 	ckfree(payloadPtr);
     }
@@ -812,7 +819,8 @@ BrowserQueuePointerEventFieldsWithState(
 	    BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.pointerGrabWindow);
     eventMask = BrowserEventMask(&event);
     deliveryTarget = (hasPointerGrab && !x11wasm_browserDisplay.pointerGrabOwnerEvents)
-	    ? target : BrowserSelectedEventTarget(target, eventMask, 1);
+	    ? target : BrowserSelectedInputTarget(target, eventMask, 1,
+                    x11wasm_browserDisplay.pointerGrabClient);
     if ((deliveryTarget == None) && hasPointerGrab
 	    && x11wasm_browserDisplay.pointerGrabOwnerEvents
 	    && ((x11wasm_browserDisplay.pointerGrabEventMask & eventMask) != 0)) {
@@ -852,7 +860,10 @@ BrowserQueuePointerEventFieldsWithState(
 	    event.xbutton.subwindow = child;
 	}
     }
-    queued = BrowserQueueEvent(&event);
+    queued = x11wasm_browserDisplay.pointerGrabClient
+            ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.pointerGrabClient),
+                    &event, 0, 0)
+            : BrowserQueueEvent(&event);
     if (type == ButtonRelease) {
 	BrowserReleasePassivePointerGrabIfIdle(pointerState);
     }
@@ -1300,8 +1311,7 @@ int
 X11WasmServiceEvents(void)
 {
     BrowserInitDisplay();
-    BrowserUpdateQueueLength();
-    return x11wasm_eventQueueCount;
+    return x11wasm_browserDisplay.display.qlen;
 }
 
 int
@@ -1370,7 +1380,7 @@ X11WasmCreateResource(
     resourcePtr->id = X11WasmAllocXId(display);
     resourcePtr->type = type;
     resourcePtr->display = display;
-    resourcePtr->clientSerial = x11wasm_browserDisplay.currentClientSerial;
+    resourcePtr->clientSerial = BrowserClientForDisplay(display)->id;
     resourcePtr->width = 1;
     resourcePtr->height = 1;
     resourcePtr->visibilityState = X11_WASM_VISIBILITY_NOT_VIEWABLE;
@@ -1477,6 +1487,12 @@ X11WasmDeleteResource(
 	    if (resourcePtr->fontFamily != NULL) {
 		ckfree(resourcePtr->fontFamily);
 	    }
+            if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW) {
+                for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
+                    BrowserSaveWindow(c, resourcePtr->id, 0);
+                }
+            }
+	    BrowserFreeSubscriptions(resourcePtr);
 	    BrowserFreePropertyList(resourcePtr);
 	    BrowserFreeColorList(resourcePtr);
 	    *linkPtr = resourcePtr->nextPtr;
@@ -1489,105 +1505,12 @@ X11WasmDeleteResource(
     }
 }
 
-static void
-BrowserCloseDownWindowResource(
-    X11WasmResource *resourcePtr);
-
 void
 BrowserStartNextClient(void)
 {
     do {
-	x11wasm_browserDisplay.currentClientSerial = x11wasm_browserDisplay.nextClientSerial++;
-    } while (x11wasm_browserDisplay.currentClientSerial == 0);
-}
-
-static void
-BrowserRetainSaveSetWindow(
-    X11WasmResource *resourcePtr)
-{
-    X11WasmResource *oldParentPtr = NULL;
-    BrowserVisibilitySnapshot oldVisibilitySnapshot;
-    Window oldParent;
-    int wasMapped;
-
-    if ((resourcePtr == NULL) || (resourcePtr == &x11wasm_browserDisplay.rootResource)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)) {
-	return;
-    }
-    while (resourcePtr->firstChildPtr != NULL) {
-	X11WasmResource *childPtr = resourcePtr->firstChildPtr;
-
-	if (childPtr->inSaveSet) {
-	    BrowserRetainSaveSetWindow(childPtr);
-	} else {
-	    BrowserCloseDownWindowResource(childPtr);
-	}
-    }
-
-    oldParent = resourcePtr->parent;
-    wasMapped = resourcePtr->mapped;
-    if (wasMapped) {
-	oldParentPtr = BrowserWindowResource(oldParent);
-	BrowserCaptureVisibilitySnapshot(oldParentPtr, &oldVisibilitySnapshot);
-	resourcePtr->mapped = 0;
-	(void)X11WasmJsUnmapWindow(BrowserJsXId(resourcePtr->id));
-	(void)BrowserQueueUnmapNotify(resourcePtr, False);
-	BrowserRefreshVisibilityTree(oldParentPtr);
-	BrowserQueueNewlyVisibleExposes(oldParentPtr, &oldVisibilitySnapshot,
-		(Window)resourcePtr->id);
-	BrowserFreeVisibilitySnapshot(&oldVisibilitySnapshot);
-    }
-    if (oldParent != x11wasm_browserDisplay.rootWindow) {
-	BrowserUnlinkChild(resourcePtr);
-	resourcePtr->parent = x11wasm_browserDisplay.rootWindow;
-	resourcePtr->x = 0;
-	resourcePtr->y = 0;
-	BrowserLinkChildAtTop(resourcePtr, x11wasm_browserDisplay.rootWindow);
-	(void)X11WasmJsReparentWindow(BrowserJsXId(resourcePtr->id),
-		BrowserJsXId(x11wasm_browserDisplay.rootWindow), 0, 0);
-	if (BrowserWindowInheritsStyle(resourcePtr)) {
-	    BrowserSyncWindowStyle(resourcePtr);
-	    BrowserSyncInheritedChildStyles(resourcePtr);
-	}
-	BrowserSyncTransientStacking();
-	(void)BrowserQueueReparentNotify(resourcePtr, oldParent,
-		x11wasm_browserDisplay.rootWindow, 0, 0);
-    }
-    resourcePtr->retained = 1;
-    resourcePtr->temporary = 0;
-    resourcePtr->inSaveSet = 0;
-    resourcePtr->clientSerial = 0;
-    if (!resourcePtr->mapped) {
-	resourcePtr->mapped = 1;
-	(void)X11WasmJsMapWindow(BrowserJsXId(resourcePtr->id));
-	(void)BrowserQueueMapNotify(resourcePtr);
-	BrowserRefreshVisibilityTree(BrowserWindowResource(resourcePtr->parent));
-	BrowserQueueViewableExposeTree(resourcePtr);
-    }
-}
-
-static void
-BrowserCloseDownWindowResource(
-    X11WasmResource *resourcePtr)
-{
-    if ((resourcePtr == NULL) || (resourcePtr == &x11wasm_browserDisplay.rootResource)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)) {
-	return;
-    }
-    if (resourcePtr->inSaveSet) {
-	BrowserRetainSaveSetWindow(resourcePtr);
-	return;
-    }
-    while (resourcePtr->firstChildPtr != NULL) {
-	X11WasmResource *childPtr = resourcePtr->firstChildPtr;
-
-	if (childPtr->inSaveSet) {
-	    BrowserRetainSaveSetWindow(childPtr);
-	} else {
-	    BrowserCloseDownWindowResource(childPtr);
-	}
-    }
-    (void)BrowserDestroyWindowResource(resourcePtr);
+	x11wasm_primaryClient.id = x11wasm_browserDisplay.nextClientSerial++;
+    } while (x11wasm_primaryClient.id == 0);
 }
 
 static void
@@ -1601,7 +1524,7 @@ BrowserDeleteCloseDownResource(
     }
     id = resourcePtr->id;
     if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW) {
-	BrowserCloseDownWindowResource(resourcePtr);
+	(void)BrowserDestroyWindowResource(resourcePtr);
 	return;
     }
     if ((resourcePtr->type == X11_WASM_RESOURCE_PIXMAP)
@@ -1637,12 +1560,7 @@ BrowserDeleteTemporaryResources(void)
 	if (resourcePtr == NULL) {
 	    return;
 	}
-	if (resourcePtr->inSaveSet
-		&& (resourcePtr->type == X11_WASM_RESOURCE_WINDOW)) {
-	    BrowserRetainSaveSetWindow(resourcePtr);
-	} else {
-	    BrowserDeleteCloseDownResource(resourcePtr);
-	}
+	BrowserDeleteCloseDownResource(resourcePtr);
     }
 }
 
@@ -1676,23 +1594,18 @@ BrowserDeleteClientResources(
 	if (resourcePtr == NULL) {
 	    return;
 	}
-	if (resourcePtr->inSaveSet
-		&& (resourcePtr->type == X11_WASM_RESOURCE_WINDOW)) {
-	    BrowserRetainSaveSetWindow(resourcePtr);
-	} else {
-	    BrowserDeleteCloseDownResource(resourcePtr);
-	}
+	BrowserDeleteCloseDownResource(resourcePtr);
     }
 }
 
 void
-BrowserApplyCloseDownMode(void)
+BrowserApplyCloseDownMode(unsigned long clientId, int mode)
 {
     X11WasmResource *resourcePtr;
     X11WasmTrackedGC *gcPtr;
 
-    if (x11wasm_browserDisplay.closeDownMode == DestroyAll) {
-	BrowserDeleteClientResources(x11wasm_browserDisplay.currentClientSerial);
+    if (mode == DestroyAll) {
+	BrowserDeleteClientResources(clientId);
 	return;
     }
 
@@ -1700,17 +1613,17 @@ BrowserApplyCloseDownMode(void)
 	    resourcePtr = resourcePtr->nextPtr) {
 	if ((resourcePtr != &x11wasm_browserDisplay.rootResource)
 		&& !resourcePtr->retained
-		&& (resourcePtr->clientSerial == x11wasm_browserDisplay.currentClientSerial)) {
+		&& (resourcePtr->clientSerial == clientId)) {
 	    resourcePtr->retained = 1;
 	    resourcePtr->temporary =
-		    x11wasm_browserDisplay.closeDownMode == RetainTemporary;
+		    mode == RetainTemporary;
 	}
     }
     for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
 	if (!gcPtr->retained
-		&& (gcPtr->clientSerial == x11wasm_browserDisplay.currentClientSerial)) {
+		&& (gcPtr->clientSerial == clientId)) {
 	    gcPtr->retained = 1;
-	    gcPtr->temporary = x11wasm_browserDisplay.closeDownMode == RetainTemporary;
+	    gcPtr->temporary = mode == RetainTemporary;
 	}
     }
 }

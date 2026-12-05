@@ -583,6 +583,7 @@ BrowserGCContext(
 
 void
 BrowserRegisterGC(
+    Display *display,
     GC gc,
     GContext gcontext,
     unsigned int depth)
@@ -596,7 +597,7 @@ BrowserRegisterGC(
     gcPtr->gc = gc;
     gcPtr->gcontext = gcontext;
     gcPtr->depth = depth;
-    gcPtr->clientSerial = x11wasm_browserDisplay.currentClientSerial;
+    gcPtr->clientSerial = BrowserClientForDisplay(display)->id;
     gcPtr->retained = 0;
     gcPtr->temporary = 0;
     gcPtr->nextPtr = x11wasm_gcList;

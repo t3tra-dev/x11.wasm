@@ -36,7 +36,7 @@ X11WasmTestTextEventLevels(void)
 {
     static const unsigned int characters[] = {'A', '!', 'a', '1', ' ',
 	0x3042, '@', '#'};
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window window = XCreateSimpleWindow(display, DefaultRootWindow(display),
 	    0, 0, 40, 30, 0, 0, 0);
     KeySym mapping[] = {XK_at, XK_numbersign};
@@ -121,7 +121,7 @@ BrowserTestReadWindowPixel(Display *display, Drawable drawable, int x, int y)
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestWindowBackgroundReadback(void)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root = DefaultRootWindow(display);
     Window window = XCreateSimpleWindow(display, root, 0, 0, 6, 4, 0, 0, 0x123456);
     Window parent = None;
@@ -960,7 +960,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     secondEvent.xclient.format = 32;
     secondEvent.xclient.data.l[0] = 1002;
 
-    if (!BrowserQueueEvent(&firstEvent) || !BrowserQueueEvent(&secondEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0) || !BrowserEnqueue(&x11wasm_primaryClient, &secondEvent, 0, 0)) {
 	return 20;
     }
     if ((XEventsQueued(display, QueuedAlready) != 2)
@@ -1002,13 +1002,13 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	return 27;
     }
-    if (!BrowserQueueEvent(&firstEvent)
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || (XSync(display, True) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	return 28;
     }
-    if (!BrowserQueueEvent(&firstEvent)
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || (XSync(display, False) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)) {
@@ -1016,7 +1016,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     }
     BrowserClearEventQueue();
 
-    if (!BrowserQueueEvent(&firstEvent) || !BrowserQueueEvent(&secondEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0) || !BrowserEnqueue(&x11wasm_primaryClient, &secondEvent, 0, 0)) {
 	return 30;
     }
     memset(&readEvent, 0, sizeof(readEvent));
@@ -1046,7 +1046,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 
     firstEvent.xclient.window = x11wasm_browserDisplay.rootWindow;
     secondEvent.xclient.window = x11wasm_browserDisplay.rootWindow + 100;
-    if (!BrowserQueueEvent(&firstEvent) || !BrowserQueueEvent(&secondEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0) || !BrowserEnqueue(&x11wasm_primaryClient, &secondEvent, 0, 0)) {
 	return 40;
     }
     memset(&readEvent, 0, sizeof(readEvent));
@@ -1068,7 +1068,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 
     firstEvent.xclient.window = x11wasm_browserDisplay.rootWindow;
     secondEvent.xclient.window = x11wasm_browserDisplay.rootWindow;
-    if (!BrowserQueueEvent(&firstEvent) || !BrowserQueueEvent(&secondEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0) || !BrowserEnqueue(&x11wasm_primaryClient, &secondEvent, 0, 0)) {
 	return 50;
     }
     predicateValue = 1002;
@@ -1106,8 +1106,8 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	    x11wasm_browserDisplay.rootWindow, CurrentTime);
     mapEvent.xmap.event = x11wasm_browserDisplay.rootWindow;
     mapEvent.xmap.window = x11wasm_browserDisplay.rootWindow;
-    if (!BrowserQueueEvent(&firstEvent) || !BrowserQueueEvent(&exposeEvent)
-	    || !BrowserQueueEvent(&mapEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &firstEvent, 0, 0) || !BrowserEnqueue(&x11wasm_primaryClient, &exposeEvent, 0, 0)
+	    || !BrowserEnqueue(&x11wasm_primaryClient, &mapEvent, 0, 0)) {
 	return 60;
     }
     memset(&readEvent, 0, sizeof(readEvent));
@@ -1137,7 +1137,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	return 64;
     }
-    if (!BrowserQueueEvent(&exposeEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &exposeEvent, 0, 0)) {
 	return 65;
     }
     memset(&readEvent, 0, sizeof(readEvent));
@@ -1169,7 +1169,7 @@ X11WasmTestGrowingEventQueue(void)
 
     for (i = 0; i < 256; i++) {
 	event.xclient.data.l[0] = i;
-	if (!BrowserQueueEventInternal(&event, i & 1)) {
+	if (!BrowserEnqueue(&x11wasm_primaryClient, &event, i & 1, 0)) {
 	    return 10;
 	}
     }
@@ -1182,7 +1182,7 @@ X11WasmTestGrowingEventQueue(void)
     }
     for (i = 256; i < 8193; i++) {
 	event.xclient.data.l[0] = i;
-	if (!BrowserQueueEventInternal(&event, i & 1)) {
+	if (!BrowserEnqueue(&x11wasm_primaryClient, &event, i & 1, 0)) {
 	    return 12;
 	}
     }
@@ -1197,12 +1197,14 @@ X11WasmTestGrowingEventQueue(void)
 	    || (readEvent.xclient.data.l[0] != match)) {
 	return 14;
     }
-    if (!BrowserQueueSelectionRequest(x11wasm_browserDisplay.rootWindow,
+    XSetSelectionOwner(display, XA_PRIMARY, x11wasm_browserDisplay.rootWindow, CurrentTime);
+    if (!BrowserQueueSelectionRequest(&x11wasm_primaryClient, x11wasm_browserDisplay.rootWindow,
 	    x11wasm_browserDisplay.rootWindow, XA_PRIMARY, XA_STRING, XA_CUT_BUFFER0,
 	    CurrentTime)) {
 	return 15;
     }
-    BrowserFailQueuedSelectionRequestsForOwner(x11wasm_browserDisplay.rootWindow);
+    BrowserFailQueuedSelectionRequestsForOwner(x11wasm_browserDisplay.rootWindow, XA_PRIMARY);
+    BrowserDeleteSelectionOwner(XA_PRIMARY);
     if (!XCheckTypedEvent(display, SelectionNotify, &readEvent)
 	    || (readEvent.xselection.property != None)
 	    || (readEvent.xselection.requestor != x11wasm_browserDisplay.rootWindow)) {
@@ -1212,7 +1214,7 @@ X11WasmTestGrowingEventQueue(void)
 	    x11wasm_browserDisplay.rootWindow, CurrentTime);
     event.xmap.event = x11wasm_browserDisplay.rootWindow;
     event.xmap.window = x11wasm_browserDisplay.rootWindow;
-    if (!BrowserQueueEvent(&event)
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &event, 0, 0)
 	    || !XCheckWindowEvent(display, x11wasm_browserDisplay.rootWindow,
 		    StructureNotifyMask, &readEvent)
 	    || (readEvent.type != MapNotify)) {
@@ -1252,7 +1254,7 @@ X11WasmTestPutBackEventQueueGrowth(void)
     event.xclient.format = 32;
     for (i = 0; i < 256; i++) {
 	event.xclient.data.l[0] = i;
-	if (!BrowserQueueEvent(&event)) {
+	if (!BrowserEnqueue(&x11wasm_primaryClient, &event, 0, 0)) {
 	    return 10;
 	}
     }
@@ -2017,7 +2019,7 @@ cleanup:
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestDomCrossingPairs(void)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root = DefaultRootWindow(display);
     Window left = XCreateSimpleWindow(display, root, 10, 10, 20, 20, 0, 0, 0);
     Window right = XCreateSimpleWindow(display, root, 50, 10, 20, 20, 0, 0, 0);
@@ -3951,7 +3953,7 @@ BrowserTestPointerSubwindow(
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestPointerEventSubwindows(void)
 {
-    Display *display = XOpenDisplay(NULL);
+    Display *display = X11WasmGetDisplay(NULL);
     Window root = DefaultRootWindow(display);
     Window parent = XCreateSimpleWindow(display, root, 10, 20, 40, 30, 0, 0, 0);
     Window child = XCreateSimpleWindow(display, parent, 5, 7, 20, 15, 0, 0, 0);
@@ -4469,7 +4471,9 @@ cleanup:
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestResizeRequestRedirectApis(void)
 {
+    Display *requester = XOpenDisplay(NULL);
     Display *display;
+    if (!requester) return 0;
     XWindowChanges changes;
     Window parent = None;
     Window target = None;
@@ -4494,7 +4498,7 @@ X11WasmTestResizeRequestRedirectApis(void)
     }
 
     BrowserClearEventQueue();
-    if ((XResizeWindow(display, target, 25, 27) != Success)
+    if ((XResizeWindow(requester, target, 25, 27) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopResizeRequestEvent(target, 25, 27)
 	    || (XEventsQueued(display, QueuedAlready) != 0)
@@ -4507,7 +4511,7 @@ X11WasmTestResizeRequestRedirectApis(void)
 	goto cleanup;
     }
     BrowserClearEventQueue();
-    if ((XMoveResizeWindow(display, target, 8, 9, 30, 31) != Success)
+    if ((XMoveResizeWindow(requester, target, 8, 9, 30, 31) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopResizeRequestEvent(target, 30, 31)
 	    || (XEventsQueued(display, QueuedAlready) != 0)
@@ -4520,7 +4524,7 @@ X11WasmTestResizeRequestRedirectApis(void)
     changes.width = 32;
     changes.border_width = 3;
     BrowserClearEventQueue();
-    if ((XConfigureWindow(display, target, CWWidth | CWBorderWidth,
+    if ((XConfigureWindow(requester, target, CWWidth | CWBorderWidth,
 	    &changes) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopResizeRequestEvent(target, 32, 21)
@@ -4538,7 +4542,7 @@ X11WasmTestResizeRequestRedirectApis(void)
     changes.width = 40;
     changes.height = 41;
     BrowserClearEventQueue();
-    if ((XConfigureWindow(display, target, CWX | CWWidth | CWHeight,
+    if ((XConfigureWindow(requester, target, CWX | CWWidth | CWHeight,
 	    &changes) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopConfigureRequestEvent(parent, target, 11, 9,
@@ -4553,7 +4557,7 @@ X11WasmTestResizeRequestRedirectApis(void)
 	goto cleanup;
     }
     BrowserClearEventQueue();
-    if ((XMoveWindow(display, target, 12, 13) != Success)
+    if ((XMoveWindow(requester, target, 12, 13) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 0)
 	    || !BrowserTestWindowGeometryAttributes(display, target, 12, 13,
 		    20, 21, 3)) {
@@ -4562,6 +4566,7 @@ X11WasmTestResizeRequestRedirectApis(void)
     result = 1;
 
 cleanup:
+    XCloseDisplay(requester);
     BrowserClearEventQueue();
     if (parent != None) {
 	(void)XDestroyWindow(display, parent);
@@ -4752,7 +4757,9 @@ cleanup:
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestCirculateRequestRedirectApis(void)
 {
+    Display *requester = XOpenDisplay(NULL);
     Display *display;
+    if (!requester) return 0;
     Window parent = None;
     Window bottom = None;
     Window middle = None;
@@ -4779,10 +4786,10 @@ X11WasmTestCirculateRequestRedirectApis(void)
 	    0, NULL) : None;
     if ((parent == None) || (bottom == None) || (middle == None)
 	    || (top == None)
-	    || (XMapWindow(display, parent) != Success)
-	    || (XMapWindow(display, bottom) != Success)
-	    || (XMapWindow(display, middle) != Success)
-	    || (XMapWindow(display, top) != Success)
+	    || (XMapWindow(requester, parent) != Success)
+	    || (XMapWindow(requester, bottom) != Success)
+	    || (XMapWindow(requester, middle) != Success)
+	    || (XMapWindow(requester, top) != Success)
 	    || (XSelectInput(display, parent, SubstructureRedirectMask)
 		    != Success)) {
 	goto cleanup;
@@ -4795,7 +4802,7 @@ X11WasmTestCirculateRequestRedirectApis(void)
     }
 
     BrowserClearEventQueue();
-    if ((XCirculateSubwindowsUp(display, parent) != Success)
+    if ((XCirculateSubwindowsUp(requester, parent) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopCirculateRequestEvent(parent, bottom,
 		    PlaceOnTop)
@@ -4805,7 +4812,7 @@ X11WasmTestCirculateRequestRedirectApis(void)
     }
 
     BrowserClearEventQueue();
-    if ((XCirculateSubwindowsDown(display, parent) != Success)
+    if ((XCirculateSubwindowsDown(requester, parent) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopCirculateRequestEvent(parent, top,
 		    PlaceOnBottom)
@@ -4818,7 +4825,7 @@ X11WasmTestCirculateRequestRedirectApis(void)
 	goto cleanup;
     }
     BrowserClearEventQueue();
-    if ((XCirculateSubwindowsUp(display, parent) != Success)
+    if ((XCirculateSubwindowsUp(requester, parent) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
     }
@@ -4831,6 +4838,7 @@ X11WasmTestCirculateRequestRedirectApis(void)
     result = 1;
 
 cleanup:
+    XCloseDisplay(requester);
     BrowserClearEventQueue();
     if (parent != None) {
 	(void)XDestroyWindow(display, parent);
@@ -4841,7 +4849,9 @@ cleanup:
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestConfigureRequestRedirectApis(void)
 {
+    Display *requester = XOpenDisplay(NULL);
     Display *display;
+    if (!requester) return 0;
     XSetWindowAttributes attributes;
     XWindowChanges changes;
     XEvent event;
@@ -4896,7 +4906,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
     changes.sibling = bottom;
     changes.stack_mode = Below;
     BrowserClearEventQueue();
-    if ((XConfigureWindow(display, target, allMask, &changes) != Success)
+    if ((XConfigureWindow(requester, target, allMask, &changes) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopConfigureRequestEvent(parent, target, 41, 43,
 		    45, 47, 3, bottom, Below, allMask)
@@ -4908,7 +4918,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
     }
 
     BrowserClearEventQueue();
-    if ((XRaiseWindow(display, target) != Success)
+    if ((XRaiseWindow(requester, target) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserTestPopConfigureRequestEvent(parent, target, 10, 11,
 		    22, 23, 1, None, Above, CWStackMode)
@@ -4926,7 +4936,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
 
 	restack[0] = top;
 	restack[1] = target;
-	if ((XRestackWindows(display, restack, 2) != Success)
+	if ((XRestackWindows(requester, restack, 2) != Success)
 		|| (XEventsQueued(display, QueuedAlready) != 2)
 		|| !BrowserTestPopConfigureRequestEvent(parent, top, 30,
 			31, 24, 25, 1, None, Above, CWStackMode)
@@ -4955,7 +4965,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
     changes.y = 16;
     changes.width = 17;
     changes.height = 18;
-    if ((XConfigureWindow(display, overrideChild,
+    if ((XConfigureWindow(requester, overrideChild,
 	    CWX | CWY | CWWidth | CWHeight, &changes) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserPopMatchingEvent(overrideChild, StructureNotifyMask,
@@ -4978,6 +4988,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
     result = 1;
 
 cleanup:
+    XCloseDisplay(requester);
     BrowserClearEventQueue();
     if (parent != None) {
 	(void)XDestroyWindow(display, parent);
@@ -4988,7 +4999,9 @@ cleanup:
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestMapRequestRedirectApis(void)
 {
+    Display *requester = XOpenDisplay(NULL);
     Display *display;
+    if (!requester) return 0;
     XSetWindowAttributes attributes;
     XWindowAttributes windowAttributes;
     XEvent event;
@@ -5022,7 +5035,7 @@ X11WasmTestMapRequestRedirectApis(void)
     BrowserClearEventQueue();
     memset(&event, 0, sizeof(event));
     memset(&windowAttributes, 0, sizeof(windowAttributes));
-    if ((XMapWindow(display, redirected) != Success)
+    if ((XMapWindow(requester, redirected) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserPopMatchingEvent(parent, SubstructureRedirectMask,
 		    &event)
@@ -5048,7 +5061,7 @@ X11WasmTestMapRequestRedirectApis(void)
     BrowserClearEventQueue();
     memset(&event, 0, sizeof(event));
     memset(&windowAttributes, 0, sizeof(windowAttributes));
-    if ((XMapWindow(display, overrideChild) != Success)
+    if ((XMapWindow(requester, overrideChild) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserPopMatchingEvent(overrideChild, StructureNotifyMask,
 		    &event)
@@ -5078,7 +5091,7 @@ X11WasmTestMapRequestRedirectApis(void)
     BrowserClearEventQueue();
     memset(&event, 0, sizeof(event));
     memset(&windowAttributes, 0, sizeof(windowAttributes));
-    if ((XMapRaised(display, raiseTarget) != Success)
+    if ((XMapRaised(requester, raiseTarget) != Success)
 	    || (XEventsQueued(display, QueuedAlready) != 1)
 	    || !BrowserPopMatchingEvent(parent, SubstructureRedirectMask,
 		    &event)
@@ -5094,6 +5107,7 @@ X11WasmTestMapRequestRedirectApis(void)
     result = 1;
 
 cleanup:
+    XCloseDisplay(requester);
     BrowserClearEventQueue();
     if (parent != None) {
 	(void)XDestroyWindow(display, parent);
@@ -5800,41 +5814,41 @@ X11WasmTestXlibApis(void)
 	    DefaultGC(&x11wasm_browserDisplay.display, screen));
     XFlushGC(NULL, NULL);
     if ((x11wasm_browserDisplay.threadsInitialized != 0)
-	    || (x11wasm_browserDisplay.displayLockDepth != 0)) {
+	    || (x11wasm_primaryClient.lockDepth != 0)) {
 	return 0;
     }
     if (XInitThreads() != True) {
 	return 0;
     }
     if ((x11wasm_browserDisplay.threadsInitialized != 1)
-	    || (x11wasm_browserDisplay.displayLockDepth != 0)) {
+	    || (x11wasm_primaryClient.lockDepth != 0)) {
 	return 0;
     }
     XLockDisplay(&x11wasm_browserDisplay.display);
     XLockDisplay(&x11wasm_browserDisplay.display);
-    if (x11wasm_browserDisplay.displayLockDepth != 2) {
+    if (x11wasm_primaryClient.lockDepth != 2) {
 	return 0;
     }
     XUnlockDisplay(&x11wasm_browserDisplay.display);
-    if (x11wasm_browserDisplay.displayLockDepth != 1) {
+    if (x11wasm_primaryClient.lockDepth != 1) {
 	return 0;
     }
     XLockDisplay(NULL);
-    if (x11wasm_browserDisplay.displayLockDepth != 2) {
+    if (x11wasm_primaryClient.lockDepth != 2) {
 	return 0;
     }
     XUnlockDisplay(NULL);
-    if (x11wasm_browserDisplay.displayLockDepth != 1) {
+    if (x11wasm_primaryClient.lockDepth != 1) {
 	return 0;
     }
     XUnlockDisplay(&x11wasm_browserDisplay.display);
     XUnlockDisplay(&x11wasm_browserDisplay.display);
-    if (x11wasm_browserDisplay.displayLockDepth != 0) {
+    if (x11wasm_primaryClient.lockDepth != 0) {
 	return 0;
     }
     if ((XFreeThreads() != True)
 	    || (x11wasm_browserDisplay.threadsInitialized != 0)
-	    || (x11wasm_browserDisplay.displayLockDepth != 0)
+	    || (x11wasm_primaryClient.lockDepth != 0)
 	    || (XSupportsLocale() != True)) {
 	return 0;
     }
@@ -7247,10 +7261,10 @@ X11WasmTestXlibApis(void)
 		    <= serialBeforeWait)
 	    || (x11wasm_browserDisplay.closeSerial <= oldCloseSerial)
 	    || (x11wasm_browserDisplay.serverGrabDepth != 0)
-	    || (x11wasm_browserDisplay.synchronize != 0)
+	    || (x11wasm_primaryClient.synchronize != 0)
 	    || (x11wasm_browserDisplay.threadsInitialized != 0)
-	    || (x11wasm_browserDisplay.displayLockDepth != 0)
-	    || (x11wasm_browserDisplay.afterFunction != NULL)
+	    || (x11wasm_primaryClient.lockDepth != 0)
+	    || (x11wasm_primaryClient.afterFunction != NULL)
 	    || XUnregisterIMInstantiateCallback(&x11wasm_browserDisplay.display,
 		    NULL, NULL, NULL, BrowserTestIMInstantiateCallback,
 		    (XPointer)&imCloseToken)) {
@@ -7965,8 +7979,8 @@ X11WasmTestXlibApis(void)
 	    CurrentTime);
     structureEvent.xmap.event = window;
     structureEvent.xmap.window = window;
-    if (!BrowserQueueEvent(&exposureEvent)
-	    || !BrowserQueueEvent(&structureEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &exposureEvent, 0, 0)
+	    || !BrowserEnqueue(&x11wasm_primaryClient, &structureEvent, 0, 0)) {
 	goto cleanup;
     }
     memset(&structureEvent, 0, sizeof(structureEvent));
@@ -7990,7 +8004,7 @@ X11WasmTestXlibApis(void)
     exposureEvent.xnoexpose.drawable = (Drawable)pixmap;
     exposureEvent.xnoexpose.major_code = X11_WASM_XREQ_COPY_PLANE;
     exposureEvent.xnoexpose.minor_code = 0;
-    if (!BrowserQueueEvent(&exposureEvent)) {
+    if (!BrowserEnqueue(&x11wasm_primaryClient, &exposureEvent, 0, 0)) {
 	goto cleanup;
     }
     memset(&structureEvent, 0x7f, sizeof(structureEvent));
@@ -10428,8 +10442,8 @@ X11WasmTestXlibApis(void)
     result = 74;
 
     if ((x11wasm_browserDisplay.serverGrabDepth != 0)
-	    || (x11wasm_browserDisplay.synchronize != 0)
-	    || (x11wasm_browserDisplay.afterFunction != NULL)) {
+	    || (x11wasm_primaryClient.synchronize != 0)
+	    || (x11wasm_primaryClient.afterFunction != NULL)) {
 	goto cleanup;
     }
     if ((XGetScreenSaver(&x11wasm_browserDisplay.display, &screenSaverTimeout,
@@ -10517,8 +10531,8 @@ X11WasmTestXlibApis(void)
     oldSyncSerial = x11wasm_browserDisplay.syncSerial;
     oldAfterFunction = XSynchronize(&x11wasm_browserDisplay.display, True);
     if ((oldAfterFunction != NULL)
-	    || (x11wasm_browserDisplay.synchronize != 1)
-	    || (x11wasm_browserDisplay.afterFunction != BrowserSynchronizedAfterFunction)
+	    || (x11wasm_primaryClient.synchronize != 1)
+	    || (x11wasm_primaryClient.afterFunction != BrowserSynchronizedAfterFunction)
 	    || (x11wasm_browserDisplay.flushSerial <= oldFlushSerial)
 	    || (x11wasm_browserDisplay.syncSerial <= oldSyncSerial)) {
 	goto cleanup;
@@ -10527,32 +10541,32 @@ X11WasmTestXlibApis(void)
     oldSyncSerial = x11wasm_browserDisplay.syncSerial;
     oldAfterFunction = XSynchronize(&x11wasm_browserDisplay.display, True);
     if ((oldAfterFunction != BrowserSynchronizedAfterFunction)
-	    || (x11wasm_browserDisplay.synchronize != 1)
-	    || (x11wasm_browserDisplay.afterFunction != BrowserSynchronizedAfterFunction)
+	    || (x11wasm_primaryClient.synchronize != 1)
+	    || (x11wasm_primaryClient.afterFunction != BrowserSynchronizedAfterFunction)
 	    || (x11wasm_browserDisplay.flushSerial <= oldFlushSerial)
 	    || (x11wasm_browserDisplay.syncSerial <= oldSyncSerial)) {
 	goto cleanup;
     }
     oldAfterFunction = XSynchronize(&x11wasm_browserDisplay.display, False);
     if ((oldAfterFunction != BrowserSynchronizedAfterFunction)
-	    || (x11wasm_browserDisplay.synchronize != 0)
-	    || (x11wasm_browserDisplay.afterFunction != NULL)
+	    || (x11wasm_primaryClient.synchronize != 0)
+	    || (x11wasm_primaryClient.afterFunction != NULL)
 	    || (XSynchronize(&x11wasm_browserDisplay.display, False) != NULL)) {
 	goto cleanup;
     }
     browserTestAfterFunctionCount = 0;
     oldAfterFunction = XSetAfterFunction(&x11wasm_browserDisplay.display,
 	    BrowserTestAfterFunction);
-    if ((oldAfterFunction != NULL) || (x11wasm_browserDisplay.synchronize != 0)
-	    || (x11wasm_browserDisplay.afterFunction != BrowserTestAfterFunction)
+    if ((oldAfterFunction != NULL) || (x11wasm_primaryClient.synchronize != 0)
+	    || (x11wasm_primaryClient.afterFunction != BrowserTestAfterFunction)
 	    || (XNoOp(&x11wasm_browserDisplay.display) != Success)
 	    || (browserTestAfterFunctionCount != 1)) {
 	goto cleanup;
     }
     oldAfterFunction = XSetAfterFunction(&x11wasm_browserDisplay.display, NULL);
     if ((oldAfterFunction != BrowserTestAfterFunction)
-	    || (x11wasm_browserDisplay.synchronize != 0)
-	    || (x11wasm_browserDisplay.afterFunction != NULL)
+	    || (x11wasm_primaryClient.synchronize != 0)
+	    || (x11wasm_primaryClient.afterFunction != NULL)
 	    || (browserTestAfterFunctionCount != 1)) {
 	goto cleanup;
     }
@@ -10858,9 +10872,9 @@ cleanup:
     x11wasm_localeModifiers = savedLocaleModifiers;
     x11wasm_browserDisplay.serverGrabDepth = 0;
     BrowserSyncServerGrabState();
-    x11wasm_browserDisplay.synchronize = 0;
-    x11wasm_browserDisplay.afterFunction = NULL;
-    x11wasm_browserDisplay.runningAfterFunction = 0;
+    x11wasm_primaryClient.synchronize = 0;
+    x11wasm_primaryClient.afterFunction = NULL;
+    x11wasm_primaryClient.runningAfterFunction = 0;
     BrowserSyncSynchronizeState(&x11wasm_browserDisplay.display);
     x11wasm_browserDisplay.screenSaverTimeout = X11_WASM_DEFAULT_SCREEN_SAVER_TIMEOUT;
     x11wasm_browserDisplay.screenSaverInterval = X11_WASM_DEFAULT_SCREEN_SAVER_INTERVAL;

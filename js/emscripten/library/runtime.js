@@ -14,24 +14,26 @@
   const X11WasmMergeInto = mergeInto;
 
   X11WasmMergeInto(X11WasmLibraryManager.library, {
-  $X11WasmEventSignal: { waiters: [], notifyPending: false },
+  $X11WasmEventSignal: { waiters: {}, notifyPending: false },
 
   X11WasmJsWaitForEvent__deps: ["$X11WasmEventSignal"],
   X11WasmJsWaitForEvent__async: true,
-  X11WasmJsWaitForEvent: function () {
+  X11WasmJsWaitForEvent: function (clientId) {
     if (typeof Asyncify === "undefined") return 0;
     return Asyncify.handleAsync(() => new Promise((resolve) => {
-      X11WasmEventSignal.waiters.push(resolve);
+      (X11WasmEventSignal.waiters[clientId] ||= []).push(resolve);
     }));
   },
 
   X11WasmJsNotifyEvent__deps: ["$X11WasmEventSignal"],
-  X11WasmJsNotifyEvent: function () {
+  X11WasmJsNotifyEvent: function (clientId, queued) {
     const signal = X11WasmEventSignal;
-    if (signal.waiters.length) {
-      for (const wake of signal.waiters.splice(0)) wake(1);
+    const waiters = signal.waiters[clientId];
+    if (waiters) {
+      delete signal.waiters[clientId];
+      for (const wake of waiters) wake(1);
     }
-    if (!signal.notifyPending && typeof Module["x11WasmEventsQueued"] === "function") {
+    if (queued && !signal.notifyPending && typeof Module["x11WasmEventsQueued"] === "function") {
       signal.notifyPending = true;
       queueMicrotask(() => {
         signal.notifyPending = false;

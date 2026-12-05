@@ -38,6 +38,7 @@ BrowserResizeRoot(
     state->screen.height = (int)height;
     state->screen.mwidth = BrowserScreenMillimeters((int)width);
     state->screen.mheight = BrowserScreenMillimeters((int)height);
+    BrowserResizeClientScreens();
     state->rootResource.width = width;
     state->rootResource.height = height;
 
@@ -67,9 +68,7 @@ BrowserInitDisplay(void)
     state->pointerWindow = state->rootWindow;
     state->defaultColormap = 2;
     state->nextXId = 100;
-    state->currentClientSerial = 1;
     state->nextClientSerial = 2;
-    state->closeDownMode = DestroyAll;
     state->screenSaverTimeout = X11_WASM_DEFAULT_SCREEN_SAVER_TIMEOUT;
     state->screenSaverInterval = X11_WASM_DEFAULT_SCREEN_SAVER_INTERVAL;
     state->screenSaverPreferBlanking = DefaultBlanking;
@@ -169,9 +168,6 @@ BrowserInitDisplay(void)
     state->rootResource.atts.win_gravity = NorthWestGravity;
     state->rootResource.atts.backing_store = NotUseful;
     state->rootResource.atts.backing_planes = ~0UL;
-    state->rootResource.atts.event_mask = StructureNotifyMask
-	    | ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask
-	    | ButtonReleaseMask | PointerMotionMask;
     state->resourceList = &state->rootResource;
 
     x11wasm_browserDisplayInitialized = 1;
@@ -181,14 +177,6 @@ BrowserInitDisplay(void)
     rootHeight = X11WasmJsGetRootHeight();
     (void)BrowserResizeRoot((unsigned int)rootWidth,
 	    (unsigned int)rootHeight, 0);
-}
-
-void
-BrowserUpdateQueueLength(void)
-{
-    if (x11wasm_browserDisplayInitialized) {
-	x11wasm_browserDisplay.display.qlen = x11wasm_eventQueueCount;
-    }
 }
 
 int
@@ -300,59 +288,16 @@ BrowserSetCommonEventFields(
     }
 }
 
-void
-BrowserEnsureEventQueueSpace(void)
+int
+BrowserQueueEventInternal(XEvent *event, int internal)
 {
-    X11WasmQueuedEvent *newQueue;
-    int capacity;
-    int i;
-
-    if (x11wasm_eventQueueCount < x11wasm_eventQueueCapacity) {
-	return;
-    }
-    if (x11wasm_eventQueueCapacity > INT_MAX / 2) {
-	abort();
-    }
-    capacity = x11wasm_eventQueueCapacity ? x11wasm_eventQueueCapacity * 2
-	    : X11_WASM_EVENT_QUEUE_INITIAL_CAPACITY;
-    if ((size_t)capacity > SIZE_MAX / sizeof(*newQueue)) {
-	abort();
-    }
-    newQueue = (X11WasmQueuedEvent *)ckalloc(
-	    (size_t)capacity * sizeof(*newQueue));
-    /* Linearize the live ring before changing its modulus. */
-    for (i = 0; i < x11wasm_eventQueueCount; i++) {
-	newQueue[i] = x11wasm_eventQueue[(x11wasm_eventQueueHead + i) % x11wasm_eventQueueCapacity];
-    }
-    ckfree(x11wasm_eventQueue);
-    x11wasm_eventQueue = newQueue;
-    x11wasm_eventQueueCapacity = capacity;
-    x11wasm_eventQueueHead = 0;
+    return BrowserDeliverEvent(event, BrowserEventWindow(event), BrowserEventMask(event), internal);
 }
 
 int
-BrowserQueueEventInternal(
-    XEvent *eventPtr,
-    int internal)
+BrowserQueueEvent(XEvent *event)
 {
-    int tail;
-
-    BrowserInitDisplay();
-    BrowserEnsureEventQueueSpace();
-    tail = (x11wasm_eventQueueHead + x11wasm_eventQueueCount) % x11wasm_eventQueueCapacity;
-    x11wasm_eventQueue[tail].event = *eventPtr;
-    x11wasm_eventQueue[tail].internal = internal;
-    x11wasm_eventQueueCount++;
-    BrowserUpdateQueueLength();
-    X11WasmJsNotifyEvent();
-    return 1;
-}
-
-int
-BrowserQueueEvent(
-    XEvent *eventPtr)
-{
-    return BrowserQueueEventInternal(eventPtr, 0);
+    return BrowserQueueEventInternal(event, 0);
 }
 
 int
@@ -382,6 +327,7 @@ BrowserQueueMappingNotify(
 
 int
 BrowserQueueNoExposeEvent(
+    Display *display,
     Drawable drawable,
     unsigned char requestCode)
 {
@@ -392,11 +338,12 @@ BrowserQueueNoExposeEvent(
     event.xnoexpose.drawable = drawable;
     event.xnoexpose.major_code = requestCode;
     event.xnoexpose.minor_code = 0;
-    return BrowserQueueEvent(&event);
+    return BrowserEnqueue(BrowserClientForDisplay(display), &event, 0, 0);
 }
 
 int
 BrowserQueueGraphicsExposeEvent(
+    Display *display,
     Drawable drawable,
     const XRectangle *rectPtr,
     int count,
@@ -418,7 +365,7 @@ BrowserQueueGraphicsExposeEvent(
     event.xgraphicsexpose.count = count;
     event.xgraphicsexpose.major_code = requestCode;
     event.xgraphicsexpose.minor_code = 0;
-    return BrowserQueueEvent(&event);
+    return BrowserEnqueue(BrowserClientForDisplay(display), &event, 0, 0);
 }
 
 unsigned short

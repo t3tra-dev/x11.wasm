@@ -1,6 +1,7 @@
 #include "XlibInt.h"
 
 typedef struct X11WasmContextEntry {
+    Display *display;
     XID rid;
     XContext context;
     XPointer data;
@@ -11,6 +12,7 @@ static X11WasmContextEntry *browserContextList = NULL;
 
 static X11WasmContextEntry **
 BrowserContextEntryLink(
+    Display *display,
     XID rid,
     XContext context)
 {
@@ -19,7 +21,7 @@ BrowserContextEntryLink(
     while (*linkPtr != NULL) {
 	X11WasmContextEntry *entryPtr = *linkPtr;
 
-	if ((entryPtr->rid == rid) && (entryPtr->context == context)) {
+	if (entryPtr->display == display && (entryPtr->rid == rid) && (entryPtr->context == context)) {
 	    return linkPtr;
 	}
 	linkPtr = &entryPtr->nextPtr;
@@ -37,14 +39,15 @@ XSaveContext(
     X11WasmContextEntry **linkPtr;
     X11WasmContextEntry *entryPtr;
 
-    (void)display;
-    linkPtr = BrowserContextEntryLink(rid, context);
+    if (!display) display = X11WasmGetDisplay(NULL);
+    linkPtr = BrowserContextEntryLink(display, rid, context);
     if (*linkPtr != NULL) {
 	(*linkPtr)->data = (XPointer)data;
 	return Success;
     }
 
     entryPtr = (X11WasmContextEntry *)ckalloc(sizeof(*entryPtr));
+    entryPtr->display = display;
     entryPtr->rid = rid;
     entryPtr->context = context;
     entryPtr->data = (XPointer)data;
@@ -62,8 +65,8 @@ XFindContext(
 {
     X11WasmContextEntry **linkPtr;
 
-    (void)display;
-    linkPtr = BrowserContextEntryLink(rid, context);
+    if (!display) display = X11WasmGetDisplay(NULL);
+    linkPtr = BrowserContextEntryLink(display, rid, context);
     if (*linkPtr == NULL) {
 	return XCNOENT;
     }
@@ -82,8 +85,8 @@ XDeleteContext(
     X11WasmContextEntry **linkPtr;
     X11WasmContextEntry *entryPtr;
 
-    (void)display;
-    linkPtr = BrowserContextEntryLink(rid, context);
+    if (!display) display = X11WasmGetDisplay(NULL);
+    linkPtr = BrowserContextEntryLink(display, rid, context);
     if (*linkPtr == NULL) {
 	return XCNOENT;
     }
@@ -91,4 +94,19 @@ XDeleteContext(
     *linkPtr = entryPtr->nextPtr;
     ckfree(entryPtr);
     return Success;
+}
+
+void
+BrowserForgetContexts(Display *display)
+{
+    X11WasmContextEntry **link = &browserContextList;
+    while (*link) {
+        X11WasmContextEntry *entry = *link;
+        if (entry->display == display) {
+            *link = entry->nextPtr;
+            ckfree(entry);
+        } else {
+            link = &entry->nextPtr;
+        }
+    }
 }

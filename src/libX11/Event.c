@@ -12,6 +12,7 @@ typedef struct BrowserUserEventPredicate {
 } BrowserUserEventPredicate;
 
 struct X11WasmPassiveButtonGrab {
+    Display *client;
     Window window;
     unsigned int button;
     unsigned int modifiers;
@@ -25,6 +26,7 @@ struct X11WasmPassiveButtonGrab {
 };
 
 struct X11WasmPassiveKeyGrab {
+    Display *client;
     Window window;
     int keycode;
     unsigned int modifiers;
@@ -86,9 +88,6 @@ BrowserQueueScreenSaverNotify(
     XEvent event;
     XScreenSaverNotifyEvent *notifyPtr;
 
-    if ((x11wasm_browserDisplay.screenSaverEventMask & ScreenSaverNotifyMask) == 0) {
-	return 0;
-    }
     BrowserSetCommonEventFields(&event,
 	    X11_WASM_SCREENSAVER_EVENT_BASE + ScreenSaverNotify,
 	    x11wasm_browserDisplay.rootWindow, CurrentTime);
@@ -98,7 +97,12 @@ BrowserQueueScreenSaverNotify(
     notifyPtr->kind = ScreenSaverInternal;
     notifyPtr->forced = forced ? True : False;
     notifyPtr->time = x11wasm_eventTime;
-    return BrowserQueueEvent(&event);
+    int delivered = 0;
+    for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
+        if (c->screenSaverMask & ScreenSaverNotifyMask)
+            delivered |= BrowserEnqueue(c, &event, 0, 0);
+    }
+    return delivered;
 }
 
 static void
@@ -212,6 +216,7 @@ BrowserFreePassiveKeyGrab(
 static void
 BrowserDeactivatePointerGrab(void)
 {
+    x11wasm_browserDisplay.pointerGrabClient = NULL;
     x11wasm_browserDisplay.pointerGrabWindow = None;
     x11wasm_browserDisplay.pointerGrabConfineWindow = None;
     x11wasm_browserDisplay.pointerGrabOwnerEvents = 0;
@@ -227,6 +232,7 @@ BrowserDeactivatePointerGrab(void)
 static void
 BrowserDeactivateKeyboardGrab(void)
 {
+    x11wasm_browserDisplay.keyboardGrabClient = NULL;
     x11wasm_browserDisplay.keyboardGrabWindow = None;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = 0;
     x11wasm_browserDisplay.keyboardGrabPointerMode = GrabModeAsync;
@@ -393,7 +399,12 @@ BrowserWaitForQueuedEvent(
     if (BrowserTakeQueuedEventAfterPump(display, predicate, arg, remove, event)) {
         return Success;
     }
-    while (X11WasmJsWaitForEvent()) {
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (!client) return BadImplementation;
+    unsigned long id = client->id;
+    while (X11WasmJsWaitForEvent(id)) {
+        client = BrowserClientForDisplay(display);
+        if (!client || client->id != id) break;
         if (BrowserTakeQueuedEvent(display, predicate, arg, remove, event, NULL)) {
             return Success;
         }
@@ -412,8 +423,7 @@ XEventsQueued(
     if (mode == QueuedAfterFlush) {
 	(void)XFlush(display);
     }
-    BrowserUpdateQueueLength();
-    return x11wasm_eventQueueCount;
+    return display->qlen;
 }
 
 int
@@ -565,19 +575,10 @@ XPutBackEvent(
     Display *display,
     XEvent *event)
 {
-    (void)display;
     BrowserInitDisplay();
-    if (event == NULL) {
-	return Success;
+    if (event != NULL) {
+        BrowserEnqueue(BrowserClientForDisplay(display), event, 0, 1);
     }
-    BrowserEnsureEventQueueSpace();
-    x11wasm_eventQueueHead = (x11wasm_eventQueueHead + x11wasm_eventQueueCapacity - 1)
-	    % x11wasm_eventQueueCapacity;
-    x11wasm_eventQueue[x11wasm_eventQueueHead].event = *event;
-    x11wasm_eventQueue[x11wasm_eventQueueHead].internal = 0;
-    x11wasm_eventQueueCount++;
-    BrowserUpdateQueueLength();
-    X11WasmJsNotifyEvent();
     return Success;
 }
 
@@ -629,12 +630,12 @@ XSendEvent(
 	    return False;
 	}
 	target = BrowserSendEventTarget((Window)resourcePtr->id, propagate,
-		mask, event);
+		&mask);
     } else {
 	if (display == NULL) {
 	    display = X11WasmGetDisplay(NULL);
 	}
-	target = BrowserSendEventTarget(window, propagate, mask, event);
+	target = BrowserSendEventTarget(window, propagate, &mask);
     }
     if (target == None) {
 	return False;
@@ -647,7 +648,7 @@ XSendEvent(
     copy.xany.window = target;
     copy.xany.display = display;
     copy.xany.send_event = True;
-    return BrowserQueueEvent(&copy) ? True : False;
+    return BrowserDeliverEvent(&copy, target, mask, 0) ? True : False;
 }
 Bool
 XFilterEvent(
@@ -1064,6 +1065,7 @@ BrowserFindExactPassiveKeyGrab(
 
 static void
 BrowserInstallExactPassiveButtonGrab(
+    Display *display,
     Window window,
     unsigned int button,
     unsigned int modifiers,
@@ -1081,6 +1083,7 @@ BrowserInstallExactPassiveButtonGrab(
 	grabPtr = (X11WasmPassiveButtonGrab *)ckalloc(sizeof(*grabPtr));
 	memset(grabPtr, 0, sizeof(*grabPtr));
 	grabPtr->window = window;
+	grabPtr->client = display;
 	grabPtr->button = button;
 	grabPtr->modifiers = modifiers;
 	grabPtr->nextPtr = x11wasm_browserDisplay.passiveButtonGrabs;
@@ -1102,6 +1105,7 @@ BrowserInstallExactPassiveButtonGrab(
 
 static void
 BrowserInstallPassiveButtonGrab(
+    Display *display,
     Window window,
     unsigned int button,
     unsigned int modifiers,
@@ -1127,12 +1131,12 @@ BrowserInstallPassiveButtonGrab(
 		if ((modifierValue & ~modifierMask) != 0) {
 		    continue;
 		}
-		BrowserInstallExactPassiveButtonGrab(window, buttonValue,
+		BrowserInstallExactPassiveButtonGrab(display, window, buttonValue,
 			modifierValue, ownerEvents, eventMask, pointerMode,
 			keyboardMode, confineTo, cursor);
 	    }
 	} else {
-	    BrowserInstallExactPassiveButtonGrab(window, buttonValue,
+	    BrowserInstallExactPassiveButtonGrab(display, window, buttonValue,
 		    modifiers, ownerEvents, eventMask, pointerMode,
 		    keyboardMode, confineTo, cursor);
 	}
@@ -1141,6 +1145,7 @@ BrowserInstallPassiveButtonGrab(
 
 static void
 BrowserInstallExactPassiveKeyGrab(
+    Display *display,
     Window window,
     int keycode,
     unsigned int modifiers,
@@ -1155,6 +1160,7 @@ BrowserInstallExactPassiveKeyGrab(
 	grabPtr = (X11WasmPassiveKeyGrab *)ckalloc(sizeof(*grabPtr));
 	memset(grabPtr, 0, sizeof(*grabPtr));
 	grabPtr->window = window;
+	grabPtr->client = display;
 	grabPtr->keycode = keycode;
 	grabPtr->modifiers = modifiers;
 	grabPtr->nextPtr = x11wasm_browserDisplay.passiveKeyGrabs;
@@ -1190,11 +1196,11 @@ BrowserInstallPassiveKeyGrab(
 		if ((modifierValue & ~modifierMask) != 0) {
 		    continue;
 		}
-		BrowserInstallExactPassiveKeyGrab(window, keycodeValue,
+		BrowserInstallExactPassiveKeyGrab(display, window, keycodeValue,
 			modifierValue, ownerEvents, pointerMode, keyboardMode);
 	    }
 	} else {
-	    BrowserInstallExactPassiveKeyGrab(window, keycodeValue,
+	    BrowserInstallExactPassiveKeyGrab(display, window, keycodeValue,
 		    modifiers, ownerEvents, pointerMode, keyboardMode);
 	}
     }
@@ -1230,6 +1236,7 @@ BrowserPassiveKeyGrabMatchesUngrab(
 
 static void
 BrowserRemovePassiveButtonGrabs(
+    Display *display,
     Window window,
     unsigned int button,
     unsigned int modifiers)
@@ -1239,7 +1246,7 @@ BrowserRemovePassiveButtonGrabs(
     while (*linkPtr != NULL) {
 	X11WasmPassiveButtonGrab *grabPtr = *linkPtr;
 
-	if (BrowserPassiveButtonGrabMatchesUngrab(grabPtr, window, button,
+	if (grabPtr->client == display && BrowserPassiveButtonGrabMatchesUngrab(grabPtr, window, button,
 		modifiers)) {
 	    *linkPtr = grabPtr->nextPtr;
 	    BrowserFreePassiveButtonGrab(grabPtr);
@@ -1251,6 +1258,7 @@ BrowserRemovePassiveButtonGrabs(
 
 static void
 BrowserRemovePassiveKeyGrabs(
+    Display *display,
     Window window,
     int keycode,
     unsigned int modifiers)
@@ -1260,7 +1268,7 @@ BrowserRemovePassiveKeyGrabs(
     while (*linkPtr != NULL) {
 	X11WasmPassiveKeyGrab *grabPtr = *linkPtr;
 
-	if (BrowserPassiveKeyGrabMatchesUngrab(grabPtr, window, keycode,
+	if (grabPtr->client == display && BrowserPassiveKeyGrabMatchesUngrab(grabPtr, window, keycode,
 		modifiers)) {
 	    *linkPtr = grabPtr->nextPtr;
 	    BrowserFreePassiveKeyGrab(grabPtr);
@@ -1320,6 +1328,7 @@ BrowserActivatePassiveButtonGrab(
     if (grabPtr == NULL) {
 	return 0;
     }
+    x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
     x11wasm_browserDisplay.pointerGrabWindow = grabPtr->window;
     x11wasm_browserDisplay.pointerGrabOwnerEvents = grabPtr->ownerEvents;
     x11wasm_browserDisplay.pointerGrabEventMask = grabPtr->eventMask;
@@ -1351,6 +1360,7 @@ BrowserActivatePassiveKeyGrab(
     if (grabPtr == NULL) {
 	return 0;
     }
+    x11wasm_browserDisplay.keyboardGrabClient = grabPtr->client;
     x11wasm_browserDisplay.keyboardGrabWindow = grabPtr->window;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = grabPtr->ownerEvents;
     x11wasm_browserDisplay.keyboardGrabPointerMode = grabPtr->pointerMode;
@@ -1401,9 +1411,8 @@ X11WasmCancelPointerInput(void)
     return 0;
 }
 
-void
-BrowserDeletePassiveGrabsForWindow(
-    Window window)
+static void
+BrowserForgetPassiveGrabs(Window window, Display *display)
 {
     X11WasmPassiveButtonGrab **buttonLinkPtr;
     X11WasmPassiveKeyGrab **keyLinkPtr;
@@ -1412,7 +1421,8 @@ BrowserDeletePassiveGrabsForWindow(
     while (*buttonLinkPtr != NULL) {
 	X11WasmPassiveButtonGrab *grabPtr = *buttonLinkPtr;
 
-	if ((grabPtr->window == window) || (grabPtr->confineTo == window)) {
+	if (grabPtr->client == display || (window != None &&
+                (grabPtr->window == window || grabPtr->confineTo == window))) {
 	    *buttonLinkPtr = grabPtr->nextPtr;
 	    BrowserFreePassiveButtonGrab(grabPtr);
 	    continue;
@@ -1424,7 +1434,7 @@ BrowserDeletePassiveGrabsForWindow(
     while (*keyLinkPtr != NULL) {
 	X11WasmPassiveKeyGrab *grabPtr = *keyLinkPtr;
 
-	if (grabPtr->window == window) {
+	if (grabPtr->client == display || grabPtr->window == window) {
 	    *keyLinkPtr = grabPtr->nextPtr;
 	    BrowserFreePassiveKeyGrab(grabPtr);
 	    continue;
@@ -1434,19 +1444,21 @@ BrowserDeletePassiveGrabsForWindow(
 }
 
 void
-BrowserClearPassiveGrabs(void)
+BrowserDeletePassiveGrabsForWindow(Window window)
 {
-    while (x11wasm_browserDisplay.passiveButtonGrabs != NULL) {
-	X11WasmPassiveButtonGrab *grabPtr = x11wasm_browserDisplay.passiveButtonGrabs;
+    BrowserForgetPassiveGrabs(window, NULL);
+}
 
-	x11wasm_browserDisplay.passiveButtonGrabs = grabPtr->nextPtr;
-	BrowserFreePassiveButtonGrab(grabPtr);
-    }
-    while (x11wasm_browserDisplay.passiveKeyGrabs != NULL) {
-	X11WasmPassiveKeyGrab *grabPtr = x11wasm_browserDisplay.passiveKeyGrabs;
-
-	x11wasm_browserDisplay.passiveKeyGrabs = grabPtr->nextPtr;
-	BrowserFreePassiveKeyGrab(grabPtr);
+void
+BrowserForgetClientGrabs(Display *display)
+{
+    BrowserForgetPassiveGrabs(None, display);
+    if (x11wasm_browserDisplay.pointerGrabClient == display) BrowserDeactivatePointerGrab();
+    if (x11wasm_browserDisplay.keyboardGrabClient == display) BrowserDeactivateKeyboardGrab();
+    if (x11wasm_browserDisplay.serverGrabClient == display) {
+        x11wasm_browserDisplay.serverGrabDepth = 0;
+        x11wasm_browserDisplay.serverGrabClient = NULL;
+        BrowserSyncServerGrabState();
     }
 }
 
@@ -1778,9 +1790,10 @@ XGrabKeyboard(
     resolvedWindow = BrowserResolveEventWindow(window);
     if ((x11wasm_browserDisplay.keyboardGrabWindow != None)
 	    && BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
-	    && (x11wasm_browserDisplay.keyboardGrabWindow != resolvedWindow)) {
+	    && (x11wasm_browserDisplay.keyboardGrabClient != display || x11wasm_browserDisplay.keyboardGrabWindow != resolvedWindow)) {
 	return AlreadyGrabbed;
     }
+    x11wasm_browserDisplay.keyboardGrabClient = display;
     x11wasm_browserDisplay.keyboardGrabWindow = resolvedWindow;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = ownerEvents ? 1 : 0;
     x11wasm_browserDisplay.keyboardGrabPointerMode = pointerMode;
@@ -1852,9 +1865,10 @@ XGrabPointer(
     resolvedGrabWindow = BrowserResolveEventWindow(grabWindow);
     if ((x11wasm_browserDisplay.pointerGrabWindow != None)
 	    && BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.pointerGrabWindow)
-	    && (x11wasm_browserDisplay.pointerGrabWindow != resolvedGrabWindow)) {
+	    && (x11wasm_browserDisplay.pointerGrabClient != display || x11wasm_browserDisplay.pointerGrabWindow != resolvedGrabWindow)) {
 	return AlreadyGrabbed;
     }
+    x11wasm_browserDisplay.pointerGrabClient = display;
     x11wasm_browserDisplay.pointerGrabWindow = resolvedGrabWindow;
     x11wasm_browserDisplay.pointerGrabOwnerEvents = ownerEvents ? 1 : 0;
     x11wasm_browserDisplay.pointerGrabEventMask = eventMask;
@@ -1896,25 +1910,25 @@ XAllowEvents(
     if (!BrowserAllowEventsTimeIsValid(eventMode, time)) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	if ((eventMode == AsyncPointer) || (eventMode == ReplayPointer)
 		|| (eventMode == AsyncBoth)) {
-	    if (x11wasm_browserDisplay.pointerGrabWindow != None) {
+	    if (x11wasm_browserDisplay.pointerGrabClient == display) {
 		x11wasm_browserDisplay.pointerGrabPointerMode = GrabModeAsync;
 		pointerChanged = 1;
 	    }
-	    if (x11wasm_browserDisplay.keyboardGrabWindow != None) {
+	    if (x11wasm_browserDisplay.keyboardGrabClient == display) {
 		x11wasm_browserDisplay.keyboardGrabPointerMode = GrabModeAsync;
 		keyboardChanged = 1;
 	    }
 	}
 	if ((eventMode == AsyncKeyboard) || (eventMode == ReplayKeyboard)
 		|| (eventMode == AsyncBoth)) {
-	    if (x11wasm_browserDisplay.pointerGrabWindow != None) {
+	    if (x11wasm_browserDisplay.pointerGrabClient == display) {
 		x11wasm_browserDisplay.pointerGrabKeyboardMode = GrabModeAsync;
 		pointerChanged = 1;
 	    }
-	    if (x11wasm_browserDisplay.keyboardGrabWindow != None) {
+	    if (x11wasm_browserDisplay.keyboardGrabClient == display) {
 		x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
 		keyboardChanged = 1;
 	    }
@@ -1953,8 +1967,8 @@ XChangeActivePointerGrab(
     if (!BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.pointerGrabTime)) {
 	return Success;
     }
-    if ((display == &x11wasm_browserDisplay.display)
-	    && (x11wasm_browserDisplay.pointerGrabWindow != None)) {
+    if (display == x11wasm_browserDisplay.pointerGrabClient
+            && x11wasm_browserDisplay.pointerGrabWindow != None) {
 	x11wasm_browserDisplay.pointerGrabEventMask = eventMask;
 	BrowserSetPointerGrabCursor(cursor);
 	BrowserSyncPointerGrabCursor();
@@ -2012,8 +2026,14 @@ XGrabButton(
 	    X11_WASM_XREQ_GRAB_BUTTON) == NULL)) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
-	BrowserInstallPassiveButtonGrab(grabWindow, button, modifiers,
+    for (X11WasmPassiveButtonGrab *g = x11wasm_browserDisplay.passiveButtonGrabs; g; g = g->nextPtr) {
+        if (g->client != display && BrowserPassiveButtonGrabMatchesUngrab(g, grabWindow, button, modifiers)) {
+            BrowserReportXError(display, BadAccess, grabWindow, X11_WASM_XREQ_GRAB_BUTTON, 0);
+            return Success;
+        }
+    }
+    if (BrowserClientForDisplay(display)) {
+	BrowserInstallPassiveButtonGrab(display, grabWindow, button, modifiers,
 		ownerEvents, eventMask, pointerMode, keyboardMode, confineTo,
 		cursor);
     }
@@ -2055,7 +2075,13 @@ XGrabKey(
 	    X11_WASM_XREQ_GRAB_KEY) == NULL) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    for (X11WasmPassiveKeyGrab *g = x11wasm_browserDisplay.passiveKeyGrabs; g; g = g->nextPtr) {
+        if (g->client != display && BrowserPassiveKeyGrabMatchesUngrab(g, grabWindow, keycode, modifiers)) {
+            BrowserReportXError(display, BadAccess, grabWindow, X11_WASM_XREQ_GRAB_KEY, 0);
+            return Success;
+        }
+    }
+    if (BrowserClientForDisplay(display)) {
 	BrowserInstallPassiveKeyGrab(display, grabWindow, keycode, modifiers,
 		ownerEvents, pointerMode, keyboardMode);
     }
@@ -2086,8 +2112,8 @@ XUngrabButton(
 	    X11_WASM_XREQ_UNGRAB_BUTTON) == NULL) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
-	BrowserRemovePassiveButtonGrabs(grabWindow, button, modifiers);
+    if (BrowserClientForDisplay(display)) {
+	BrowserRemovePassiveButtonGrabs(display, grabWindow, button, modifiers);
     }
     return XNoOp(display);
 }
@@ -2116,8 +2142,8 @@ XUngrabKey(
 	    X11_WASM_XREQ_UNGRAB_KEY) == NULL) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
-	BrowserRemovePassiveKeyGrabs(grabWindow, keycode, modifiers);
+    if (BrowserClientForDisplay(display)) {
+	BrowserRemovePassiveKeyGrabs(display, grabWindow, keycode, modifiers);
     }
     return XNoOp(display);
 }
@@ -2134,7 +2160,7 @@ XUngrabKeyboard(
     } else {
 	BrowserInitDisplay();
     }
-    if ((display == &x11wasm_browserDisplay.display)
+    if (display == x11wasm_browserDisplay.keyboardGrabClient
 	    && BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.keyboardGrabTime)
 	    && (x11wasm_browserDisplay.keyboardGrabWindow != None)) {
 	effectiveTime = BrowserRequestEffectiveTime(time);
@@ -2155,7 +2181,7 @@ XUngrabPointer(
     } else {
 	BrowserInitDisplay();
     }
-    if ((display == &x11wasm_browserDisplay.display)
+    if (display == x11wasm_browserDisplay.pointerGrabClient
 	    && BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.pointerGrabTime)
 	    && (x11wasm_browserDisplay.pointerGrabWindow != None)) {
 	effectiveTime = BrowserRequestEffectiveTime(time);
@@ -2263,7 +2289,7 @@ XBell(
 	    (percent >= -100) && (percent <= 100), X11_WASM_XREQ_BELL)) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	return X11WasmJsBell(BrowserEffectiveBellPercent(
 		x11wasm_browserDisplay.bellPercent, percent),
 		(int)x11wasm_browserDisplay.bellPitch, (int)x11wasm_browserDisplay.bellDuration);
@@ -2351,7 +2377,7 @@ XChangeKeyboardControl(
 	return Success;
     }
 
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	if (valueMask & KBKeyClickPercent) {
 	    x11wasm_browserDisplay.keyClickPercent =
 		    (values->key_click_percent == -1) ? 0
@@ -2427,7 +2453,7 @@ XGetKeyboardControl(
     } else {
 	BrowserInitDisplay();
     }
-    if ((display == &x11wasm_browserDisplay.display) && (valuesReturn != NULL)) {
+    if ((BrowserClientForDisplay(display) != NULL) && (valuesReturn != NULL)) {
 	valuesReturn->key_click_percent = x11wasm_browserDisplay.keyClickPercent;
 	valuesReturn->bell_percent = x11wasm_browserDisplay.bellPercent;
 	valuesReturn->bell_pitch = x11wasm_browserDisplay.bellPitch;
@@ -2452,7 +2478,7 @@ XQueryKeymap(
     } else {
 	BrowserInitDisplay();
     }
-    if ((display == &x11wasm_browserDisplay.display) && (keysReturn != NULL)) {
+    if ((BrowserClientForDisplay(display) != NULL) && (keysReturn != NULL)) {
 	memcpy(keysReturn, x11wasm_browserDisplay.keymap, sizeof(x11wasm_browserDisplay.keymap));
     } else if (keysReturn != NULL) {
 	memset(keysReturn, 0, 32);
@@ -2494,7 +2520,7 @@ XChangePointerControl(
 		    X11_WASM_XREQ_CHANGE_POINTER_CONTROL)) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	if (doAccel) {
 	    if ((accelNumerator == -1) || (accelDenominator == -1)) {
 		x11wasm_browserDisplay.pointerAccelNumerator = 1;
@@ -2524,7 +2550,7 @@ XGetPointerControl(
     } else {
 	BrowserInitDisplay();
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	if (accelNumeratorReturn != NULL) {
 	    *accelNumeratorReturn = x11wasm_browserDisplay.pointerAccelNumerator;
 	}
@@ -2561,9 +2587,9 @@ XGetPointerMapping(
     } else {
 	BrowserInitDisplay();
     }
-    count = (display == &x11wasm_browserDisplay.display)
+    count = (BrowserClientForDisplay(display) != NULL)
 	    ? x11wasm_browserDisplay.pointerMapCount : 0;
-    if ((display == &x11wasm_browserDisplay.display) && (mapReturn != NULL)
+    if ((BrowserClientForDisplay(display) != NULL) && (mapReturn != NULL)
 	    && (nmap > 0)) {
 	int copyCount = (nmap < count) ? nmap : count;
 
@@ -2630,7 +2656,7 @@ XSetPointerMapping(
     } else {
 	BrowserInitDisplay();
     }
-    if ((display != &x11wasm_browserDisplay.display)
+    if ((BrowserClientForDisplay(display) == NULL)
 	    || ((nmap > 0) && (map == NULL))) {
 	(void)XNoOp(display);
 	return MappingFailed;
@@ -2758,7 +2784,7 @@ XGetMotionEvents(
     if (resourcePtr == NULL) {
 	return NULL;
     }
-    if ((display != &x11wasm_browserDisplay.display)
+    if ((BrowserClientForDisplay(display) == NULL)
 	    || (x11wasm_browserDisplay.motionHistoryCount == 0)
 	    || (start > stop)) {
 	(void)XNoOp(display);
@@ -2833,7 +2859,7 @@ BrowserSyncSynchronizeState(
     Display *display)
 {
     if (display == &x11wasm_browserDisplay.display) {
-	(void)X11WasmJsSetSynchronizeState(x11wasm_browserDisplay.synchronize != 0);
+	(void)X11WasmJsSetSynchronizeState(x11wasm_primaryClient.synchronize != 0);
     }
 }
 
@@ -2859,16 +2885,12 @@ BrowserInvokeAfterFunction(
     XAfterFunction afterFunction;
     int result;
 
-    if (display != &x11wasm_browserDisplay.display) {
-	return Success;
-    }
-    afterFunction = x11wasm_browserDisplay.afterFunction;
-    if ((afterFunction == NULL) || x11wasm_browserDisplay.runningAfterFunction) {
-	return Success;
-    }
-    x11wasm_browserDisplay.runningAfterFunction = 1;
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (!client || client->closing || !client->afterFunction || client->runningAfterFunction) return Success;
+    afterFunction = client->afterFunction;
+    client->runningAfterFunction = 1;
     result = afterFunction(display);
-    x11wasm_browserDisplay.runningAfterFunction = 0;
+    if (BrowserClientForDisplay(display) == client) client->runningAfterFunction = 0;
     return result;
 }
 
@@ -2914,7 +2936,7 @@ int XSync(Display *display, Bool discard)
     }
     result = BrowserFlushToJs(display);
     if (discard) {
-	BrowserClearEventQueue();
+	BrowserClearClientQueue(BrowserClientForDisplay(display));
     }
     return result;
 }
@@ -2928,7 +2950,8 @@ int XGrabServer(Display *display)
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
-    if (display == &x11wasm_browserDisplay.display) {
+    if (!x11wasm_browserDisplay.serverGrabClient || x11wasm_browserDisplay.serverGrabClient == display) {
+        x11wasm_browserDisplay.serverGrabClient = display;
 	x11wasm_browserDisplay.serverGrabDepth++;
 	BrowserSyncServerGrabState();
     }
@@ -2940,11 +2963,9 @@ int XUngrabServer(Display *display)
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
-    if ((display == &x11wasm_browserDisplay.display)
-	    && (x11wasm_browserDisplay.serverGrabDepth > 0)) {
-	x11wasm_browserDisplay.serverGrabDepth--;
-    }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (display == x11wasm_browserDisplay.serverGrabClient
+            && x11wasm_browserDisplay.serverGrabDepth > 0) {
+	if (--x11wasm_browserDisplay.serverGrabDepth == 0) x11wasm_browserDisplay.serverGrabClient = NULL;
 	BrowserSyncServerGrabState();
     }
     return XFlush(display);
@@ -2966,17 +2987,16 @@ BrowserChangeSaveSet(
 	    X11_WASM_XREQ_CHANGE_SAVE_SET)) {
 	return Success;
     }
-    if (BrowserWindowResourceOrError(&display, window,
-	    X11_WASM_XREQ_CHANGE_SAVE_SET) == NULL) {
-	return Success;
+    X11WasmResource *resource = BrowserWindowResourceOrError(&display, window,
+            X11_WASM_XREQ_CHANGE_SAVE_SET);
+    if (!resource) return Success;
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (!client) return Success;
+    if (resource->clientSerial == client->id) {
+        BrowserReportXError(display, BadMatch, window, X11_WASM_XREQ_CHANGE_SAVE_SET, 0);
+        return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
-	X11WasmResource *resourcePtr = BrowserWindowResource(window);
-
-	if (resourcePtr != NULL) {
-	    resourcePtr->inSaveSet = (mode == SetModeInsert);
-	}
-    }
+    BrowserSaveWindow(client, window, mode == SetModeInsert);
     return XNoOp(display);
 }
 
@@ -3010,20 +3030,8 @@ XSetCloseDownMode(
     Display *display,
     int mode)
 {
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
-    } else {
-	BrowserInitDisplay();
-    }
-    if (!BrowserValueOrError(&display, mode,
-	    (mode == DestroyAll) || (mode == RetainPermanent)
-	    || (mode == RetainTemporary),
-	    X11_WASM_XREQ_SET_CLOSE_DOWN_MODE)) {
-	return Success;
-    }
-    if (display == &x11wasm_browserDisplay.display) {
-	x11wasm_browserDisplay.closeDownMode = mode;
-    }
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client) client->closeMode = mode;
     return XNoOp(display);
 }
 
@@ -3051,19 +3059,17 @@ XKillClient(
 		X11_WASM_XREQ_KILL_CLIENT);
 	return Success;
     }
-    if ((display == &x11wasm_browserDisplay.display) && (resource == AllTemporary)) {
-	BrowserDeleteTemporaryResources();
-    } else if ((display == &x11wasm_browserDisplay.display)
-	    && ((resourcePtr != NULL) || (gcPtr != NULL))) {
-	clientSerial = (resourcePtr != NULL) ? resourcePtr->clientSerial
-		: gcPtr->clientSerial;
-	if (clientSerial == x11wasm_browserDisplay.currentClientSerial) {
-	    BrowserApplyCloseDownMode();
-	    x11wasm_browserDisplay.closeDownMode = DestroyAll;
-	    BrowserStartNextClient();
-	} else {
-	    BrowserDeleteClientResources(clientSerial);
-	}
+    if (resource == AllTemporary) {
+        BrowserDeleteTemporaryResources();
+    } else {
+        clientSerial = resourcePtr ? resourcePtr->clientSerial : gcPtr->clientSerial;
+        for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
+            if (c->id == clientSerial) {
+                XCloseDisplay(c->display);
+                return Success;
+            }
+        }
+        BrowserDeleteClientResources(clientSerial);
     }
     return XNoOp(display);
 }
@@ -3075,6 +3081,7 @@ X11WasmTestTemporaryResourceKill(void)
     int screen;
     Window destroyWindow = None;
     Window permanentWindow = None;
+    Display *savedOwner = NULL;
     Window saveSetParent = None;
     Window saveSetWindow = None;
     Window specificWindow = None;
@@ -3159,21 +3166,22 @@ X11WasmTestTemporaryResourceKill(void)
 	goto cleanup;
     }
 
+    display = XOpenDisplay(NULL);  /* Reopen after the preceding close. */
+    savedOwner = XOpenDisplay(NULL);
+    if (!savedOwner) goto cleanup;
     saveSetParent = XCreateWindow(display, x11wasm_browserDisplay.rootWindow, 0, 0,
 	    24, 24, 0, CopyFromParent, InputOutput,
 	    DefaultVisual(display, screen), 0, NULL);
-    saveSetWindow = XCreateWindow(display, saveSetParent, 2, 3, 12, 12, 0,
+    saveSetWindow = XCreateWindow(savedOwner, saveSetParent, 2, 3, 12, 12, 0,
 	    CopyFromParent, InputOutput, DefaultVisual(display, screen), 0,
 	    NULL);
     resourcePtr = X11WasmFindResource((XID)saveSetWindow);
     if ((saveSetParent == None) || (saveSetWindow == None)
 	    || (XAddToSaveSet(display, saveSetWindow) != Success)
-	    || (resourcePtr == NULL) || !resourcePtr->inSaveSet
+	    || (resourcePtr == NULL)
 	    || (XRemoveFromSaveSet(display, saveSetWindow) != Success)
-	    || resourcePtr->inSaveSet
 	    || (XChangeSaveSet(display, saveSetWindow, SetModeInsert)
 		    != Success)
-	    || !resourcePtr->inSaveSet
 	    || (XCloseDisplay(display) != Success)
 	    || (X11WasmFindResource((XID)saveSetParent) != NULL)) {
 	goto cleanup;
@@ -3181,9 +3189,8 @@ X11WasmTestTemporaryResourceKill(void)
     resourcePtr = X11WasmFindResource((XID)saveSetWindow);
     if ((resourcePtr == NULL) || (resourcePtr->parent != x11wasm_browserDisplay.rootWindow)
 	    || (resourcePtr->parentPtr != &x11wasm_browserDisplay.rootResource)
-	    || (resourcePtr->x != 0) || (resourcePtr->y != 0)
-	    || !resourcePtr->mapped || !resourcePtr->retained
-	    || resourcePtr->temporary || resourcePtr->inSaveSet) {
+	    || (resourcePtr->x != 2) || (resourcePtr->y != 3)
+	    || !resourcePtr->mapped || resourcePtr->display != savedOwner) {
 	goto cleanup;
     }
 
@@ -3357,6 +3364,7 @@ cleanup:
     if (X11WasmFindResource((XID)permanentWindow) != NULL) {
 	(void)XDestroyWindow(display, permanentWindow);
     }
+    if (savedOwner) XCloseDisplay(savedOwner);
     return result;
 }
 
@@ -3436,7 +3444,7 @@ int XForceScreenSaver(Display *display, int mode)
 		X11_WASM_XREQ_FORCE_SCREEN_SAVER);
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	BrowserForceScreenSaverMode(mode);
     }
     return XNoOp(display);
@@ -3468,7 +3476,7 @@ XSetScreenSaver(
 		    allowExposures, X11_WASM_XREQ_SET_SCREEN_SAVER)) {
 	return Success;
     }
-    if (display == &x11wasm_browserDisplay.display) {
+    if (BrowserClientForDisplay(display) != NULL) {
 	timeout = (timeout == -1) ? X11_WASM_DEFAULT_SCREEN_SAVER_TIMEOUT
 		: timeout;
 	interval = (interval == -1) ? X11_WASM_DEFAULT_SCREEN_SAVER_INTERVAL
@@ -3584,7 +3592,8 @@ XScreenSaverQueryInfo(
 	infoPtr->til_or_since = (timeout > elapsed) ? (timeout - elapsed) : 0UL;
     }
     infoPtr->idle = idle;
-    infoPtr->eventMask = x11wasm_browserDisplay.screenSaverEventMask;
+    BrowserClient *client = BrowserClientForDisplay(display);
+    infoPtr->eventMask = client ? client->screenSaverMask : 0;
     return True;
 }
 
@@ -3617,9 +3626,8 @@ XScreenSaverSelectInput(
 		X11_WASM_SCREENSAVER_SELECT_INPUT_MINOR_OPCODE);
 	return;
     }
-    if (display == &x11wasm_browserDisplay.display) {
-	x11wasm_browserDisplay.screenSaverEventMask = eventMask;
-    }
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client) client->screenSaverMask = eventMask;
 }
 
 void
@@ -3631,16 +3639,19 @@ XScreenSaverSuspend(
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
-    if (display == &x11wasm_browserDisplay.display) {
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client) {
 	if (suspend) {
 	    if (x11wasm_browserDisplay.screenSaverSuspendCount < INT_MAX) {
 		x11wasm_browserDisplay.screenSaverSuspendCount++;
+                client->saverSuspensions++;
 	    }
 	    if (x11wasm_browserDisplay.screenSaverSuspendCount == 1) {
 		(void)X11WasmJsSetScreenSaverSuspended(True);
 	    }
-	} else if (x11wasm_browserDisplay.screenSaverSuspendCount > 0) {
-	    x11wasm_browserDisplay.screenSaverSuspendCount--;
+	} else if (client->saverSuspensions > 0) {
+	    client->saverSuspensions--;
+            x11wasm_browserDisplay.screenSaverSuspendCount--;
 	    if (x11wasm_browserDisplay.screenSaverSuspendCount == 0) {
 		if (!x11wasm_browserDisplay.screenSaverActive) {
 		    x11wasm_browserDisplay.screenSaverTimerResetIdle =
@@ -4064,12 +4075,12 @@ XSetAfterFunction(
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
-    if (display == &x11wasm_browserDisplay.display) {
-	oldAfterFunction = x11wasm_browserDisplay.afterFunction;
-	x11wasm_browserDisplay.afterFunction = procedure;
-	x11wasm_browserDisplay.synchronize =
-		(procedure == BrowserSynchronizedAfterFunction) ? 1 : 0;
-	BrowserSyncSynchronizeState(display);
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client) {
+        oldAfterFunction = client->afterFunction;
+        client->afterFunction = procedure;
+        client->synchronize = procedure == BrowserSynchronizedAfterFunction;
+        BrowserSyncSynchronizeState(display);
     }
     return oldAfterFunction;
 }

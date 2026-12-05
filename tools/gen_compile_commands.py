@@ -10,6 +10,7 @@ from pathlib import Path
 
 XLIB_SOURCES = [
     "Alloc.c",
+    "Connection.c",
     "XlibInt.c",
     "StrKeysym.c",
     "ImUtil.c",
