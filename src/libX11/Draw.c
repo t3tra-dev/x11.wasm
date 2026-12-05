@@ -22,16 +22,6 @@ BrowserValidateDrawableDimensions(
 }
 
 static int
-BrowserValidateColorFlags(
-    Display **displayPtr,
-    int flags,
-    unsigned char requestCode)
-{
-    return BrowserValueOrError(displayPtr, flags,
-	    (flags & ~(DoRed | DoGreen | DoBlue)) == 0, requestCode);
-}
-
-static int
 BrowserValidateCopyPlanePlane(
     Display **displayPtr,
     unsigned long plane,
@@ -54,62 +44,6 @@ BrowserValidateCopyPlanePlane(
     }
     (void)BrowserReportXError(display, BadValue, (XID)plane, requestCode, 0);
     return 0;
-}
-
-static void
-BrowserColorFromPixel(
-    unsigned long pixel,
-    XColor *colorPtr)
-{
-    if (colorPtr == NULL) {
-	return;
-    }
-    colorPtr->red = (unsigned short)(((pixel >> 16) & 0xff) * 257U);
-    colorPtr->green = (unsigned short)(((pixel >> 8) & 0xff) * 257U);
-    colorPtr->blue = (unsigned short)((pixel & 0xff) * 257U);
-    colorPtr->flags = DoRed | DoGreen | DoBlue;
-}
-
-static void
-BrowserStoreColorDefinition(
-    Colormap colormap,
-    const XColor *definitionPtr)
-{
-    XColor color;
-
-    if (definitionPtr == NULL) {
-	return;
-    }
-    color = *definitionPtr;
-    if (BrowserLookupColorEntry(colormap, color.pixel, &color)) {
-	if (definitionPtr->flags & DoRed) {
-	    color.red = definitionPtr->red;
-	}
-	if (definitionPtr->flags & DoGreen) {
-	    color.green = definitionPtr->green;
-	}
-	if (definitionPtr->flags & DoBlue) {
-	    color.blue = definitionPtr->blue;
-	}
-	color.flags |= (unsigned char)(definitionPtr->flags
-		& (DoRed | DoGreen | DoBlue));
-    } else {
-	if (!(definitionPtr->flags & DoRed)) {
-	    color.red = (unsigned short)(((color.pixel >> 16) & 0xff) * 257U);
-	}
-	if (!(definitionPtr->flags & DoGreen)) {
-	    color.green = (unsigned short)(((color.pixel >> 8) & 0xff) * 257U);
-	}
-	if (!(definitionPtr->flags & DoBlue)) {
-	    color.blue = (unsigned short)((color.pixel & 0xff) * 257U);
-	}
-	color.flags = (unsigned char)(definitionPtr->flags
-		& (DoRed | DoGreen | DoBlue));
-	if (color.flags == 0) {
-	    color.flags = DoRed | DoGreen | DoBlue;
-	}
-    }
-    BrowserRememberColor(colormap, &color);
 }
 
 static unsigned long
@@ -1451,32 +1385,6 @@ int XFillRectangles(Display *d, Drawable dr, GC g, XRectangle *r, int n)
 }
 
 Status
-XAllocColor(
-    Display *display,
-    Colormap colormap,
-    XColor *color)
-{
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_ALLOC_COLOR, 0)) {
-	return False;
-    }
-    if (color != NULL) {
-	XColor screenColor;
-
-	screenColor.pixel = ((unsigned long)(color->red >> 8) << 16)
-		| ((unsigned long)(color->green >> 8) << 8)
-		| (unsigned long)(color->blue >> 8);
-	BrowserColorFromPixel(screenColor.pixel, &screenColor);
-	BrowserRememberColor(colormap, &screenColor);
-	color->pixel = screenColor.pixel;
-	color->red = screenColor.red;
-	color->green = screenColor.green;
-	color->blue = screenColor.blue;
-    }
-    return True;
-}
-
-Status
 XAllocNamedColor(
     Display *display,
     Colormap colormap,
@@ -1634,33 +1542,6 @@ XAllocColorPlanes(
 }
 
 Status
-XLookupColor(
-    Display *display,
-    Colormap colormap,
-    _Xconst char *name,
-    XColor *exactDefReturn,
-    XColor *screenDefReturn)
-{
-    XColor color;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_LOOKUP_COLOR, 0)) {
-	return False;
-    }
-    if (!BrowserParseColor(name, &color)) {
-	return False;
-    }
-    if (exactDefReturn != NULL) {
-	*exactDefReturn = color;
-    }
-    if (screenDefReturn != NULL) {
-	*screenDefReturn = color;
-	BrowserColorFromPixel(color.pixel, screenDefReturn);
-    }
-    return True;
-}
-
-Status
 XParseColor(
     Display *display,
     Colormap colormap,
@@ -1684,119 +1565,12 @@ XQueryColor(
 }
 
 int
-XQueryColors(
-    Display *display,
-    Colormap colormap,
-    XColor *defs,
-    int ncolors)
-{
-    unsigned long pixelMask;
-    int i;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_QUERY_COLORS, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateCountedList(&display, defs, ncolors,
-	    X11_WASM_XREQ_QUERY_COLORS)) {
-	return Success;
-    }
-    pixelMask = BrowserDepthPlaneMask(DefaultDepth(display, DefaultScreen(display)));
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserValueOrError(&display, (long)defs[i].pixel,
-		(defs[i].pixel & ~pixelMask) == 0, X11_WASM_XREQ_QUERY_COLORS)) {
-	    return Success;
-	}
-    }
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserLookupColorEntry(colormap, defs[i].pixel, &defs[i])) {
-	    BrowserColorFromPixel(defs[i].pixel, &defs[i]);
-	}
-	defs[i].flags = DoRed | DoGreen | DoBlue;
-    }
-    return Success;
-}
-
-int
 XStoreColor(
     Display *display,
     Colormap colormap,
     XColor *color)
 {
     return XStoreColors(display, colormap, color, (color != NULL) ? 1 : 0);
-}
-
-int
-XStoreColors(
-    Display *display,
-    Colormap colormap,
-    XColor *defs,
-    int ncolors)
-{
-    int i;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_STORE_COLORS, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateCountedList(&display, defs, ncolors,
-	    X11_WASM_XREQ_STORE_COLORS)) {
-	return Success;
-    }
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserValidateColorFlags(&display, defs[i].flags,
-		X11_WASM_XREQ_STORE_COLORS)) {
-	    return Success;
-	}
-    }
-    for (i = 0; i < ncolors; i++) {
-	BrowserStoreColorDefinition(colormap, &defs[i]);
-    }
-    return Success;
-}
-
-int
-XStoreNamedColor(
-    Display *display,
-    Colormap colormap,
-    _Xconst char *name,
-    unsigned long pixel,
-    int flags)
-{
-    XColor color;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_STORE_NAMED_COLOR, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateColorFlags(&display, flags,
-	    X11_WASM_XREQ_STORE_NAMED_COLOR)) {
-	return Success;
-    }
-    if (!BrowserParseColor(name, &color)) {
-	(void)BrowserReportXError(display, BadName, (XID)colormap,
-		X11_WASM_XREQ_STORE_NAMED_COLOR, 0);
-	return Success;
-    }
-    color.pixel = pixel;
-    color.flags = (unsigned char)(flags & (DoRed | DoGreen | DoBlue));
-    BrowserStoreColorDefinition(colormap, &color);
-    return Success;
-}
-
-Visual *
-BrowserFindVisual(Screen *screen, VisualID id, int *depthReturn)
-{
-    for (int i = 0; i < screen->ndepths; i++) {
-        Depth *depth = &screen->depths[i];
-        for (int j = 0; j < depth->nvisuals; j++) {
-            if (depth->visuals[j].visualid == id) {
-                if (depthReturn) *depthReturn = depth->depth;
-                return &depth->visuals[j];
-            }
-        }
-    }
-    return NULL;
 }
 
 void

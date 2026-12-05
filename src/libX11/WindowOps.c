@@ -3801,56 +3801,37 @@ XCreateColormap(
     Visual *visual,
     int alloc)
 {
-    X11WasmResource *resourcePtr;
-    Visual *defaultVisual;
-
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
+    X11WasmResource *parent = BrowserWindowResourceOrError(&display, window,
+            X11_WASM_XREQ_CREATE_COLORMAP);
+    if (!parent) return None;
+    if (alloc != AllocNone && alloc != AllocAll) {
+        BrowserReportXError(display, BadValue, alloc, X11_WASM_XREQ_CREATE_COLORMAP, 0);
+        return None;
     }
-    if (BrowserWindowResourceOrError(&display, window,
-	    X11_WASM_XREQ_CREATE_COLORMAP) == NULL) {
-	return None;
+    Screen *screen = ScreenOfDisplay(display, parent->screen);
+    int depth;
+    visual = visual ? BrowserFindVisual(screen, visual->visualid, &depth) :
+            BrowserFindVisual(screen, screen->root_visual->visualid, &depth);
+    if (!visual || (alloc == AllocAll && !(visual->class & 1))) {
+        BrowserReportXError(display, BadMatch, window, X11_WASM_XREQ_CREATE_COLORMAP, 0);
+        return None;
     }
-    if ((alloc != AllocNone) && (alloc != AllocAll)) {
-	(void)BrowserReportXError(display, BadValue, (XID)alloc,
-		X11_WASM_XREQ_CREATE_COLORMAP, 0);
-	return None;
-    }
-    defaultVisual = DefaultVisual(display, DefaultScreen(display));
-    if (visual == NULL) {
-	visual = defaultVisual;
-    }
-    if ((visual == NULL) || (visual->visualid != defaultVisual->visualid)
-	    || (alloc == AllocAll && (defaultVisual->class == TrueColor
-		|| defaultVisual->class == StaticColor || defaultVisual->class == StaticGray))) {
-	(void)BrowserReportXError(display, BadMatch, (XID)window,
-		X11_WASM_XREQ_CREATE_COLORMAP, 0);
-	return None;
-    }
-    resourcePtr = X11WasmCreateResource(display, X11_WASM_RESOURCE_COLORMAP);
-    return (Colormap)resourcePtr->id;
+    X11WasmResource *map = X11WasmCreateResource(display, X11_WASM_RESOURCE_COLORMAP);
+    map->screen = parent->screen;
+    map->visual = visual;
+    map->depth = depth;
+    if (alloc == AllocAll) BrowserInitColormapCells(map, map->clientSerial);
+    return map->id;
 }
 
 Colormap
-XCopyColormapAndFree(
-    Display *display,
-    Colormap colormap)
+XCopyColormapAndFree(Display *display, Colormap colormap)
 {
-    Colormap copy;
-    X11WasmResource *sourcePtr;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_COPY_COLORMAP_AND_FREE, 0)) {
-	return None;
-    }
-    sourcePtr = BrowserColormapResource(colormap);
-    copy = XCreateColormap(display, x11wasm_browserDisplay.rootWindow,
-	    DefaultVisual(display, DefaultScreen(display)), AllocNone);
-    if (copy == None) {
-	return None;
-    }
-    BrowserCopyColormapColors(colormap, copy);
-    BrowserFreeColorList(sourcePtr);
+    if (!BrowserColormapOrError(&display, colormap, X11_WASM_XREQ_COPY_COLORMAP_AND_FREE, 0))
+        return None;
+    X11WasmResource *source = BrowserColormapResource(colormap);
+    Colormap copy = XCreateColormap(display, RootWindow(display, source->screen), source->visual, AllocNone);
+    if (copy) BrowserMoveColormapColors(source, BrowserColormapResource(copy), BrowserClientForDisplay(display)->id);
     return copy;
 }
 

@@ -28,6 +28,7 @@ x11wasm_objs = $
   $x11wasm_builddir/OpenDis.o $
   $x11wasm_builddir/Region.o $
   $x11wasm_builddir/Window.o $
+  $x11wasm_builddir/Color.o $
   $x11wasm_builddir/Prop.o $
   $x11wasm_builddir/Selection.o $
   $x11wasm_builddir/BrowserBind.o $
@@ -111,6 +112,7 @@ build $x11wasm_xlib_objects: phony $
   $x11wasm_builddir/OpenDis.o $
   $x11wasm_builddir/Region.o $
   $x11wasm_builddir/Window.o $
+  $x11wasm_builddir/Color.o $
   $x11wasm_builddir/Prop.o $
   $x11wasm_builddir/Selection.o $
   $x11wasm_builddir/BrowserBind.o $
@@ -178,6 +180,7 @@ build $x11wasm_builddir/ImUtil.o: x11wasm_compile_c $x11wasm_root/src/libX11/ImU
 build $x11wasm_builddir/OpenDis.o: x11wasm_compile_c $x11wasm_root/src/libX11/OpenDis.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Region.o: x11wasm_compile_c $x11wasm_root/src/libX11/Region.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Window.o: x11wasm_compile_c $x11wasm_root/src/libX11/Window.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/Color.o: x11wasm_compile_c $x11wasm_root/src/libX11/Color.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Prop.o: x11wasm_compile_c $x11wasm_root/src/libX11/Prop.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Selection.o: x11wasm_compile_c $x11wasm_root/src/libX11/Selection.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/BrowserBind.o: x11wasm_compile_c $x11wasm_root/src/libX11/BrowserBind.c | $x11wasm_xlib_common_deps

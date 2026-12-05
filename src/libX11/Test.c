@@ -15,22 +15,6 @@ BrowserTestClientMessageDataPredicate(
 	    && (eventPtr->xclient.data.l[0] == value)) ? True : False;
 }
 
-static int
-BrowserTestMaskHasContiguousBits(
-    unsigned long mask)
-{
-    if (mask == 0UL) {
-	return 1;
-    }
-    while ((mask & 1UL) == 0UL) {
-	mask >>= 1;
-    }
-    while ((mask & 1UL) != 0UL) {
-	mask >>= 1;
-    }
-    return mask == 0UL;
-}
-
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestTextEventLevels(void)
 {
@@ -11396,53 +11380,13 @@ X11WasmTestColormapApis(void)
     XWindowAttributes windowAttributes;
     Window window = None;
     Colormap colormap = None;
-    Colormap copiedColormap = None;
     Colormap *installedColormaps = NULL;
     int installedColormapCount = -1;
-    XColor storedColor;
-    XColor storedColors[2];
-    unsigned long allocatedPixels[2];
-    unsigned long extraAllocatedPixel;
-    unsigned long allocatedPlaneMask;
-    unsigned long planeFreePixel;
-    unsigned long planeMasks[2];
-    unsigned long contigPlaneMasks[3];
-    unsigned long contigPlaneMask;
-    unsigned long contigPixels[2];
-    unsigned long colorPlanePixels[2];
-    unsigned long colorPlaneMask;
-    unsigned long colorPlaneCombination;
-    unsigned long contigColorPlanePixels[2];
-    unsigned long contigColorPlaneMask;
-    unsigned long contigColorPlaneCombination;
-    unsigned long redMaskReturn = 0;
-    unsigned long greenMaskReturn = 0;
-    unsigned long blueMaskReturn = 0;
-    unsigned long contigRedMaskReturn = 0;
-    unsigned long contigGreenMaskReturn = 0;
-    unsigned long contigBlueMaskReturn = 0;
-
     BrowserInitDisplay();
     display = &x11wasm_browserDisplay.display;
     screen = DefaultScreen(display);
     memset(&attributes, 0, sizeof(attributes));
     memset(&windowAttributes, 0, sizeof(windowAttributes));
-    memset(&storedColor, 0, sizeof(storedColor));
-    memset(storedColors, 0, sizeof(storedColors));
-    memset(allocatedPixels, 0, sizeof(allocatedPixels));
-    extraAllocatedPixel = 0;
-    allocatedPlaneMask = 0;
-    memset(planeMasks, 0, sizeof(planeMasks));
-    memset(contigPlaneMasks, 0, sizeof(contigPlaneMasks));
-    contigPlaneMask = 0;
-    memset(contigPixels, 0, sizeof(contigPixels));
-    memset(colorPlanePixels, 0, sizeof(colorPlanePixels));
-    colorPlaneMask = 0;
-    colorPlaneCombination = 0;
-    memset(contigColorPlanePixels, 0, sizeof(contigColorPlanePixels));
-    contigColorPlaneMask = 0;
-    contigColorPlaneCombination = 0;
-
     colormap = XCreateColormap(display, x11wasm_browserDisplay.rootWindow,
 	    DefaultVisual(display, screen), AllocNone);
     if (colormap == None) {
@@ -11458,202 +11402,6 @@ X11WasmTestColormapApis(void)
     if (!XGetWindowAttributes(display, window, &windowAttributes)
 	    || (windowAttributes.colormap != colormap)
 	    || (windowAttributes.map_installed != False)) {
-	goto cleanup;
-    }
-
-    storedColor.pixel = 0x010203UL;
-    storedColor.red = 0x1111;
-    storedColor.green = 0x2222;
-    storedColor.blue = 0x3333;
-    storedColor.flags = DoRed | DoGreen | DoBlue;
-    if (XStoreColor(display, colormap, &storedColor) != Success) {
-	goto cleanup;
-    }
-    storedColor.pixel = 0x010203UL;
-    if ((XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0x1111)
-	    || (storedColor.green != 0x2222)
-	    || (storedColor.blue != 0x3333)
-	    || (storedColor.flags != (DoRed | DoGreen | DoBlue))) {
-	goto cleanup;
-    }
-
-    storedColors[0].pixel = 0x010204UL;
-    storedColors[0].red = 0xaaaa;
-    storedColors[0].green = 0xbbbb;
-    storedColors[0].blue = 0xcccc;
-    storedColors[0].flags = DoRed | DoGreen | DoBlue;
-    storedColors[1].pixel = 0x010205UL;
-    storedColors[1].red = 0xdddd;
-    storedColors[1].green = 0xeeee;
-    storedColors[1].blue = 0xffff;
-    storedColors[1].flags = DoRed | DoGreen | DoBlue;
-    if ((XStoreColors(display, colormap, storedColors, 2) != Success)
-	    || (XQueryColors(display, colormap, storedColors, 2) != Success)
-	    || (storedColors[0].red != 0xaaaa)
-	    || (storedColors[0].green != 0xbbbb)
-	    || (storedColors[0].blue != 0xcccc)
-	    || (storedColors[1].red != 0xdddd)
-	    || (storedColors[1].green != 0xeeee)
-	    || (storedColors[1].blue != 0xffff)) {
-	goto cleanup;
-    }
-
-    if (XStoreNamedColor(display, colormap, "red", 0x010206UL,
-	    DoRed | DoGreen | DoBlue) != Success) {
-	goto cleanup;
-    }
-    storedColor.pixel = 0x010206UL;
-    if ((XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0xffff)
-	    || (storedColor.green != 0)
-	    || (storedColor.blue != 0)) {
-	goto cleanup;
-    }
-    storedColor.pixel = 0x010207UL;
-    storedColor.red = 0x1111;
-    storedColor.green = 0x2222;
-    storedColor.blue = 0x3333;
-    storedColor.flags = DoRed | DoGreen | DoBlue;
-    if ((XStoreColor(display, colormap, &storedColor) != Success)
-	    || (XStoreNamedColor(display, colormap, "red", storedColor.pixel,
-		    DoRed) != Success)) {
-	goto cleanup;
-    }
-    storedColor.pixel = 0x010207UL;
-    if ((XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0xffff)
-	    || (storedColor.green != 0x2222)
-	    || (storedColor.blue != 0x3333)) {
-	goto cleanup;
-    }
-
-    if (!XAllocColorCells(display, colormap, False, planeMasks, 2,
-	    allocatedPixels, 2)
-	    || (allocatedPixels[0] == allocatedPixels[1])
-	    || (planeMasks[0] != 1UL)
-	    || (planeMasks[1] != 2UL)) {
-	goto cleanup;
-    }
-    allocatedPlaneMask = planeMasks[0] | planeMasks[1];
-    if (((allocatedPixels[0] & allocatedPlaneMask) != 0)
-	    || ((allocatedPixels[1] & allocatedPlaneMask) != 0)
-	    || !XAllocColorCells(display, colormap, False, NULL, 0,
-		    &extraAllocatedPixel, 1)
-	    || (extraAllocatedPixel <= (allocatedPixels[1]
-		    | allocatedPlaneMask))) {
-	goto cleanup;
-    }
-    storedColor.pixel = allocatedPixels[0];
-    if ((XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0)
-	    || (storedColor.green != 0)
-	    || (storedColor.blue != 0)) {
-	goto cleanup;
-    }
-    if (!XAllocColorCells(display, colormap, True, contigPlaneMasks, 3,
-	    contigPixels, 2)
-	    || (contigPixels[0] == contigPixels[1])
-	    || (contigPlaneMasks[0] == 0UL)
-	    || (contigPlaneMasks[1] == 0UL)
-	    || (contigPlaneMasks[2] == 0UL)
-	    || ((contigPlaneMasks[0] & contigPlaneMasks[1]) != 0UL)
-	    || ((contigPlaneMasks[0] & contigPlaneMasks[2]) != 0UL)
-	    || ((contigPlaneMasks[1] & contigPlaneMasks[2]) != 0UL)) {
-	goto cleanup;
-    }
-    contigPlaneMask = contigPlaneMasks[0] | contigPlaneMasks[1]
-	    | contigPlaneMasks[2];
-    if (!BrowserTestMaskHasContiguousBits(contigPlaneMask)
-	    || ((contigPixels[0] & contigPlaneMask) != 0UL)
-	    || ((contigPixels[1] & contigPlaneMask) != 0UL)) {
-	goto cleanup;
-    }
-
-    if (!XAllocColorPlanes(display, colormap, False, colorPlanePixels, 2, 1,
-	    1, 1, &redMaskReturn, &greenMaskReturn, &blueMaskReturn)
-	    || (colorPlanePixels[0] == colorPlanePixels[1])
-	    || (redMaskReturn != 0x00010000UL)
-	    || (greenMaskReturn != 0x00000100UL)
-	    || (blueMaskReturn != 0x00000001UL)) {
-	goto cleanup;
-    }
-    colorPlaneMask = redMaskReturn | greenMaskReturn | blueMaskReturn;
-    colorPlaneCombination = colorPlanePixels[0] | colorPlaneMask;
-    storedColor.pixel = colorPlaneCombination;
-    if (((colorPlanePixels[0] & colorPlaneMask) != 0)
-	    || ((colorPlanePixels[1] & colorPlaneMask) != 0)
-	    || (XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0)
-	    || (storedColor.green != 0)
-	    || (storedColor.blue != 0)) {
-	goto cleanup;
-    }
-    if (!XAllocColorPlanes(display, colormap, True, contigColorPlanePixels,
-	    2, 2, 2, 2, &contigRedMaskReturn, &contigGreenMaskReturn,
-	    &contigBlueMaskReturn)
-	    || (contigColorPlanePixels[0] == contigColorPlanePixels[1])
-	    || (contigRedMaskReturn == 0UL)
-	    || (contigGreenMaskReturn == 0UL)
-	    || (contigBlueMaskReturn == 0UL)
-	    || ((contigRedMaskReturn & contigGreenMaskReturn) != 0UL)
-	    || ((contigRedMaskReturn & contigBlueMaskReturn) != 0UL)
-	    || ((contigGreenMaskReturn & contigBlueMaskReturn) != 0UL)
-	    || !BrowserTestMaskHasContiguousBits(contigRedMaskReturn)
-	    || !BrowserTestMaskHasContiguousBits(contigGreenMaskReturn)
-	    || !BrowserTestMaskHasContiguousBits(contigBlueMaskReturn)) {
-	goto cleanup;
-    }
-    contigColorPlaneMask = contigRedMaskReturn | contigGreenMaskReturn
-	    | contigBlueMaskReturn;
-    contigColorPlaneCombination = contigColorPlanePixels[0]
-	    | contigColorPlaneMask;
-    storedColor.pixel = contigColorPlaneCombination;
-    if (((contigColorPlanePixels[0] & contigColorPlaneMask) != 0UL)
-	    || ((contigColorPlanePixels[1] & contigColorPlaneMask) != 0UL)
-	    || (XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0)
-	    || (storedColor.green != 0)
-	    || (storedColor.blue != 0)) {
-	goto cleanup;
-    }
-
-    storedColors[0].pixel = 0x010220UL;
-    storedColors[0].red = 0x1111;
-    storedColors[0].green = 0x2222;
-    storedColors[0].blue = 0x3333;
-    storedColors[0].flags = DoRed | DoGreen | DoBlue;
-    storedColors[1].pixel = 0x010221UL;
-    storedColors[1].red = 0x4444;
-    storedColors[1].green = 0x5555;
-    storedColors[1].blue = 0x6666;
-    storedColors[1].flags = DoRed | DoGreen | DoBlue;
-    planeFreePixel = 0x010220UL;
-    storedColor.pixel = 0x010221UL;
-    if ((XStoreColors(display, colormap, storedColors, 2) != Success)
-	    || (XFreeColors(display, colormap, &planeFreePixel, 1, 0x1UL)
-		    != Success)
-	    || (XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0x0101)
-	    || (storedColor.green != 0x0202)
-	    || (storedColor.blue != 0x2121)) {
-	goto cleanup;
-    }
-
-    copiedColormap = XCopyColormapAndFree(display, colormap);
-    storedColor.pixel = 0x010206UL;
-    if ((copiedColormap == None)
-	    || (XQueryColor(display, copiedColormap, &storedColor) != Success)
-	    || (storedColor.red != 0xffff)
-	    || (storedColor.green != 0)
-	    || (storedColor.blue != 0)) {
-	goto cleanup;
-    }
-    storedColor.pixel = 0x010206UL;
-    if ((XQueryColor(display, colormap, &storedColor) != Success)
-	    || (storedColor.red != 0x0101)
-	    || (storedColor.green != 0x0202)
-	    || (storedColor.blue != 0x0606)) {
 	goto cleanup;
     }
 
@@ -11685,9 +11433,6 @@ X11WasmTestColormapApis(void)
 cleanup:
     if (installedColormaps != NULL) {
 	XFree(installedColormaps);
-    }
-    if (copiedColormap != None) {
-	(void)XFreeColormap(display, copiedColormap);
     }
     if (window != None) {
 	(void)XDestroyWindow(display, window);

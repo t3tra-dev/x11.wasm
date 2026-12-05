@@ -4872,38 +4872,3 @@ XGContextFromGC(
 {
     return BrowserGCContext(gc);
 }
-
-int
-XFreeColors(
-    Display *display,
-    Colormap colormap,
-    unsigned long *pixels,
-    int npixels,
-    unsigned long planes)
-{
-    unsigned long pixelMask, firstInvalid = 0;
-    int i;
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_FREE_COLORS, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateCountedList(&display, pixels, npixels,
-	    X11_WASM_XREQ_FREE_COLORS)) {
-	return Success;
-    }
-    pixelMask = BrowserDepthPlaneMask(DefaultDepth(display, DefaultScreen(display)));
-    for (i = 0; i < npixels; i++) {
-	unsigned long fullPixel = pixels[i] | planes;
-	if (fullPixel & ~pixelMask) {
-	    firstInvalid = fullPixel;
-	    break;
-	}
-    }
-    /* Free all valid combinations even when another pixel is out of range. */
-    BrowserForgetColors(colormap, pixels, npixels, planes & pixelMask);
-    if (firstInvalid) {
-	(void)BrowserReportXError(display, BadValue, (XID)firstInvalid,
-		X11_WASM_XREQ_FREE_COLORS, 0);
-    }
-    return Success;
-}

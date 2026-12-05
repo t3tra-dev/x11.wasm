@@ -330,15 +330,6 @@ struct X11WasmProperty {
     X11WasmProperty *nextPtr;
 };
 
-struct X11WasmColorEntry {
-    unsigned long pixel;
-    unsigned short red;
-    unsigned short green;
-    unsigned short blue;
-    unsigned char flags;
-    X11WasmColorEntry *nextPtr;
-};
-
 typedef struct X11WasmSelectionOwner {
     BrowserClient *client;
     Atom selection;
@@ -743,9 +734,13 @@ int BrowserColormapOrError(
     int allowNone);
 X11WasmResource *BrowserColormapResource(
     Colormap colormap);
-void BrowserCopyColormapColors(
-    Colormap source,
-    Colormap target);
+void BrowserRefreshColormap(Colormap colormap);
+void BrowserInitColormapCells(X11WasmResource *map, unsigned long client);
+int BrowserColorSlotFree(X11WasmResource *map, int bank, unsigned long key);
+void BrowserCreateWritableCell(X11WasmResource *map, int bank, unsigned long key, unsigned long owner);
+void BrowserShareColorComponent(X11WasmResource *map, unsigned long pixel, unsigned long source, int channel);
+void BrowserMoveColormapColors(X11WasmResource *from, X11WasmResource *to, unsigned long client);
+void BrowserCloseColorAllocations(unsigned long client, int mode, Bool temporaryOnly);
 int BrowserCompleteRequest(
     Display *display,
     int flush);
@@ -1115,11 +1110,6 @@ X11WasmResource *BrowserFontableResourceOrError(
     XID fontable,
     unsigned char requestCode,
     XID *resolvedId);
-void BrowserForgetColors(
-    Colormap colormap,
-    unsigned long *pixels,
-    int count,
-    unsigned long planes);
 void BrowserForgetCompositionPayload(
     unsigned long payloadId);
 void BrowserForgetHostAddress(
@@ -1672,11 +1662,6 @@ void BrowserRegisterGC(
     unsigned int depth);
 int BrowserDeleteRegisteredGC(
     GC gc);
-void BrowserRememberColor(
-    Colormap colormap,
-    const XColor *colorPtr);
-unsigned long BrowserReserveColorPixel(
-    Colormap colormap);
 void BrowserRememberHostAddress(
     const XHostAddress *hostPtr);
 void BrowserRememberKeycode(

@@ -1670,6 +1670,7 @@ BrowserDeleteRetainedResources(Bool temporaryOnly)
     X11WasmResource *resourcePtr;
     X11WasmTrackedGC *gcPtr;
 
+    BrowserCloseColorAllocations(0, DestroyAll, temporaryOnly);
     BrowserRestoreRetainedSaveSets(0, temporaryOnly);
     for (;;) {
 	for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
@@ -1705,6 +1706,7 @@ BrowserDeleteClientResources(
     if (clientSerial == 0) {
 	return;
     }
+    BrowserCloseColorAllocations(clientSerial, DestroyAll, False);
     BrowserRestoreRetainedSaveSets(clientSerial, False);
     for (;;) {
 	for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
@@ -1740,6 +1742,7 @@ BrowserApplyCloseDownMode(unsigned long clientId, int mode)
 	BrowserDeleteClientResources(clientId);
 	return;
     }
+    BrowserCloseColorAllocations(clientId, mode, False);
 
     for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 	    resourcePtr = resourcePtr->nextPtr) {

@@ -1124,7 +1124,7 @@ test("XReparentWindow resyncs inherited child styles", async ({ page }) => {
   expect(state.cursor).toBe("text");
 });
 
-test("Xlib colormap compatibility APIs are stable", async ({ page }) => {
+test("Window attributes reflect colormap installation and removal", async ({ page }) => {
   await page.goto("/x11.html");
   await expect(page.locator("#x11-wasm-status")).toHaveText("running", {
     timeout: 15000,

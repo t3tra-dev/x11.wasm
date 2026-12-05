@@ -84,6 +84,7 @@ typedef struct X11WasmResource {
     int colormapInstalled;
     X11WasmProperty *propertyList;
     X11WasmColorEntry *colorList;
+    int colorAllocAll;
     Window metadataTarget;
     int metadataRootToplevelSet;
     int metadataIsRootToplevel;
