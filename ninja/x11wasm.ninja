@@ -8,6 +8,7 @@
 x11wasm_xlib_common_deps = $x11wasm_builddir/xlib-common-deps
 x11wasm_xlib_objects = $x11wasm_builddir/xlib-objects
 x11wasm_objs = $
+  $x11wasm_builddir/XTest.o $
   $x11wasm_builddir/Alloc.o $
   $x11wasm_builddir/Wire.o $
   $x11wasm_builddir/WireEvents.o $
@@ -91,6 +92,7 @@ build $x11wasm_xlib_common_deps: phony $
   $x11wasm_root/include/X11Wasm/Runtime.h
 
 build $x11wasm_xlib_objects: phony $
+  $x11wasm_builddir/XTest.o $
   $x11wasm_builddir/Alloc.o $
   $x11wasm_builddir/Wire.o $
   $x11wasm_builddir/WireEvents.o $
@@ -170,6 +172,7 @@ build $x11wasm_builddir/XlibInt.o: x11wasm_compile_c $x11wasm_root/src/libX11/Xl
 build $x11wasm_builddir/Context.o: x11wasm_compile_c $x11wasm_root/src/libX11/Context.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Geometry.o: x11wasm_compile_c $x11wasm_root/src/libX11/Geometry.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Quark.o: x11wasm_compile_c $x11wasm_root/src/libX11/Quark.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/XTest.o: x11wasm_compile_c $x11wasm_root/src/libX11/XTest.c | $x11wasm_xlib_common_deps $x11wasm_root/include/X11/extensions/XTest.h $x11wasm_root/include/X11/extensions/xtestproto.h $x11wasm_root/include/X11/extensions/xtestconst.h
 build $x11wasm_builddir/Alloc.o: x11wasm_compile_c $x11wasm_root/src/libX11/Alloc.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/StrKeysym.o: x11wasm_compile_c $x11wasm_root/src/libX11/StrKeysym.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Bdf.o: x11wasm_compile_c $x11wasm_root/src/libX11/Bdf.c | $x11wasm_xlib_common_deps

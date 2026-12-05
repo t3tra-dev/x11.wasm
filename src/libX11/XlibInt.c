@@ -6,6 +6,7 @@
  */
 
 #include "XlibInt.h"
+#include <X11/extensions/xtestconst.h>
 
 X11WasmDisplayState x11wasm_browserDisplay;
 int x11wasm_browserDisplayInitialized;
@@ -212,6 +213,7 @@ const X11WasmExtensionInfo x11wasm_browserExtensions[] = {
 	0,
 	0
     },
+    { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0 },
     {
 	ScreenSaverName,
 	X11_WASM_SCREENSAVER_MAJOR_OPCODE,
