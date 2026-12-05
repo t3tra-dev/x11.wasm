@@ -4,13 +4,17 @@ buildtree.c
 checkarea.c
 checktile.c
 crechild.c
+cursor.c
+devcntl.c
 dset.c
 dumpimage.c
 exposechk.c
 makecolmap.c
+makecur.c
 makeregion.c
 outfile.c
 pattern.c
+pointer.c
 regid.c
 savimage.c
 stackorder.c

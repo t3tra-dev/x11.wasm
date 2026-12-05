@@ -32,6 +32,11 @@ Status exposecheck(Display *, Window);
 int samehost(XHostAddress *, XHostAddress *);
 void regdisable(void);
 void regenable(void);
+Cursor makecur(Display *);
+Cursor makecur2(Display *);
+int curofwin(Display *, Cursor, Window);
+int spriteiswin(Display *, Window);
+int noext(int);
 struct PointerPlace;
 struct PointerPlace *warppointer(Display *, Window, int, int);
 
