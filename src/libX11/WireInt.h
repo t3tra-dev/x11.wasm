@@ -16,6 +16,8 @@ struct X11WasmWire {
     unsigned long clientId;
     WireBuffer input, output;
     unsigned long sequence;
+    uint64_t discardBytes;
+    int bigRequests;
     uint32_t base;
     int ready, msb, failed, requestError;
     unsigned char opcode, minor;
