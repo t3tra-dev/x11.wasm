@@ -89,12 +89,18 @@ def full_xi_plan(mc, upstream, groups, out):
     return plan
 
 
+def base_program(name):
+    if name.startswith("Xproto/"):
+        return name.removesuffix("_r5")
+    return name.removesuffix("_m")
+
+
 def write_inventory(mc, upstream, plan, out, *, all_chapters):
     """Count unique upstream purposes. Function and macro variants may share a purpose."""
     selection = {}
     for entry in plan:
         name = entry["name"]
-        variants = selection.setdefault(name.removesuffix("_m"), {})
+        variants = selection.setdefault(base_program(name), {})
         variants[name] = entry["purposes"]
     groups = {name.split("/")[0] for name in selection}
     if all_chapters:
@@ -286,10 +292,19 @@ def main():
             run(["emcc", "-I", avs, *flags, "-c", source, "-o", obj], env=env)
             shape_helpers.append(obj)
 
+    # The R5 Xst connector leaves BIG-REQUESTS disabled, which is required to
+    # test a core length field of zero. All serializers and TP bodies are shared.
+    core_connector = out / "proto-ClientMng-r5.o"
+    if any(e["name"].startswith("Xproto/") and e["name"].endswith("_r5") for e in plan):
+        source = upstream / "src/libproto"
+        run(["emcc", *flags, "-UXT_X_RELEASE", "-DXT_X_RELEASE=5", "-I", source,
+             "-include", HARNESS / "xproto.h", "-Dclose=XstDisconnectDisplay",
+             "-c", source / "ClientMng.c", "-o", core_connector], env=env)
+
     def build(entry):
         name = entry["name"]
         group, program_name = name.split("/")
-        test = program_name.removesuffix("_m")
+        test = base_program(name).split("/")[1]
         directory = out / group / program_name
         directory.mkdir(exist_ok=True, parents=True)
         source = upstream / group / test / (test + ".m")
@@ -297,7 +312,7 @@ def main():
             source = upstream / group / (test + ".m")
         generated = directory / (test + ".c")
         selected = entry["purposes"]
-        variant = ["-m"] if test != program_name else []
+        variant = ["-m"] if program_name.endswith("_m") else []
         run([mc, *variant, "-a", ",".join(map(str, selected)), "-o", generated, source], cwd=directory)
         program = generated.read_text()
         with TemporaryDirectory(dir=directory) as temp:
@@ -341,6 +356,8 @@ def main():
         support = list(common)
         if group == "SHAPE":
             support.extend(shape_helpers)
+        if group == "Xproto" and program_name.endswith("_r5"):
+            support.append(core_connector)
         if group in protocols:
             support.append(protocols[group])
         if group in ("XI", "XIproto"):
