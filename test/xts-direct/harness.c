@@ -149,11 +149,13 @@ EMSCRIPTEN_KEEPALIVE int xts_run(int purpose)
 {
     tet_thistest = purpose;
     if (tet_startup) tet_startup();
+    if (result == TET_PASS) delete("startup returned PASS before purpose %d", purpose);
     if (!deleted && !received_result) {
         struct tet_testlist *entry = tet_testlist;
         while (entry->testfunc && entry->icref != purpose) ++entry;
         if (entry->testfunc) entry->testfunc();
         else delete("missing XTS purpose %d", purpose);
+        if (!received_result) delete("no verdict from XTS purpose %d", purpose);
     }
     if (tet_cleanup) tet_cleanup();
     return result;
