@@ -1,4 +1,5 @@
-#ifndef X11WASM_XTS_GC_H
+/* XFlushGC gets its helpers from the XTS R5 library. */
+#if !defined(T_XFlushGC) && !defined(X11WASM_XTS_GC_H)
 #define X11WASM_XTS_GC_H
 
 #include "drawing.h"
