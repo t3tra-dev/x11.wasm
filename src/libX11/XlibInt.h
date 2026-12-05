@@ -574,7 +574,7 @@ int BrowserQueuePointerEventFields(
     unsigned int time,
     int resetScreenSaver);
 unsigned int BrowserPhysicalInputState(void);
-int BrowserKeycodeIsDown(KeyCode);
+int BrowserKeycodeIsDown(KeyCode, const char down[32]);
 void BrowserApplyTestModifier(KeyCode, Bool, Bool);
 void BrowserPhysicalPointerPosition(int *x, int *y);
 void BrowserQueuePointerWarp(int x, int y);

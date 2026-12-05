@@ -3062,7 +3062,7 @@ void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
         KeySym sym = BrowserKeySymForKeycodeLevel(key, 0);
         if (sym == XK_Caps_Lock || sym == XK_Shift_Lock || sym == XK_Num_Lock) {
             if (press && !wasDown) state ^= mask;
-        } else if (BrowserModifierRowHasDownKey(row, width)) state |= mask;
+        } else if (BrowserModifierRowHasDownKey(row, width, x11wasm_browserDisplay.keymap)) state |= mask;
         else state &= ~mask;
     }
     if (state != x11wasm_browserDisplay.pointerState) {
