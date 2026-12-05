@@ -1,0 +1,9 @@
+Xlib12/XSetAfterFunction 1 2
+Xlib12/XSynchronize 3 4 5
+Xlib12/XSetErrorHandler 1 2 6 7 8 9
+Xlib12/XSetIOErrorHandler 2
+Xlib12/XSync 3 5
+Xlib12/XGetErrorText 1
+Xlib12/XGetErrorDatabaseText 1 2 3
+Xlib12/XGetMotionEvents 3 4 7
+Xlib12/XDisplayMotionBufferSize 1
