@@ -10,12 +10,18 @@ BrowserScreenMillimeters(
 }
 
 int
-BrowserResizeRoot(
+BrowserResizeScreen(
+    int index,
     unsigned int width,
     unsigned int height,
     int queueEvents)
 {
     X11WasmDisplayState *state = &x11wasm_browserDisplay;
+    if (index < 0 || index >= state->display.nscreens || width > 65535 || height > 65535)
+        return 0;
+    Screen *screen = &state->display.screens[index];
+    X11WasmResource *root = BrowserWindowResource(screen->root);
+    if (!root) return 0;
     unsigned int oldWidth;
     unsigned int oldHeight;
 
@@ -25,36 +31,156 @@ BrowserResizeRoot(
     if (height == 0) {
 	height = X11_WASM_DEFAULT_SCREEN_HEIGHT;
     }
-    if ((state->rootResource.width == width)
-	    && (state->rootResource.height == height)
-	    && (state->screen.width == (int)width)
-	    && (state->screen.height == (int)height)) {
+    if ((root->width == width)
+	    && (root->height == height)
+	    && (screen->width == (int)width)
+	    && (screen->height == (int)height)) {
 	return 0;
     }
 
-    oldWidth = state->rootResource.width;
-    oldHeight = state->rootResource.height;
-    state->screen.width = (int)width;
-    state->screen.height = (int)height;
-    state->screen.mwidth = BrowserScreenMillimeters((int)width);
-    state->screen.mheight = BrowserScreenMillimeters((int)height);
-    BrowserResizeClientScreens();
-    state->rootResource.width = width;
-    state->rootResource.height = height;
+    oldWidth = root->width;
+    oldHeight = root->height;
+    screen->width = (int)width;
+    screen->height = (int)height;
+    screen->mwidth = BrowserScreenMillimeters((int)width);
+    screen->mheight = BrowserScreenMillimeters((int)height);
+    if (index == 0) state->screen = *screen;
+    BrowserResizeClientScreens(index);
+    root->width = width;
+    root->height = height;
 
     if (queueEvents) {
-	(void)BrowserQueueConfigureNotify(&state->rootResource, None);
-	(void)BrowserQueueExpose(&state->rootResource, 0, 0, width, height);
+	(void)BrowserQueueConfigureNotify(root, None);
+	(void)BrowserQueueExpose(root, 0, 0, width, height);
     }
-    BrowserApplyChildWinGravity(&state->rootResource, oldWidth, oldHeight);
+    BrowserApplyChildWinGravity(root, oldWidth, oldHeight);
     return 1;
+}
+
+int
+BrowserResizeRoot(unsigned int width, unsigned int height, int queueEvents)
+{
+    return BrowserResizeScreen(0, width, height, queueEvents);
+}
+
+int
+BrowserIsRoot(const X11WasmResource *resource)
+{
+    return resource && resource->type == X11_WASM_RESOURCE_WINDOW &&
+           resource->id == x11wasm_browserDisplay.display.screens[resource->screen].root;
+}
+
+Window
+BrowserRootForWindow(Window window)
+{
+    X11WasmResource *r = BrowserWindowResource(window);
+    return r ? x11wasm_browserDisplay.display.screens[r->screen].root : None;
+}
+
+int
+BrowserColormapScreen(Colormap colormap)
+{
+    X11WasmResource *r = X11WasmFindResource(colormap);
+    return r && r->type == X11_WASM_RESOURCE_COLORMAP ? r->screen : -1;
+}
+
+Colormap *
+BrowserScreenInstalledColormap(int screen)
+{
+    return screen == 0 ? &x11wasm_browserDisplay.installedColormap :
+            &x11wasm_browserDisplay.extraInstalledColormaps[screen - 1];
+}
+
+static void
+BrowserCopyScreenDepths(X11WasmDisplayState *state, Screen *screen)
+{
+    Depth *defaults = state->screen.depths;
+    VisualID rootVisual = state->screen.root_visual->visualid;
+    screen->depths = ckalloc((size_t)screen->ndepths * sizeof(Depth));
+    for (int d = 0; d < screen->ndepths; d++) {
+        Depth *depth = &screen->depths[d];
+        *depth = defaults[d];
+        if (!depth->nvisuals) continue;
+        depth->visuals = ckalloc((size_t)depth->nvisuals * sizeof(Visual));
+        for (int j = 0; j < depth->nvisuals; j++) {
+            Visual *visual = &depth->visuals[j];
+            *visual = defaults[d].visuals[j];
+            if (visual->visualid == rootVisual) screen->root_visual = visual;
+            visual->visualid = state->nextXId++;
+        }
+    }
+}
+
+static void
+BrowserSelectScreenVisual(Screen *screen, int visualClass)
+{
+    if (visualClass == -1 || screen->root_visual->c_class == visualClass) return;
+    for (int d = 0; d < screen->ndepths; d++) {
+        Depth *depth = &screen->depths[d];
+        for (int v = 0; v < depth->nvisuals; v++) {
+            Visual *visual = &depth->visuals[v];
+            if (visual->c_class == visualClass) {
+                screen->root_visual = visual;
+                screen->root_depth = depth->depth;
+                screen->white_pixel = (1UL << depth->depth) - 1UL;
+                return;
+            }
+        }
+    }
+}
+
+static void
+BrowserInitScreens(X11WasmDisplayState *state)
+{
+    int count = X11WasmJsScreenCount();
+    if (count < 1 || count > 255) abort();
+    Screen *screens = &state->screen;
+    if (count > 1) {
+        screens = ckalloc((size_t)count * sizeof(Screen));
+        state->extraInstalledColormaps = ckalloc((size_t)(count - 1) * sizeof(Colormap));
+    }
+    state->display.screens = screens;
+    state->display.nscreens = count;
+    for (int i = 0; i < count; i++) {
+        Screen *screen = &screens[i];
+        *screen = state->screen;
+        X11WasmResource *root = &state->rootResource;
+        if (i != 0) {
+            BrowserCopyScreenDepths(state, screen);
+            screen->root = state->nextXId++;
+            screen->cmap = state->nextXId++;
+            root = ckalloc(sizeof(*root));
+            *root = state->rootResource;
+            root->id = screen->root;
+            root->screen = i;
+            root->nextPtr = state->resourceList;
+            state->resourceList = root;
+        }
+        BrowserSelectScreenVisual(screen, X11WasmJsScreenVisualClass(i));
+        root->atts.colormap = screen->cmap;
+        root->depth = screen->root_depth;
+        root->visual = screen->root_visual;
+        X11WasmResource *map = ckalloc(sizeof(*map));
+        *map = (X11WasmResource){.id = screen->cmap, .type = X11_WASM_RESOURCE_COLORMAP,
+                .display = &state->display, .screen = i, .depth = root->depth,
+                .visual = root->visual, .colormapInstalled = True, .nextPtr = state->resourceList};
+        state->resourceList = map;
+        *BrowserScreenInstalledColormap(i) = screen->cmap;
+    }
+    for (int i = 0; i < count; i++) {
+        Screen *screen = &screens[i];
+        if (i != 0) screen->default_gc = XCreateGC(&state->display, screen->root, 0, NULL);
+        X11WasmJsInitScreen(i, screen->width, screen->height, screen->root, screen->root_depth);
+        BrowserResizeScreen(i, X11WasmJsScreenWidth(i), X11WasmJsScreenHeight(i), 0);
+        BrowserSyncWindowColormap(BrowserWindowResource(screen->root));
+    }
+    state->screen = screens[0];
 }
 
 void
 BrowserInitDisplay(void)
 {
     X11WasmDisplayState *state = &x11wasm_browserDisplay;
-    int rootWidth, rootHeight;
 
     if (x11wasm_browserDisplayInitialized) {
 	return;
@@ -184,12 +310,7 @@ BrowserInitDisplay(void)
     state->resourceList = &state->rootResource;
 
     x11wasm_browserDisplayInitialized = 1;
-    (void)X11WasmJsInit(state->screen.width, state->screen.height,
-	    BrowserJsXId(state->rootWindow));
-    rootWidth = X11WasmJsGetRootWidth();
-    rootHeight = X11WasmJsGetRootHeight();
-    (void)BrowserResizeRoot((unsigned int)rootWidth,
-	    (unsigned int)rootHeight, 0);
+    BrowserInitScreens(state);
 }
 
 int
