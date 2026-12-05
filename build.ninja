@@ -108,7 +108,6 @@ build browser: phony $x11wasm_browser_app $x11wasm_browser_dist/zero-width.html 
 
 default x11wasm
 
-x11wasm_server_extra_deps = build.ninja
 include ninja/wire-server.ninja
 
 rule x11wasm_wire_client

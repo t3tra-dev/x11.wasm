@@ -69,19 +69,25 @@ def main():
     for path in (xcb / "src/xcb.h", xcb / "src/xcbext.h", *xcb_build.glob("*.h")):
         shutil.copy(path, include / "xcb")
     port = ROOT / "src/protocol-client"
-    sources = [xcb / f"src/xcb_{unit}.c" for unit in ("conn", "out", "in", "ext", "xid", "list", "util")]
+    sources = [xcb / f"src/xcb_{unit}.c" for unit in ("conn", "out", "in", "ext", "xid", "list")]
+    # In the pinned xcb_util.c, xcb_popcount, xcb_sumof and xcb_parse_display
+    # precede the socket transport. display.c supplies the browser connection API.
+    util = (xcb / "src/xcb_util.c").read_text()
+    helpers, boundary, _ = util.partition("\nstatic int _xcb_open_tcp(")
+    if not boundary:
+        raise ValueError("Unknown xcb_util.c layout: could not separate the socket transport")
+    xcb_util = xcb_build / "xcb_util.c"
+    xcb_util.write_text(helpers)
+    sources.append(xcb_util)
     sources += [xcb_build / f"{unit}.c" for unit in ("xproto", "bigreq", "xc_misc")]
     sources += [port / "poll.c", port / "display.c"]
-    flags = ["-O2", "-DUSE_POLL=1", "-DXCB_QUEUE_BUFFER_SIZE=16384", "-DHAVE_GETADDRINFO=1", "-I" + str(include / "xcb"),
+    flags = ["-O2", "-DUSE_POLL=1", "-DXCB_QUEUE_BUFFER_SIZE=16384", "-I" + str(include / "xcb"),
              "-I" + str(xcb / "src"), "-I" + str(xcb_build)]
     def compile_unit(source):
         obj = xcb_build / (source.stem + ".o")
         extra = []
         if source.stem in ("xcb_conn", "xcb_in"):
             extra = ["-include", port / "io.h"]
-        if source.stem == "xcb_util":
-            extra = ["-Dxcb_connect=xcb_unix_connect",
-                     "-Dxcb_connect_to_display_with_auth_info=xcb_unix_connect_with_auth"]
         run("emcc", *flags, *extra, "-c", source, "-o", obj)
         return obj
     jobs = min(os.cpu_count() or 2, 8)
