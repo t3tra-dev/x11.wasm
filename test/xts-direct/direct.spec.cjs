@@ -49,14 +49,12 @@ for (const { category, name, script, purposes } of plan) {
       await page.goto(xtsOrigin);
       await page.addScriptTag({ url: "/" + script });
       const result = await page.evaluate(async ({ purpose, primaryVisual }) => {
-        const module = await createDirectXts({
-          x11WasmScreens: [
-            { root: document.getElementById("root"), defaultVisual: primaryVisual },
-            { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
-          ],
-          x11WasmImplicitWmState: false,
-        });
-        return module.ccall("xts_run", "number", ["number"], [purpose], { async: true });
+        const screens = [
+          { root: document.getElementById("root"), defaultVisual: primaryVisual },
+          { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
+        ];
+        const module = await createDirectXts({ x11WasmScreens: screens, x11WasmImplicitWmState: false });
+        return module.ccall("xts_run", "number", ["number", "number"], [purpose, screens.length], { async: true });
       }, { purpose, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
       expect(result, messages.join("\n")).toBe(0); // TET_PASS
     });

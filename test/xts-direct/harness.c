@@ -146,7 +146,10 @@ void startup(void)
         delete("XOpenDisplay failed");
         return;
     }
-    config.screen_count = ScreenCount(Dsp);
+    if (ScreenCount(Dsp) != config.screen_count) {
+        delete("Display reports %d screens; browser configured %d", ScreenCount(Dsp), config.screen_count);
+        return;
+    }
     config.alt_screen = -1;
     for (int screen = 0; screen < config.screen_count; screen++) {
         if (screen != DefaultScreen(Dsp)) {
@@ -191,8 +194,9 @@ void tpstartup(void)
 }
 void tpcleanup(void) { if (Dsp) XSync(Dsp, True); }
 
-EMSCRIPTEN_KEEPALIVE int xts_run(int purpose)
+EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount)
 {
+    config.screen_count = screenCount;
     tet_thistest = purpose;
     if (tet_startup) tet_startup();
     if (result == TET_PASS) delete("startup returned PASS before purpose %d", purpose);
