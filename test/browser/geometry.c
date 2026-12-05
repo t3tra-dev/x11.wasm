@@ -160,3 +160,50 @@ X11WasmTestGeometryWmState(unsigned int window, int action, int value)
     XFree(data);
     return result;
 }
+
+EMSCRIPTEN_KEEPALIVE unsigned int
+X11WasmTestIndexedWindow(void)
+{
+    Display *display = X11WasmGetDisplay(NULL);
+    int screen = DefaultScreen(display);
+    Window root = RootWindow(display, screen);
+    XVisualInfo visual;
+    if (!XMatchVisualInfo(display, screen, 8, PseudoColor, &visual)) return None;
+
+    Colormap map = XCreateColormap(display, root, visual.visual, AllocAll);
+    if (!map) return None;
+    XColor colors[] = {
+        { .pixel = 13, .red = 65535, .flags = DoRed | DoGreen | DoBlue },
+        { .pixel = 14, .red = 65535, .flags = DoRed | DoGreen | DoBlue },
+    };
+    XStoreColors(display, map, colors, 2);
+    XSetWindowAttributes attributes = { .colormap = map, .border_pixel = 0 };
+    Window window = XCreateWindow(display, root, 0, 0, 2, 1, 0, visual.depth,
+            InputOutput, visual.visual, CWColormap | CWBorderPixel, &attributes);
+    if (!window) return None;
+    XMapWindow(display, window);
+    GC gc = XCreateGC(display, window, 0, NULL);
+    for (int i = 0; i < 2; i++) {
+        XSetForeground(display, gc, colors[i].pixel);
+        XDrawPoint(display, window, gc, i, 0);
+    }
+    XFreeGC(display, gc);
+    return window;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestRecolorIndexedWindow(Window window)
+{
+    Display *display = X11WasmGetDisplay(NULL);
+    XWindowAttributes attributes;
+    if (!XGetWindowAttributes(display, window, &attributes) ||
+            attributes.depth != 8 || attributes.visual->class != PseudoColor) return 0;
+    XColor color = { .pixel = 14, .green = 65535, .flags = DoRed | DoGreen | DoBlue };
+    XStoreColor(display, attributes.colormap, &color);
+    XImage *image = XGetImage(display, window, 0, 0, 2, 1, AllPlanes, ZPixmap);
+    if (!image) return 0;
+    int ok = image->depth == 8 && image->bits_per_pixel == 8 &&
+            XGetPixel(image, 0, 0) == 13 && XGetPixel(image, 1, 0) == 14;
+    XDestroyImage(image);
+    return ok;
+}

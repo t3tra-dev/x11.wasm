@@ -1748,3 +1748,31 @@ test("browser backend applies border pixmap to DOM style", async ({ page }) => {
   expect(style.borderImageSlice).toBe("1");
   expect(style.borderImageRepeat).toContain("repeat");
 });
+
+test("changing a PseudoColor cell recolors existing pixels while preserving their X indices", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const samples = await page.evaluate(() => {
+    const module = /** @type {Window & { Module?: {
+      _X11WasmTestIndexedWindow?: () => number,
+      _X11WasmTestRecolorIndexedWindow?: (id: number) => number,
+      x11WasmBackend?: X11WasmBackendSnapshot & { flush?: Function },
+    } }} */ (window).Module;
+    const id = module?._X11WasmTestIndexedWindow?.();
+    const backend = module?.x11WasmBackend;
+    if (!id || !backend) throw new Error("Cannot create an indexed X window");
+    const read = () => {
+      backend.flush?.();
+      const canvas = backend.resources.get(id)?.element?.querySelector(":scope > canvas");
+      if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing displayed window canvas");
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Missing window canvas context");
+      return Array.from(context.getImageData(0, 0, 2, 1).data);
+    };
+    const before = read();
+    const indices = module._X11WasmTestRecolorIndexedWindow?.(id);
+    return { before, after: read(), indices };
+  });
+  expect(samples.before).toEqual([255, 0, 0, 255, 255, 0, 0, 255]);
+  expect(samples.after).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
+  expect(samples.indices).toBe(1);
+});
