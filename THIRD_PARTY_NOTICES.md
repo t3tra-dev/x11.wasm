@@ -30,6 +30,11 @@ identical to the root MIT license.
 The browser compatibility headers and extensions added by this project do not
 remove or replace upstream notices in the files they extend.
 
+The X Input headers are distributed by X.Org. `XInput.h` comes from
+libXi 1.8, and `XI.h` and `XIproto.h` match xorgproto 2024.1. Their Open
+Group and Hewlett-Packard notices are preserved in each header and in
+`LICENSES/X11.txt`.
+
 ## Generated Tables
 
 `src/libX11/tables/KeySyms.inc` contains names and numeric values from the
