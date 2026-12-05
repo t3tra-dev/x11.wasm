@@ -2507,26 +2507,27 @@ XDestroySubwindows(
     return Success;
 }
 
-int
-BrowserDestroyWindowResource(
-    X11WasmResource *resourcePtr)
+static void
+BrowserDestroyWindowTree(X11WasmResource *resourcePtr)
 {
-    Window window;
-
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || (resourcePtr == &x11wasm_browserDisplay.rootResource)) {
-	return Success;
-    }
-    (void)BrowserUnmapWindowResource(resourcePtr, False);
+    Window window = (Window)resourcePtr->id;
     while (resourcePtr->firstChildPtr != NULL) {
-	(void)BrowserDestroyWindowResource(resourcePtr->firstChildPtr);
+        BrowserDestroyWindowTree(resourcePtr->firstChildPtr);
     }
-    window = (Window)resourcePtr->id;
     BrowserForgetWindowMetadataSource(window);
     (void)BrowserQueueDestroyNotify(resourcePtr);
     (void)X11WasmJsDestroyResource(BrowserJsXId(window));
     X11WasmDeleteResource(window);
+}
+
+int
+BrowserDestroyWindowResource(X11WasmResource *resourcePtr)
+{
+    if (resourcePtr != NULL && resourcePtr->type == X11_WASM_RESOURCE_WINDOW
+            && resourcePtr != &x11wasm_browserDisplay.rootResource) {
+        (void)BrowserUnmapWindowResource(resourcePtr, False);
+        BrowserDestroyWindowTree(resourcePtr);
+    }
     return Success;
 }
 
