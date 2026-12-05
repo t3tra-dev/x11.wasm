@@ -2882,8 +2882,9 @@ BrowserConfigureWindow(
     }
     if (sizeChanged) {
 	BrowserApplyChildWinGravity(resourcePtr, oldWidth, oldHeight);
+    } else if (geometryChanged) {
+        BrowserSyncWindowShapeTree(resourcePtr);
     }
-    if (geometryChanged) BrowserSyncWindowShapeTree(resourcePtr);
     BrowserRefreshVisibilityTree(visibilityRootPtr);
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
 	    (Window)resourcePtr->id);
