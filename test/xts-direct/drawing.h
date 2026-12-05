@@ -15,6 +15,7 @@ void setlinestyle(Display *, GC, int);
 void setjoinstyle(Display *, GC, int);
 void setcapstyle(Display *, GC, int);
 int Errnum;
+Window crechild(Display *, Window, struct area *);
 Status checktile(Display *, Drawable, struct area *, int, int, Pixmap);
 
 static int checkclear(Display *display, Drawable drawable)
@@ -72,10 +73,6 @@ static int checkpixel(Display *display, Drawable drawable, int x, int y, unsigne
  * repeats the same sequence of comparisons. */
 static int drawing_verify_image(Display *display, Drawable drawable, struct area *area,
                                 int latitude, const char *name, int tp) {
-    if (area || latitude) {
-        delete("Partial and tolerance-based reference comparisons are unsupported");
-        return False;
-    }
     static FILE *reference;
     static int previous_visual;
     if (!reference || previous_visual != visualIndex) {
@@ -103,7 +100,9 @@ static int drawing_verify_image(Display *display, Drawable drawable, struct area
         delete("Invalid reference image header for %s-%d", name, tp);
         return False;
     }
-    XImage *image = drawing_image(display, drawable);
+    XImage *image = area ? XGetImage(display, drawable, area->x, area->y,
+                                     area->width, area->height, AllPlanes, ZPixmap)
+                         : drawing_image(display, drawable);
     if (!image || image->width != width || image->height != height) {
         if (image) XDestroyImage(image);
         report("Drawable dimensions differ from %s-%d reference", name, tp);
@@ -113,7 +112,7 @@ static int drawing_verify_image(Display *display, Drawable drawable, struct area
     unsigned long mask = depth == 32 ? 0xffffffffUL : (1UL << depth) - 1;
     unsigned long pixels = (unsigned long)width * height;
     unsigned long index = 0;
-    int match = True;
+    unsigned long mismatches = 0;
     while (index < pixels) {
         unsigned long count = 1, expected;
         if (!fgets(line, sizeof(line), reference) ||
@@ -121,21 +120,26 @@ static int drawing_verify_image(Display *display, Drawable drawable, struct area
                                : sscanf(line, "%lx", &expected) != 1) ||
             !count || count > pixels - index) {
             delete("Invalid pixel run in %s-%d reference at pixel %lu", name, tp, index);
-            match = False;
-            break;
+            XDestroyImage(image);
+            return False;
         }
         for (; count; --count, ++index) {
             int x = index % width, y = index / width;
             unsigned long actual = XGetPixel(image, x, y) & mask;
-            if (match && actual != (expected & mask)) {
-                report("%s-%d pixel at (%d,%d) is %#lx, expected %#lx",
-                       name, tp, x, y, actual, expected & mask);
-                match = False;
+            if (actual != (expected & mask)) {
+                if (!mismatches)
+                    report("%s-%d pixel at (%d,%d) is %#lx, expected %#lx",
+                           name, tp, x, y, actual, expected & mask);
+                ++mismatches;
             }
         }
     }
     XDestroyImage(image);
-    return match;
+    if (!mismatches) return True;
+    report("%lu of %lu pixels differ", mismatches, pixels);
+    /* Upstream verimage returns a value distinct from True and False for
+     * fewer than vlite mismatches; PIXCHECKLITE records a TET warning. */
+    return latitude > 0 && mismatches < (unsigned long)latitude ? 193 : False;
 }
 
 #define verifyimage(dpy, draw, area, latitude) \

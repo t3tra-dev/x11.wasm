@@ -4,3 +4,4 @@ dumpimage.c
 outfile.c
 setline.c
 checktile.c
+crechild.c

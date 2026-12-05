@@ -419,11 +419,14 @@ int XDrawArcs(Display *d, Drawable dr, GC g, XArc *a, int n)
     return XNoOp(d);
 }
 typedef struct { double x, y; } StrokePoint;
-typedef struct { int y, left, right; } StrokeSpan;
+typedef struct {
+    int y, left, right, odd;
+    size_t order;
+} StrokeSpan;
 typedef struct {
     StrokeSpan *spans;
     size_t count, capacity;
-    int width, height;
+    int width, height, odd;
 } StrokeRaster;
 
 static int
@@ -444,7 +447,8 @@ BrowserStrokeSpan(StrokeRaster *raster, int y, double xmin, double xmax)
         raster->spans = spans;
         raster->capacity = capacity;
     }
-    raster->spans[raster->count++] = (StrokeSpan){y, left, right};
+    raster->spans[raster->count] = (StrokeSpan){y, left, right, raster->odd, raster->count};
+    raster->count++;
     return 1;
 }
 
@@ -520,9 +524,17 @@ BrowserCompareStrokeSpans(const void *a, const void *b)
 }
 
 static int
-BrowserWideSolidLine(GC gc)
+BrowserCompareStrokeOrder(const void *a, const void *b)
 {
-    return gc && gc->line_width > 0 && gc->line_style == LineSolid;
+    const StrokeSpan *left = a, *right = b;
+    if (left->y != right->y) return left->y - right->y;
+    return (left->order > right->order) - (left->order < right->order);
+}
+
+static int
+BrowserWideLine(GC gc)
+{
+    return gc && gc->line_width > 0;
 }
 
 /* direction points out of the stroke at its endpoint. */
@@ -540,14 +552,128 @@ BrowserStrokeCap(StrokeRaster *raster, StrokePoint p, StrokePoint direction,
 }
 
 static int
+BrowserPaintStroke(StrokeRaster *raster, X11WasmResource *resource, GC gc)
+{
+    if (!raster->count) return 1;
+    int twoColors = gc->line_style == LineDoubleDash;
+    unsigned char *row = twoColors ? malloc(raster->width) : NULL;
+    if (twoColors && !row) return 0;
+    qsort(raster->spans, raster->count, sizeof(StrokeSpan),
+          twoColors ? BrowserCompareStrokeOrder : BrowserCompareStrokeSpans);
+    int left = raster->width, right = 0;
+    unsigned long colors[] = {gc->foreground,
+        gc->fill_style == FillOpaqueStippled ? gc->foreground : gc->background};
+    for (size_t i = 0; i < raster->count;) {
+        StrokeSpan span = raster->spans[i++];
+        if (twoColors) {
+            /* Intersecting parts of one wide path apply the GC exactly
+             * once. The later dash selects the ink in their shared pixels. */
+            size_t first = i - 1;
+            while (i < raster->count && raster->spans[i].y == span.y) {
+                if (raster->spans[i].left < span.left) span.left = raster->spans[i].left;
+                if (raster->spans[i].right > span.right) span.right = raster->spans[i].right;
+                ++i;
+            }
+            memset(row + span.left, 2, span.right - span.left);
+            for (size_t j = first; j < i; j++) {
+                StrokeSpan piece = raster->spans[j];
+                memset(row + piece.left, piece.odd, piece.right - piece.left);
+            }
+            for (int x = span.left; x < span.right;) {
+                int begin = x++;
+                while (x < span.right && row[x] == row[begin]) ++x;
+                if (row[begin] != 2)
+                    X11WasmJsDrawRectangle(BrowserJsXId(resource->id), colors[row[begin]],
+                                           begin, span.y, x - begin, 1, 1);
+            }
+        } else {
+            while (i < raster->count && raster->spans[i].y == span.y &&
+                    raster->spans[i].left <= span.right) {
+                if (raster->spans[i].right > span.right) span.right = raster->spans[i].right;
+                ++i;
+            }
+            X11WasmJsDrawRectangle(BrowserJsXId(resource->id), gc->foreground,
+                                   span.left, span.y, span.right - span.left, 1, 1);
+        }
+        if (span.left < left) left = span.left;
+        if (span.right > right) right = span.right;
+    }
+    BrowserMarkResourceDamage(resource, left, raster->spans[0].y, right - left,
+            1 + raster->spans[raster->count - 1].y - raster->spans[0].y);
+    free(row);
+    return 1;
+}
+
+typedef struct {
+    const unsigned char *list;
+    int count, index;
+    int odd;
+    double remaining, period;
+} StrokeDash;
+
+static void
+BrowserAdvanceDash(StrokeDash *dash, double distance)
+{
+    distance = fmod(distance, dash->period);
+    while (distance >= dash->remaining) {
+        distance -= dash->remaining;
+        dash->index = (dash->index + 1) % dash->count;
+        dash->odd ^= 1;
+        dash->remaining = dash->list[dash->index];
+    }
+    dash->remaining -= distance;
+}
+
+/* Parametric line clipping keeps an off-screen prefix or suffix from
+ * iterating through one dash at a time. Keep room for projecting caps. */
+static void
+BrowserClipDashAxis(double origin, double direction, double low, double high,
+        double *enter, double *leave)
+{
+    if (direction == 0) {
+        if (origin < low || origin > high) *enter = *leave;
+        return;
+    }
+    double a = (low - origin) / direction;
+    double b = (high - origin) / direction;
+    *enter = fmax(*enter, fmin(a, b));
+    *leave = fmin(*leave, fmax(a, b));
+}
+
+static int
+BrowserStrokeBody(StrokeRaster *raster, StrokePoint p, StrokePoint q,
+        StrokePoint direction, double radius)
+{
+    double nx = -direction.y * radius, ny = direction.x * radius;
+    StrokePoint corners[] = {{p.x + nx, p.y + ny}, {q.x + nx, q.y + ny},
+                             {q.x - nx, q.y - ny}, {p.x - nx, p.y - ny}};
+    return BrowserStrokePolygon(raster, corners, 4);
+}
+
+static int
 BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
         StrokePoint first, const XPoint *points, int count, int mode,
         const StrokePoint *absoluteEndpoints, unsigned char request)
 {
     StrokeRaster raster = {.width = resource->width, .height = resource->height};
     StrokePoint p = first, previous = {0, 0}, initial = {0, 0};
-    int have_segment = 0, ok = 1;
+    int haveSegment = 0, previousInk = 0, firstInk = 0, ok = 1;
     double radius = gc->line_width / 2.0;
+    StrokeDash dash = {0};
+    unsigned char singleDash = (unsigned char)gc->dashes;
+    int dashed = gc->line_style != LineSolid;
+    int onOff = gc->line_style == LineOnOffDash;
+    if (dashed) {
+        if (!BrowserGetGCDashes(gc, &dash.list, &dash.count)) {
+            dash.list = &singleDash;
+            dash.count = 1;
+        }
+        for (int i = 0; i < dash.count; ++i) dash.period += dash.list[i];
+        if (dash.count % 2) dash.period *= 2;
+        dash.remaining = dash.list[0];
+        BrowserAdvanceDash(&dash, (unsigned short)gc->dash_offset);
+        firstInk = dash.odd;
+    }
     for (int i = 1; i < count && ok; ++i) {
         StrokePoint q;
         if (absoluteEndpoints) {
@@ -560,51 +686,77 @@ BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
         if (!dx && !dy) continue;
         double length = hypot(dx, dy);
         StrokePoint direction = {dx / length, dy / length};
-        double nx = -direction.y * radius, ny = direction.x * radius;
-        StrokePoint corners[] = {{p.x + nx, p.y + ny}, {q.x + nx, q.y + ny},
-                                 {q.x - nx, q.y - ny}, {p.x - nx, p.y - ny}};
-        ok = BrowserStrokePolygon(&raster, corners, 4);
-        if (have_segment && ok) {
-            ok = BrowserStrokeJoin(&raster, p, previous, direction, gc->join_style, radius);
-        } else {
+        StrokePoint backward = {-direction.x, -direction.y};
+        raster.odd = dash.odd;
+        if (!haveSegment) {
             initial = direction;
+        } else if (!onOff || previousInk == dash.odd) {
+            if (!onOff || !dash.odd)
+                ok = BrowserStrokeJoin(&raster, p, previous, direction, gc->join_style, radius);
+        } else {
+            raster.odd = 0;
+            ok = BrowserStrokeCap(&raster, p, previousInk ? backward : previous, radius, gc->cap_style);
         }
-        have_segment = 1;
+        double along = 0, leave = length;
+        if (dashed) {
+            double margin = 2 * radius + 1;
+            BrowserClipDashAxis(p.x, direction.x, -margin, resource->width + margin, &along, &leave);
+            BrowserClipDashAxis(p.y, direction.y, -margin, resource->height + margin, &along, &leave);
+            if (along >= leave) along = leave = length;
+            if (along > 0) BrowserAdvanceDash(&dash, along);
+        }
+        while (along < leave && ok) {
+            int color = dash.odd;
+            double segment = leave - along;
+            double step = dashed ? fmin(segment, dash.remaining) : segment;
+            double next = step == segment ? leave : along + step;
+            StrokePoint a = {p.x + along * direction.x, p.y + along * direction.y};
+            StrokePoint b = next == length ? q :
+                    (StrokePoint){p.x + next * direction.x, p.y + next * direction.y};
+            if (!onOff || !color) {
+                raster.odd = color;
+                ok = BrowserStrokeBody(&raster, a, b, direction, radius);
+                if (onOff && along > 0 && ok)
+                    ok = BrowserStrokeCap(&raster, a, backward, radius, gc->cap_style);
+                if (onOff && next < length && ok)
+                    ok = BrowserStrokeCap(&raster, b, direction, radius, gc->cap_style);
+            }
+            if (dashed) BrowserAdvanceDash(&dash, step);
+            along = next;
+        }
+        if (dashed && leave < length) BrowserAdvanceDash(&dash, length - leave);
+        if (dashed) previousInk = dash.odd ^ (dash.remaining == dash.list[dash.index]);
+        haveSegment = 1;
         previous = direction;
         p = q;
     }
-    if (ok && have_segment && p.x == first.x && p.y == first.y) {
-        ok = BrowserStrokeJoin(&raster, first, previous, initial, gc->join_style, radius);
+    StrokePoint backward = {-initial.x, -initial.y};
+    raster.odd = firstInk;
+    if (ok && haveSegment && p.x == first.x && p.y == first.y) {
+        if (!onOff || (previousInk == firstInk && !firstInk))
+            ok = BrowserStrokeJoin(&raster, first, previous, initial, gc->join_style, radius);
+        else if (previousInk != firstInk) {
+            raster.odd = 0;
+            ok = BrowserStrokeCap(&raster, first, previousInk ? backward : previous, radius, gc->cap_style);
+        }
     } else if (ok) {
-        if (!have_segment) initial = previous = (StrokePoint){1, 0};
-        StrokePoint backward = {-initial.x, -initial.y};
-        ok = BrowserStrokeCap(&raster, first, backward, radius, gc->cap_style) &&
-             BrowserStrokeCap(&raster, p, previous, radius, gc->cap_style);
+        if (!haveSegment) {
+            backward = (StrokePoint){-1, 0};
+            previous = (StrokePoint){1, 0};
+            previousInk = firstInk;
+        }
+        if (!onOff || !firstInk)
+            ok = BrowserStrokeCap(&raster, first, backward, radius, gc->cap_style);
+        raster.odd = previousInk;
+        if (ok && (!onOff || !previousInk))
+            ok = BrowserStrokeCap(&raster, p, previous, radius, gc->cap_style);
     }
-
-    if (!ok) {
-        (void)BrowserReportXError(*display, BadAlloc, resource->id, request, 0);
-    } else if (raster.count) {
-        /* Adjacent and intersecting wide segments apply the GC only once. */
-        qsort(raster.spans, raster.count, sizeof(StrokeSpan), BrowserCompareStrokeSpans);
+    if (ok) {
         BrowserApplyGCStyle(gc);
         BrowserApplyGCClip(gc, resource->id);
-        int left = raster.width, right = 0;
-        for (size_t i = 0; i < raster.count;) {
-            StrokeSpan span = raster.spans[i++];
-            while (i < raster.count && raster.spans[i].y == span.y &&
-                    raster.spans[i].left <= span.right) {
-                if (raster.spans[i].right > span.right) span.right = raster.spans[i].right;
-                ++i;
-            }
-            X11WasmJsDrawRectangle(BrowserJsXId(resource->id), BrowserGCPixel(gc),
-                                   span.left, span.y, span.right - span.left, 1, 1);
-            if (span.left < left) left = span.left;
-            if (span.right > right) right = span.right;
-        }
-        BrowserMarkResourceDamage(resource, left, raster.spans[0].y, right - left,
-                1 + raster.spans[raster.count - 1].y - raster.spans[0].y);
+        ok = BrowserPaintStroke(&raster, resource, gc);
     }
+    if (!ok) (void)BrowserReportXError(*display, BadAlloc, resource->id, request, 0);
     free(raster.spans);
     return ok;
 }
@@ -635,7 +787,7 @@ BrowserDrawLine(
 	    gc, requestCode)) {
 	return 0;
     }
-    if (BrowserWideSolidLine(gc)) {
+    if (BrowserWideLine(gc)) {
         StrokePoint end = {x2, y2};
         return BrowserDrawWidePath(displayPtr, resourcePtr, gc, (StrokePoint){x1, y1},
                                    NULL, 2, CoordModeOrigin, &end, requestCode);
@@ -717,7 +869,7 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
     if (!BrowserOptionalGCOrError(&d, g, X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
     }
-    if (BrowserWideSolidLine(g)) {
+    if (BrowserWideLine(g)) {
         if (BrowserDrawableGCDepthMatchesOrError(&d, resource, dr, g, X11_WASM_XREQ_POLY_LINE) &&
                 BrowserDrawWidePath(&d, resource, g, (StrokePoint){p[0].x, p[0].y},
                                     p, n, m, NULL, X11_WASM_XREQ_POLY_LINE))
@@ -839,7 +991,7 @@ BrowserDrawRectangle(
 	    requestCode)) {
 	return 0;
     }
-    if (BrowserWideSolidLine(gc)) {
+    if (BrowserWideLine(gc)) {
         double right = (double)x + width, bottom = (double)y + height;
         StrokePoint corners[] = {{right, y}, {right, bottom}, {x, bottom}, {x, y}};
         return BrowserDrawWidePath(displayPtr, resourcePtr, gc, (StrokePoint){x, y},
