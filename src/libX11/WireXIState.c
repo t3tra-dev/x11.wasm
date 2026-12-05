@@ -46,8 +46,8 @@ static void GetModifierMapping(X11WasmWire *w, XDevice *device)
     unsigned char *reply = WireXIReply(w, count);
     if (reply) {
         reply[8] = map->max_keypermod;
-        if (count)
-            memcpy(reply + 32, map->modifiermap, count);
+        for (size_t i = 0; i < count; ++i)
+            reply[32 + i] = map->modifiermap[i];
     }
     XFreeModifiermap(map);
 }
@@ -421,8 +421,15 @@ void WireXIState(X11WasmWire *w, const unsigned char *p, size_t n)
     case X_SetDeviceModifierMapping: {
         if (!WireTail(w, n, 8, p[5] * 8, 1))
             return;
-        XModifierKeymap map = {.max_keypermod = p[5], .modifiermap = (KeyCode *)(p + 8)};
-        WireXIStatus(w, XSetDeviceModifierMapping(w->display, &device, &map));
+        XModifierKeymap *map = XNewModifiermap(p[5]);
+        if (!map) {
+            WireError(w, BadAlloc, 0);
+            return;
+        }
+        for (size_t i = 0; i < (size_t)p[5] * 8; ++i)
+            map->modifiermap[i] = p[8 + i];
+        WireXIStatus(w, XSetDeviceModifierMapping(w->display, &device, map));
+        XFreeModifiermap(map);
         break;
     }
     case X_GetDeviceButtonMapping:
