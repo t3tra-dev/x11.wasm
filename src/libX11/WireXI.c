@@ -144,8 +144,10 @@ badInfo:
 static void OpenDevice(X11WasmWire *w, unsigned char id)
 {
     XDevice *device = XOpenDevice(w->display, id);
-    if (!device)
+    if (!device) {
+        WireError(w, BadAlloc, 0); /* Preserve any BadDevice already reported. */
         return;
+    }
     unsigned char *reply = WireXIReply(w, (size_t)device->num_classes * 2);
     if (reply) {
         reply[8] = device->num_classes;
