@@ -2832,6 +2832,7 @@ BrowserRecordPointerMotion(
 		% X11_WASM_MOTION_BUFFER_SIZE;
     }
     x11wasm_browserDisplay.motionHistory[index].time = time;
+    x11wasm_browserDisplay.motionHistory[index].screen = x11wasm_browserDisplay.pointerScreen;
     x11wasm_browserDisplay.motionHistory[index].rootX = rootX;
     x11wasm_browserDisplay.motionHistory[index].rootY = rootY;
 }
@@ -2857,7 +2858,8 @@ BrowserMotionRecordMatchesWindow(
     int x;
     int y;
 
-    if (!BrowserMotionEventInRange(recordPtr->time, start, stop)) {
+    if (recordPtr->screen != resourcePtr->screen
+	    || !BrowserMotionEventInRange(recordPtr->time, start, stop)) {
 	return 0;
     }
     BrowserWindowCoordinatesFromRoot((Window)resourcePtr->id, recordPtr->rootX,
@@ -2897,6 +2899,8 @@ XGetMotionEvents(
     if (neventsReturn != NULL) {
 	*neventsReturn = 0;
     }
+    start = BrowserRequestEffectiveTime(start);
+    stop = BrowserRequestEffectiveTime(stop);
     resourcePtr = BrowserWindowResourceOrError(&display, window,
 	    X11_WASM_XREQ_GET_MOTION_EVENTS);
     if (resourcePtr == NULL) {

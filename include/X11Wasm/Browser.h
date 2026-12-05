@@ -123,6 +123,7 @@ typedef struct X11WasmHostEntry {
 
 typedef struct X11WasmMotionRecord {
     Time time;
+    int screen;
     int rootX;
     int rootY;
 } X11WasmMotionRecord;
