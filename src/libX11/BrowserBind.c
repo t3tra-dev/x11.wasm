@@ -1126,28 +1126,18 @@ BrowserQueuePointerEventFieldsWithState(
 
     BrowserSetCommonEventFields(&event, type, target, (Time)time);
     if (type == MotionNotify) {
-	event.xmotion.root = x11wasm_browserDisplay.rootWindow;
-	event.xmotion.subwindow = None;
 	event.xmotion.time = x11wasm_eventTime;
-	event.xmotion.x = x;
-	event.xmotion.y = y;
 	event.xmotion.x_root = rootX;
 	event.xmotion.y_root = rootY;
 	event.xmotion.state = state;
 	event.xmotion.is_hint = NotifyNormal;
-	event.xmotion.same_screen = True;
 	BrowserRecordPointerMotion(rootX, rootY, event.xmotion.time);
     } else {
-	event.xbutton.root = x11wasm_browserDisplay.rootWindow;
-	event.xbutton.subwindow = None;
 	event.xbutton.time = x11wasm_eventTime;
-	event.xbutton.x = x;
-	event.xbutton.y = y;
 	event.xbutton.x_root = rootX;
 	event.xbutton.y_root = rootY;
 	event.xbutton.state = state;
 	event.xbutton.button = button;
-	event.xbutton.same_screen = True;
     }
     if (type == ButtonRelease) {
 	x11wasm_browserDisplay.pointerCaptureWindow = None;
@@ -1178,32 +1168,28 @@ BrowserQueuePointerEventFieldsWithState(
 	}
 	return 0;
     }
-    if (deliveryTarget != target) {
-	target = deliveryTarget;
-	BrowserWindowCoordinatesFromRoot(target, rootX, rootY, &x, &y);
-	event.xany.window = target;
-	if (type == MotionNotify) {
-	    event.xmotion.x = x;
-	    event.xmotion.y = y;
-	} else {
-	    event.xbutton.x = x;
-	    event.xbutton.y = y;
-	}
-    }
+    event.xany.window = deliveryTarget;
     if (type == ButtonPress) {
 	x11wasm_browserDisplay.pointerCaptureWindow = captureTarget;
 	BrowserSyncPointerState();
     }
     {
-	X11WasmResource *childPtr = BrowserFindTopVisibleChildAt(
-		BrowserWindowResource(target), x, y);
-	Window child = (childPtr != NULL) ? (Window)childPtr->id : None;
-
-	if (type == MotionNotify) {
-	    event.xmotion.subwindow = child;
-	} else {
-	    event.xbutton.subwindow = child;
-	}
+        Bool sameScreen = BrowserPointerCoordinates(deliveryTarget, rootX, rootY, &x, &y);
+        X11WasmResource *child = sameScreen ? BrowserFindTopVisibleChildAt(
+                BrowserWindowResource(deliveryTarget), x, y) : NULL;
+        if (type == MotionNotify) {
+            event.xmotion.root = BrowserPointerRoot();
+            event.xmotion.subwindow = child ? child->id : None;
+            event.xmotion.same_screen = sameScreen;
+            event.xmotion.x = x;
+            event.xmotion.y = y;
+        } else {
+            event.xbutton.root = BrowserPointerRoot();
+            event.xbutton.subwindow = child ? child->id : None;
+            event.xbutton.same_screen = sameScreen;
+            event.xbutton.x = x;
+            event.xbutton.y = y;
+        }
     }
     queued = x11wasm_browserDisplay.pointerGrabClient
             ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.pointerGrabClient),
@@ -1346,13 +1332,14 @@ BrowserQueueCrossingEventForTarget(
     if (targetPtr == NULL) {
 	return 0;
     }
-    BrowserWindowCoordinatesFromRoot(target, rootX, rootY, &x, &y);
-    BrowserWindowCoordinatesFromRoot(target, subwindowRootX, subwindowRootY,
-	    &subwindowX, &subwindowY);
-    subwindowPtr = BrowserFindTopVisibleChildAt(targetPtr, subwindowX,
-	    subwindowY);
+    Bool sameScreen = BrowserPointerCoordinates(target, rootX, rootY, &x, &y);
+    if (sameScreen) {
+        BrowserWindowCoordinatesFromRoot(target, subwindowRootX, subwindowRootY,
+                &subwindowX, &subwindowY);
+        subwindowPtr = BrowserFindTopVisibleChildAt(targetPtr, subwindowX, subwindowY);
+    }
     BrowserSetCommonEventFields(&event, type, target, time);
-    event.xcrossing.root = x11wasm_browserDisplay.rootWindow;
+    event.xcrossing.root = BrowserPointerRoot();
     event.xcrossing.subwindow = (subwindowPtr != NULL)
 	    ? (Window)subwindowPtr->id : None;
     event.xcrossing.time = x11wasm_eventTime;
@@ -1362,7 +1349,7 @@ BrowserQueueCrossingEventForTarget(
     event.xcrossing.y_root = rootY;
     event.xcrossing.mode = mode;
     event.xcrossing.detail = detail;
-    event.xcrossing.same_screen = True;
+    event.xcrossing.same_screen = sameScreen;
     event.xcrossing.focus = BrowserWindowInTree(target, BrowserGetFocusWindow());
     event.xcrossing.state = state;
     if (mode == NotifyNormal && !BrowserPointerGrabAllowsEvent(&event)) {

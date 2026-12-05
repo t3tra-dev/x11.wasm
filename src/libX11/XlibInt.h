@@ -281,6 +281,8 @@ void BrowserResizeClientScreens(int screen);
 int BrowserResizeScreen(int screen, unsigned int width, unsigned int height, int queueEvents);
 int BrowserDisplayScreenNumber(const char *name);
 Window BrowserRootForWindow(Window window);
+Window BrowserPointerRoot(void);
+Bool BrowserPointerCoordinates(Window window, int rootX, int rootY, int *x, int *y);
 int BrowserIsRoot(const X11WasmResource *resource);
 int BrowserColormapScreen(Colormap colormap);
 Colormap *BrowserScreenInstalledColormap(int screen);

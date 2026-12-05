@@ -1495,6 +1495,23 @@ BrowserWindowCoordinatesFromRoot(
     }
 }
 
+Window
+BrowserPointerRoot(void)
+{
+    return RootWindow(&x11wasm_browserDisplay.display, x11wasm_browserDisplay.pointerScreen);
+}
+
+Bool
+BrowserPointerCoordinates(Window window, int rootX, int rootY, int *x, int *y)
+{
+    if (BrowserRootForWindow(window) != BrowserPointerRoot()) {
+        *x = *y = 0;
+        return False;
+    }
+    BrowserWindowCoordinatesFromRoot(window, rootX, rootY, x, y);
+    return True;
+}
+
 void
 BrowserClampPointerToGrabConfine(
     int *rootXPtr,
@@ -1795,14 +1812,9 @@ BrowserQueueKeyEventFieldsToTarget(
 	target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
 		: BrowserResolveKeyEventWindow((Window)window);
     }
-    BrowserWindowCoordinatesFromRoot(target, rootX, rootY, &x, &y);
-
     BrowserSetCommonEventFields(&event, type, target, (Time)time);
-    event.xkey.root = x11wasm_browserDisplay.rootWindow;
-    event.xkey.subwindow = None;
+    event.xkey.root = BrowserPointerRoot();
     event.xkey.time = x11wasm_eventTime;
-    event.xkey.x = x;
-    event.xkey.y = y;
     event.xkey.x_root = rootX;
     event.xkey.y_root = rootY;
     event.xkey.state = state;
@@ -1813,7 +1825,6 @@ BrowserQueueKeyEventFieldsToTarget(
 	event.xkey.state |= X11_WASM_PINNED_KEY_EVENT_STATE;
     }
     event.xkey.keycode = resolvedKeycode;
-    event.xkey.same_screen = True;
     Bool wasDown = testKey && BrowserKeycodeIsDown(resolvedKeycode, x11wasm_browserDisplay.keymap);
     BrowserUpdateKeymapState(resolvedKeycode, type == KeyPress);
     if (testKey) BrowserApplyTestModifier(resolvedKeycode, type == KeyPress, wasDown);
@@ -1831,14 +1842,11 @@ BrowserQueueKeyEventFieldsToTarget(
 	BrowserReleaseInputProcessing();
 	return 0;
     }
-    if (deliveryTarget != target) {
-	target = deliveryTarget;
-	BrowserWindowCoordinatesFromRoot(target, rootX, rootY, &x, &y);
-	event.xany.window = target;
-	event.xkey.x = x;
-	event.xkey.y = y;
-    }
-    X11WasmResource *child = BrowserFindTopVisibleChildAt(BrowserWindowResource(target), x, y);
+    event.xkey.window = deliveryTarget;
+    event.xkey.same_screen = BrowserPointerCoordinates(deliveryTarget, rootX, rootY,
+            &event.xkey.x, &event.xkey.y);
+    X11WasmResource *child = event.xkey.same_screen ? BrowserFindTopVisibleChildAt(
+            BrowserWindowResource(deliveryTarget), event.xkey.x, event.xkey.y) : NULL;
     event.xkey.subwindow = child ? child->id : None;
     queued = x11wasm_browserDisplay.keyboardGrabClient
             ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.keyboardGrabClient),
