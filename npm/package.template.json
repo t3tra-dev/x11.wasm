@@ -1,0 +1,10 @@
+{
+  "name": "x11.wasm",
+  "description": "Browser X11 server and Emscripten Xlib/XCB libraries",
+  "license": "SEE LICENSE IN THIRD_PARTY_NOTICES.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/t3tra-dev/x11.wasm.git"
+  },
+  "main": "x11-server.js"
+}

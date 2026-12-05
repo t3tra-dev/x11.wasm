@@ -1,0 +1,90 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag (vX.Y.Z)
+        required: true
+        type: string
+      publish:
+        description: Publish the tarball to npm
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Verify the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          stable=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')
+          test "$stable" = true
+
+      - name: Check out packaging instructions
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: npm
+          persist-credentials: false
+
+      - name: Check out the release source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          path: source
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 7.0.1
+
+      - name: Build and pack x11.wasm
+        working-directory: source
+        run: |
+          ninja -f build.ninja x11wasm protocol-sdk
+          bash ../npm/pack.sh "${RELEASE_TAG#v}" "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP/x11.wasm-${RELEASE_TAG#v}.tgz" --access public --ignore-scripts --dry-run
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/x11.wasm-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: github.event_name == 'release' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm publish ./x11.wasm-*.tgz --access public --ignore-scripts

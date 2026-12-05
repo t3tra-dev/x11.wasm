@@ -2,6 +2,18 @@
 
 Browser-oriented X11/Xlib compatibility layer for WASM applications.
 
+## npm distribution
+
+The [npm package](npm/README.md) contains the prebuilt browser distribution.
+Publishing a stable GitHub Release (`vX.Y.Z`) builds its tagged sources and
+publishes the tarball to npm. The trusted publisher is the GitHub Actions
+workflow `publish.yml` in this repository, with direct publishing enabled
+and the environment field left empty.
+
+To pack an existing release, run `Publish to npm` from `main` in Actions
+and enter its tag. Download the `npm-package` artifact to inspect or install
+the tarball. Select `Publish the tarball to npm` to publish that version.
+
 ## Display model
 
 The browser backend intentionally exposes a small X11 display model:
