@@ -1,0 +1,10 @@
+devcntl.c
+crechild.c
+gettime.c
+makecolmap.c
+pointer.c
+regid.c
+buildtree.c
+bitcount.c
+makecur.c
+cursor.c

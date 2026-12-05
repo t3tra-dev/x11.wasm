@@ -1,12 +1,14 @@
 #ifndef XTS_DIRECT_VISUAL_H
 #define XTS_DIRECT_VISUAL_H
 
+#ifndef VI_WIN
 #define VI_WIN 0x1
 #define VI_PIX 0x2
 #define VI_WIN_PIX (VI_WIN | VI_PIX)
 #define VI_ALT_WIN 0x4
 #define VI_ALT_PIX 0x8
 #define VI_ALT_WIN_PIX (VI_ALT_WIN | VI_ALT_PIX)
+#endif
 
 static XVisualInfo *windowVisuals;
 static int *pixmapDepths;
@@ -74,7 +76,7 @@ int nextvinf(XVisualInfo **visual)
     return 1;
 }
 
-static Drawable defdraw(Display *display, int flags)
+Drawable defdraw(Display *display, int flags)
 {
     int screen = visualScreen(display, flags);
     if (screen < 0) return None;

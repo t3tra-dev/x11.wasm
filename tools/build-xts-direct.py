@@ -325,8 +325,8 @@ def main():
         if len(found) != 1 or program.count(found[0][0]) != 1:
             raise ValueError(f"{name}: unrecognized XTS header preamble")
         preamble, header = found[0]
-        # Winh programs share their hierarchy types and event matcher with the upstream helpers.
-        if entry["category"] != "event-hierarchy" and group not in ("XI", "XIproto"):
+        # The upstream helpers share the window hierarchy and input-device declarations.
+        if entry["category"] not in {"event-hierarchy", "input"} and group not in ("XI", "XIproto"):
             program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
         if (cases / category_header).exists():
@@ -366,7 +366,7 @@ def main():
                                               ("EnvXdefaults", "EnvXdefaults"),
                                               ("HstXdefaults", "HstXdefaults")):
                     assets.extend(["--embed-file", f"{test_dir / source_name}@/{filename}"])
-        if entry["category"] == "event-hierarchy":
+        if entry["category"] in {"event-hierarchy", "input"}:
             private_flags.append("-D_PIX_VAL_")
         support = list(common)
         if group == "SHAPE":

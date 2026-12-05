@@ -34,8 +34,12 @@ static XErrorEvent last_error;
 
 char *tet_getvar(const char *name)
 {
+    static char number[16];
+    if (strcmp(name, "XT_FONTCURSOR_GOOD") == 0) {
+        snprintf(number, sizeof(number), "%d", config.fontcursor_good);
+        return number;
+    }
     if (strcmp(name, "XT_ALT_SCREEN") == 0) {
-        static char number[16];
         if (config.alt_screen < 0) return "UNSUPPORTED";
         snprintf(number, sizeof(number), "%d", config.alt_screen);
         return number;
@@ -59,6 +63,16 @@ void report(const char *format, ...)
     vfprintf(stderr, format, args);
     va_end(args);
     fputc('\n', stderr);
+}
+
+void tccabort(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputc('\n', stderr);
+    tet_result(MIT_TET_ABORT);
 }
 
 void tet_infoline(const char *message) { puts(message); }
