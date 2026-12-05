@@ -157,7 +157,7 @@ static void Thaw(Display *client, unsigned devices)
 static void Activate(XID id, const GrabSpec *spec, Time time, int trigger, unsigned detail)
 {
     ActiveGrab *g = &active[id];
-    Window from = g->spec.client ? g->spec.window : BrowserXIDeviceFocus(id);
+    Window from = g->spec.client ? g->spec.window : BrowserXIDeviceRawFocus(id);
     if (spec->thisMode == GrabModeAsync) Thaw(spec->client, DEVICE_BIT(id));
     *g = (ActiveGrab){ .spec = *spec, .triggerType = trigger, .triggerDetail = detail };
     if (spec->thisMode == GrabModeSync) g->frozen |= DEVICE_BIT(id);
@@ -170,7 +170,7 @@ static void Release(XID id, Time time)
 {
     Window from = active[id].spec.window;
     active[id] = (ActiveGrab){0};
-    BrowserXIFocusTransition(id, from, BrowserXIDeviceFocus(id), time, NotifyUngrab);
+    BrowserXIFocusTransition(id, from, BrowserXIDeviceRawFocus(id), time, NotifyUngrab);
 }
 
 int XGrabDevice(Display *d, XDevice *device, Window w, Bool owner, int count,
@@ -326,7 +326,7 @@ static PassiveGrab *MatchPassive(const XiRawInput *ev, Window replayWindow)
         detail = BrowserXIDeviceButton(ev->device, detail);
     } else if (type != XI_DeviceKeyPress) return NULL;
     if (!detail) return NULL;
-    Window target = BrowserXIInputTarget(ev->device, ev->rootX, ev->rootY, NULL);
+    Window target = BrowserXIEventTarget(ev, NULL);
     PassiveGrab *chosen = NULL;
     for (PassiveGrab *p = passives; p; p = p->next) {
         if (p->device != ev->device || p->detail != detail ||
