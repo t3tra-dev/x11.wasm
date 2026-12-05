@@ -20,6 +20,7 @@ Xlib12/XPending 1
 Xlib12/XPutBackEvent 1
 Xlib12/XSelectInput 1 2 3 4 5 6 7 8
 Xlib12/XWindowEvent 1 2
+Xlib13/XAllowEvents 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29
 Xlib13/XDisplayKeycodes 2 3
 Xlib13/XGetInputFocus 1
 Xlib13/XGetKeyboardControl 1
