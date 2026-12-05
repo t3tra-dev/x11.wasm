@@ -899,17 +899,20 @@ BrowserQueueFocusBranch(XID device, Window leaf, Window stop, int type, int leaf
 static int
 BrowserQueueSpecialFocusEndpoint(XID device, Window focus, int type, Time time, int mode)
 {
-    Window root = x11wasm_browserDisplay.rootWindow;
     Window pointer = x11wasm_browserDisplay.pointerWindow;
     int queued = 0;
 
     if (focus == None || focus == PointerRoot) {
-	int detail = focus == None ? NotifyDetailNone : NotifyPointerRoot;
-	if (type == FocusIn) queued += BrowserQueueFocusEventForWindow(device, root, type, detail, time, mode);
-	if (focus == PointerRoot) {
-	    queued += BrowserQueueFocusBranch(device, pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
-	}
-	if (type == FocusOut) queued += BrowserQueueFocusEventForWindow(device, root, type, detail, time, mode);
+        int detail = focus == None ? NotifyDetailNone : NotifyPointerRoot;
+        if (focus == PointerRoot && type == FocusOut)
+            queued += BrowserQueueFocusBranch(device, pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
+
+        Display *display = &x11wasm_browserDisplay.display;
+        for (int i = 0; i < ScreenCount(display); i++)
+            queued += BrowserQueueFocusEventForWindow(device, RootWindow(display, i), type, detail, time, mode);
+
+        if (focus == PointerRoot && type == FocusIn)
+            queued += BrowserQueueFocusBranch(device, pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
     } else {
 	int pointerInferior = pointer != focus && BrowserWindowInTree(pointer, focus);
 	if (type == FocusOut && pointerInferior) {

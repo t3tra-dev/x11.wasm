@@ -1352,8 +1352,22 @@ BrowserQueueCrossingEventForTarget(
     event.xcrossing.same_screen = sameScreen;
     event.xcrossing.focus = BrowserWindowInTree(target, BrowserGetFocusWindow());
     event.xcrossing.state = state;
-    if (mode == NotifyNormal && !BrowserPointerGrabAllowsEvent(&event)) {
-	return 0;
+    if (mode == NotifyNormal && x11wasm_browserDisplay.pointerGrabClient) {
+        BrowserClient *client = BrowserClientForDisplay(x11wasm_browserDisplay.pointerGrabClient);
+        long selected = x11wasm_browserDisplay.pointerGrabOwnerEvents
+                ? BrowserClientMask(targetPtr, client) : NoEventMask;
+        long mask = selected;
+        if (target == x11wasm_browserDisplay.pointerGrabWindow)
+            mask |= x11wasm_browserDisplay.pointerGrabEventMask;
+        int queued = (mask & BrowserEventMask(&event)) ? BrowserEnqueue(client, &event, 0, 0) : 0;
+        if (type == EnterNotify && (selected & KeymapStateMask)) {
+            XEvent keys = {0};
+            keys.xany = event.xany;
+            keys.type = KeymapNotify;
+            memcpy(keys.xkeymap.key_vector, x11wasm_browserDisplay.keymap, sizeof(keys.xkeymap.key_vector));
+            queued |= BrowserEnqueue(client, &keys, 0, 0);
+        }
+        return queued;
     }
     return BrowserQueueTransitionEvent(&event);
 }
