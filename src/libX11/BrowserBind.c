@@ -1656,6 +1656,7 @@ X11WasmQueueWheelEvent(
 	return 0;
     }
     BrowserInitDisplay();
+    if (!(x11wasm_browserDisplay.allowedWindowEventMask & X11_WASM_BROWSER_WHEEL_MASK)) return 0;
     if (BrowserDeferPointerInput(X11_WASM_BROWSER_WHEEL_EVENT, window, delta, state, x, y, time)) return 1;
     BrowserSelectPointerScreen(window);
     state = BrowserMappedPointerState(state);

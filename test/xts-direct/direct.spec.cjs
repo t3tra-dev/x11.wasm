@@ -57,7 +57,7 @@ for (const { category, name, script, purposes } of plan) {
             { root: document.getElementById("root"), defaultVisual: primaryVisual },
             { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
           ];
-          const module = await createDirectXts({ x11WasmScreens: screens, x11WasmImplicitWmState: false });
+          const module = await createDirectXts({ x11WasmScreens: screens, x11WasmImplicitWmState: false, x11WasmBrowserWheelEvents: false });
           return module.ccall("xts_run", "number", ["number", "number", "number"], [purpose, screens.length, byteOrder], { async: true });
         }, { purpose, byteOrder, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
         expect(result, messages.join("\n")).toBe(0); // TET_PASS

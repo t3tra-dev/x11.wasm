@@ -209,7 +209,7 @@ int BrowserEffectiveBellPercent(int basePercent, int percent);
 	| CWBitGravity | CWWinGravity | CWBackingStore | CWBackingPlanes \
 	| CWBackingPixel | CWOverrideRedirect | CWSaveUnder | CWEventMask \
 	| CWDontPropagate | CWColormap | CWCursor)
-#define X11_WASM_WINDOW_EVENT_MASK \
+#define X11_WASM_CORE_WINDOW_EVENT_MASK \
 	(KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask \
 	| EnterWindowMask | LeaveWindowMask | PointerMotionMask \
 	| PointerMotionHintMask | Button1MotionMask | Button2MotionMask \
@@ -217,8 +217,7 @@ int BrowserEffectiveBellPercent(int basePercent, int percent);
 	| ButtonMotionMask | KeymapStateMask | ExposureMask \
 	| VisibilityChangeMask | StructureNotifyMask | ResizeRedirectMask \
 	| SubstructureNotifyMask | SubstructureRedirectMask | FocusChangeMask \
-	| PropertyChangeMask | ColormapChangeMask | OwnerGrabButtonMask \
-	| X11_WASM_BROWSER_WHEEL_MASK)
+	| PropertyChangeMask | ColormapChangeMask | OwnerGrabButtonMask)
 #define X11_WASM_DO_NOT_PROPAGATE_EVENT_MASK \
 	(KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask \
 	| PointerMotionMask | Button1MotionMask | Button2MotionMask \

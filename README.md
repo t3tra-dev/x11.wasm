@@ -36,6 +36,13 @@ to enumerate each screen's capabilities. The server supplies a 24-bit
 TrueColor visual and 8-bit PseudoColor, GrayScale and DirectColor visuals.
 Pixmap depths are 1, 8 and 24.
 
+By default, x11.wasm captures DOM wheel events and exposes them to Xlib clients
+through `X11_WASM_BROWSER_WHEEL_MASK` (bit 28). Embedders can set
+`browserWheelEvents: false` in `createX11Server` or `createX11App` to leave
+wheel input to the page. In that configuration, Xlib and wire connections
+accept only X11 core window event masks and report `BadValue` for bit 28.
+For a raw Emscripten factory, pass `x11WasmBrowserWheelEvents: false` at startup.
+
 Each successful `XOpenDisplay` opens a logical client connection to the same
 Wasm instance. Clients share the screens, XIDs, atoms and properties. Each
 has its own `Display *`, event queue, window event masks and default GC.
@@ -150,7 +157,9 @@ the verdicts. The full run also writes `inventory.json` with the selected
 variants and the remaining purposes for every upstream chapter. An unselected
 purpose has no verdict in that run. The denominator includes upstream
 UNTESTED and NOTINUSE purposes. The direct browser tests create two screen
-roots, including a screen with an indexed default visual. XI, XIproto and SHAPE require the corresponding X
+roots, including a screen with an indexed default visual, and disable the
+browser wheel extension to test core X11 event-mask validation. The browser
+regressions also exercise the default wheel-enabled configuration. XI, XIproto and SHAPE require the corresponding X
 extensions. The Xt chapters require the separate Intrinsics library.
 
 At XTS revision `6cf94400`, the manifests select 2,606 runs across 586

@@ -595,15 +595,17 @@
       root.addEventListener("pointerout", (event) => {
         this.queueCrossingEvent(LEAVE_NOTIFY, event);
       });
-      root.addEventListener(
-        "wheel",
-        (event) => {
-          this.recordUserActivity();
-          this.queueWheelEvent(event);
-          event.preventDefault();
-        },
-        { passive: false },
-      );
+      if (this.module?.["x11WasmBrowserWheelEvents"] !== false) {
+        root.addEventListener(
+          "wheel",
+          (event) => {
+            this.recordUserActivity();
+            this.queueWheelEvent(event);
+            event.preventDefault();
+          },
+          { passive: false },
+        );
+      }
       root.addEventListener("lostpointercapture", (event) => {
         if (this.capturedPointerId === event.pointerId &&
           (typeof root.hasPointerCapture !== "function" ||

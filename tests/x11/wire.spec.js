@@ -821,3 +821,59 @@ test("a server grab orders a disconnected client's queued requests before its cl
   });
   expect(result).toEqual({ beforeType: 0, beforeWidth: 7, afterValue: 65, afterError: 9 });
 });
+
+
+for (const coreMasks of [false, true]) {
+  test(`wire window event masks ${coreMasks ? "reject" : "accept"} the browser wheel bit`, async ({ page }) => {
+    await page.goto("/");
+    const result = await page.evaluate(async coreMasks => {
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const rootElement = document.body.appendChild(document.createElement("div"));
+      const server = await createX11Server(coreMasks
+        ? { root: rootElement, browserWheelEvents: false } : { root: rootElement });
+      const client = server.openConnection();
+      const read = () => {
+        const bytes = new Uint8Array(client.pending);
+        client.readInto(bytes);
+        return new DataView(bytes.buffer);
+      };
+      const send = (opcode, ...words) => {
+        const packet = new Uint8Array(4 + words.length * 4);
+        const view = new DataView(packet.buffer);
+        packet[0] = opcode;
+        view.setUint16(2, packet.length / 4, true);
+        words.forEach((word, i) => view.setUint32(4 + 4 * i, word, true));
+        client.write(packet);
+      };
+      const readError = () => {
+        const reply = read();
+        return reply.byteLength ? [reply.getUint8(1), reply.getUint8(10), reply.getUint32(4, true)] : [];
+      };
+      const setup = new Uint8Array(12);
+      setup[0] = 108;
+      setup[2] = 11;
+      client.write(setup);
+      const reply = read();
+      const screen = 40 + ((reply.getUint16(24, true) + 3) & ~3) + 8 * reply.getUint8(29);
+      const root = reply.getUint32(screen, true), windowId = reply.getUint32(12, true) + 1;
+      const eventAttribute = 1 << 11, exposure = 1 << 15, wheel = 1 << 28;
+      const create = mask => send(1, windowId, root, 0, 1 | (1 << 16), 0, 0, eventAttribute, mask);
+      create(wheel);
+      const createError = readError();
+      if (coreMasks) create(exposure); // A rejected creation leaves its XID available.
+      send(2, windowId, eventAttribute, wheel | exposure);
+      const changeError = readError();
+      send(3, windowId); // GetWindowAttributes
+      const selected = read().getUint32(36, true);
+      const scroll = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+      rootElement.dispatchEvent(scroll);
+      client.close();
+      return { createError, changeError, selected, intercepted: scroll.defaultPrevented };
+    }, coreMasks);
+    const wheel = 1 << 28, exposure = 1 << 15;
+    expect(result).toEqual(coreMasks
+      ? { createError: [2, 1, wheel], changeError: [2, 2, wheel | exposure],
+          selected: exposure, intercepted: false }
+      : { createError: [], changeError: [], selected: wheel | exposure, intercepted: true });
+  });
+}

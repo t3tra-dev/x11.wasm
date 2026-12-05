@@ -377,6 +377,7 @@ declare const Module: {
   };
   x11WasmRoot?: string | HTMLElement;
   x11WasmScreens?: X11WasmScreenOption[];
+  x11WasmBrowserWheelEvents?: boolean;
   _X11WasmResizeScreen?: (screen: number, width: number, height: number) => number;
   x11WasmWindowManager?: boolean;
   _X11WasmResizeRoot?: (width: number, height: number) => number;

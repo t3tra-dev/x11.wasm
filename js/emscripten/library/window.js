@@ -14,6 +14,11 @@
   const X11WasmMergeInto = mergeInto;
 
   X11WasmMergeInto(X11WasmLibraryManager.library, {
+  X11WasmJsBrowserWheelEvents__deps: ["$X11WasmBridge"],
+  X11WasmJsBrowserWheelEvents: function () {
+    return X11WasmBridge.getModule()?.["x11WasmBrowserWheelEvents"] === false ? 0 : 1;
+  },
+
   X11WasmJsImplicitWmState__deps: ["$X11WasmBridge"],
   X11WasmJsImplicitWmState: function () {
     return X11WasmBridge.getModule()?.["x11WasmImplicitWmState"] === false ? 0 : 1;

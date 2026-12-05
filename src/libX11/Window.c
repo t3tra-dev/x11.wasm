@@ -960,7 +960,7 @@ BrowserValidateWindowAttributeValues(
     }
     if ((mask & CWEventMask)
 	    && !BrowserValidateWindowEventMask(displayPtr, atts->event_mask,
-		    (unsigned long)X11_WASM_WINDOW_EVENT_MASK, requestCode)) {
+		    x11wasm_browserDisplay.allowedWindowEventMask, requestCode)) {
 	return 0;
     }
     if ((mask & CWDontPropagate)

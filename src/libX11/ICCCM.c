@@ -4322,7 +4322,7 @@ int XSelectInput(Display *display, Window window, long mask)
 
     if (r != NULL) {
 	if (!BrowserValidateWindowEventMask(&display, mask,
-		(unsigned long)X11_WASM_WINDOW_EVENT_MASK,
+		x11wasm_browserDisplay.allowedWindowEventMask,
 		X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
 	    return Success;
 	}

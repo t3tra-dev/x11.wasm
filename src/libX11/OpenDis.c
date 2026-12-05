@@ -188,6 +188,9 @@ BrowserInitDisplay(void)
     }
     memset(state, 0, sizeof(*state));
 
+    state->allowedWindowEventMask = X11_WASM_CORE_WINDOW_EVENT_MASK;
+    if (X11WasmJsBrowserWheelEvents())
+        state->allowedWindowEventMask |= X11_WASM_BROWSER_WHEEL_MASK;
     state->rootWindow = X11_WASM_ROOT_WINDOW;
     state->focusWindow = state->rootWindow;
     state->focusRevertTo = RevertToParent;

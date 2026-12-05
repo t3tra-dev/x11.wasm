@@ -16,7 +16,7 @@
 /** @typedef {{readonly id:number, map():void, unmap():void, destroy():void}} X11Window */
 /** @typedef {{createWindow(options:WindowOptions):X11Window, close():void}} X11Display */
 /** @typedef {{root:HTMLElement|string, defaultVisual?:"TrueColor"|"PseudoColor"|"GrayScale"}} ScreenOptions */
-/** @typedef {{root?:HTMLElement|string, screens?:readonly ScreenOptions[], windowManager?:boolean}} ServerOptions */
+/** @typedef {{root?:HTMLElement|string, screens?:readonly ScreenOptions[], windowManager?:boolean, browserWheelEvents?:boolean}} ServerOptions */
 
 /** @param {number} value @param {number} min @param {number} max @param {string} name */
 function integer(value, min, max, name) {
@@ -41,10 +41,11 @@ function screenElement(root) {
  * @param {(options: Record<string, unknown>) => Promise<T>} factory
  * @param {ServerOptions} [options]
  */
-export function createX11App(factory, { root, screens, windowManager = false } = {}) {
+export function createX11App(factory, { root, screens, windowManager = false, browserWheelEvents = true } = {}) {
+  if (typeof browserWheelEvents !== "boolean") throw new TypeError("browserWheelEvents must be a boolean");
+  const moduleOptions = { x11WasmWindowManager: windowManager, x11WasmBrowserWheelEvents: browserWheelEvents };
   if (screens === undefined) {
-    return factory({ x11WasmRoot: root === undefined ? undefined : screenElement(root),
-      x11WasmWindowManager: windowManager });
+    return factory({ ...moduleOptions, x11WasmRoot: root === undefined ? undefined : screenElement(root) });
   }
   if (root !== undefined) throw new TypeError("Specify root or screens");
   if (!Array.isArray(screens) || screens.length < 1 || screens.length > 255) {
@@ -63,8 +64,7 @@ export function createX11App(factory, { root, screens, windowManager = false } =
       }
     }
   }
-  return factory({ x11WasmRoot: configured[0].root, x11WasmScreens: configured,
-    x11WasmWindowManager: windowManager });
+  return factory({ ...moduleOptions, x11WasmRoot: configured[0].root, x11WasmScreens: configured });
 }
 
 /**

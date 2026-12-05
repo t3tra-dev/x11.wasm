@@ -225,6 +225,7 @@ typedef struct X11WasmDisplayState {
     Colormap installedColormap; /* Screen zero. */
     Colormap *extraInstalledColormaps;
     int pointerScreen;
+    unsigned long allowedWindowEventMask;
 } X11WasmDisplayState;
 
 MODULE_SCOPE Display *X11WasmGetDisplay(const char *displayName);
@@ -253,6 +254,7 @@ extern int X11WasmJsCreatePixmap(unsigned int pixmap, unsigned int drawable,
 	unsigned int width, unsigned int height, unsigned int depth);
 extern int X11WasmJsRenamePixmap(unsigned int from, unsigned int to);
 extern int X11WasmJsDestroyResource(unsigned int xid);
+extern int X11WasmJsBrowserWheelEvents(void);
 extern int X11WasmJsImplicitWmState(void);
 extern int X11WasmJsMapWindow(unsigned int window);
 extern int X11WasmJsUnmapWindow(unsigned int window);
@@ -447,6 +449,7 @@ X11WasmJsRenamePixmap(unsigned int from, unsigned int to)
 static inline int
 X11WasmJsDestroyResource(unsigned int xid)
 { (void)xid; return 0; }
+static inline int X11WasmJsBrowserWheelEvents(void) { return 1; }
 static inline int X11WasmJsImplicitWmState(void) { return 1; }
 static inline int
 X11WasmJsMapWindow(unsigned int window)
