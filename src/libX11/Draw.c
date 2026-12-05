@@ -668,7 +668,7 @@ typedef struct {
 static void
 BrowserAdvanceDash(StrokeDash *dash, double distance)
 {
-    distance = fmod(distance, dash->period);
+    if (distance >= dash->period) distance = fmod(distance, dash->period);
     while (distance >= dash->remaining) {
         distance -= dash->remaining;
         dash->index = (dash->index + 1) % dash->count;
@@ -676,6 +676,19 @@ BrowserAdvanceDash(StrokeDash *dash, double distance)
         dash->remaining = dash->list[dash->index];
     }
     dash->remaining -= distance;
+}
+
+static void
+BrowserStartDash(StrokeDash *dash, GC gc)
+{
+    if (!BrowserGetGCDashes(gc, &dash->list, &dash->count)) {
+        dash->list = (const unsigned char *)&gc->dashes;
+        dash->count = 1;
+    }
+    for (int i = 0; i < dash->count; ++i) dash->period += dash->list[i];
+    if (dash->count % 2) dash->period *= 2;
+    dash->remaining = dash->list[0];
+    BrowserAdvanceDash(dash, (unsigned short)gc->dash_offset);
 }
 
 /* Parametric line clipping keeps an off-screen prefix or suffix from
@@ -714,18 +727,10 @@ BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
     int haveSegment = 0, previousInk = 0, firstInk = 0, ok = 1;
     double radius = gc->line_width / 2.0;
     StrokeDash dash = {0};
-    unsigned char singleDash = (unsigned char)gc->dashes;
     int dashed = gc->line_style != LineSolid;
     int onOff = gc->line_style == LineOnOffDash;
     if (dashed) {
-        if (!BrowserGetGCDashes(gc, &dash.list, &dash.count)) {
-            dash.list = &singleDash;
-            dash.count = 1;
-        }
-        for (int i = 0; i < dash.count; ++i) dash.period += dash.list[i];
-        if (dash.count % 2) dash.period *= 2;
-        dash.remaining = dash.list[0];
-        BrowserAdvanceDash(&dash, (unsigned short)gc->dash_offset);
+        BrowserStartDash(&dash, gc);
         firstInk = dash.odd;
     }
     for (int i = 1; i < count && ok; ++i) {
@@ -825,6 +830,7 @@ BrowserDrawLine(
     int x2,
     int y2,
     int includeLast,
+    StrokeDash *pathDash,
     unsigned char requestCode)
 {
     X11WasmResource *resourcePtr = BrowserDrawableResourceOrError(displayPtr,
@@ -848,8 +854,8 @@ BrowserDrawLine(
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
-    if ((!gc || (gc->line_width == 0 && gc->line_style == LineSolid))
-            && (x1 == x2 || y1 == y2)) {
+    int dashed = gc && gc->line_style != LineSolid;
+    if (!dashed && (x1 == x2 || y1 == y2)) {
         /* Canvas butt caps cover half a pixel at either end of an X thin line. */
         int omitLast = !includeLast || (gc && gc->cap_style == CapNotLast);
         if (omitLast && (x1 != x2 || y1 != y2)) {
@@ -865,7 +871,7 @@ BrowserDrawLine(
         if (!omitLast || x1 != x2 || y1 != y2)
             BrowserPaintFilledRectangle(resourcePtr, gc, BrowserGCPixel(gc),
                     x, y, width, height);
-    } else if (!gc || (gc->line_width == 0 && gc->line_style == LineSolid)) {
+    } else {
         /* A thin line visits one device pixel for each step on its major
          * axis. Clip the iteration range before rasterizing off-screen lines. */
         int64_t dx = (int64_t)x2 - x1, dy = (int64_t)y2 - y1;
@@ -880,16 +886,34 @@ BrowserDrawLine(
         int64_t hi = step > 0 ? limit - 1 - start : start;
         int64_t last = major - (!includeLast || (gc && gc->cap_style == CapNotLast));
         if (hi > last) hi = last;
-        for (int64_t i = lo > 0 ? lo : 0; i <= hi; i++) {
-            uint64_t offset = ((uint64_t)i * (uint64_t)minor + (uint64_t)major / 2) / (uint64_t)major;
+        if (lo < 0) lo = 0;
+        StrokeDash dash = {0};
+        if (dashed) {
+            if (pathDash && pathDash->list) dash = *pathDash;
+            else BrowserStartDash(&dash, gc);
+            /* Connected segments continue at the next vertex, including
+             * when clipping hides either end of the current segment. */
+            if (pathDash) {
+                *pathDash = dash;
+                BrowserAdvanceDash(pathDash, major);
+            }
+            BrowserAdvanceDash(&dash, lo);
+        }
+        for (int64_t i = lo; i <= hi; i++) {
+            uint64_t offset = major
+                    ? ((uint64_t)i * (uint64_t)minor + (uint64_t)major / 2) / (uint64_t)major
+                    : 0;
             int a = (int)(start + step * i);
             int b = (int)((xMajor ? y1 : x1) + minorStep * (int64_t)offset);
-            if (b >= 0 && (unsigned)b < (xMajor ? resourcePtr->height : resourcePtr->width))
-                BrowserPaintFilledRectangle(resourcePtr, gc, BrowserGCPixel(gc),
-                                       xMajor ? a : b, xMajor ? b : a, 1, 1);
+            if ((!dash.odd || gc->line_style == LineDoubleDash) && b >= 0 &&
+                    (unsigned)b < (xMajor ? resourcePtr->height : resourcePtr->width)) {
+                unsigned long pixel = dash.odd && gc->fill_style != FillOpaqueStippled
+                        ? gc->background : BrowserGCPixel(gc);
+                BrowserPaintFilledRectangle(resourcePtr, gc, pixel,
+                        xMajor ? a : b, xMajor ? b : a, 1, 1);
+            }
+            if (dashed) BrowserAdvanceDash(&dash, 1);
         }
-    } else {
-        X11WasmJsDrawLine(BrowserJsXId(drawable), BrowserGCPixel(gc), x1, y1, x2, y2);
     }
     BrowserMarkResourceDamage(resourcePtr, x, y, width, height);
     return 1;
@@ -897,7 +921,7 @@ BrowserDrawLine(
 
 int XDrawLine(Display *d, Drawable dr, GC g, int x1, int y1, int x2, int y2)
 {
-    if (!BrowserDrawLine(&d, dr, g, x1, y1, x2, y2, True,
+    if (!BrowserDrawLine(&d, dr, g, x1, y1, x2, y2, True, NULL,
 	    X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
     }
@@ -930,6 +954,7 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
             return XNoOp(d);
         return Success;
     }
+    StrokeDash dash = {0};
     x = p[0].x;
     y = p[0].y;
     for (i = 1; i < n; i++) {
@@ -941,7 +966,7 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
 	    nextY += y;
 	}
 	int last = i == n - 1 && (n == 2 || nextX != p[0].x || nextY != p[0].y);
-	if (!BrowserDrawLine(&d, dr, g, x, y, nextX, nextY, last,
+	if (!BrowserDrawLine(&d, dr, g, x, y, nextX, nextY, last, &dash,
 		X11_WASM_XREQ_POLY_LINE)) {
 	    return Success;
 	}
@@ -1115,7 +1140,7 @@ int XDrawSegments(Display *d, Drawable dr, GC g, XSegment *s, int n)
     }
     for (i = 0; i < n; i++) {
 	if (!BrowserDrawLine(&d, dr, g, s[i].x1, s[i].y1, s[i].x2,
-		s[i].y2, True, X11_WASM_XREQ_POLY_SEGMENT)) {
+		s[i].y2, True, NULL, X11_WASM_XREQ_POLY_SEGMENT)) {
 	    return Success;
 	}
     }
