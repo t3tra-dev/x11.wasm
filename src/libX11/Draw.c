@@ -2031,25 +2031,17 @@ XQueryFont(
     Display *display,
     XID fontId)
 {
-    int validFontable = 0;
+    XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_FONT, &validFontable);
-    GC gc = (GC)(uintptr_t)fontId;
-    int fontableIsGC = BrowserIsKnownGC(gc);
-    Font fid = None;
+	    fontId, X11_WASM_XREQ_QUERY_FONT, &fid);
     const char *familyName = "fixed";
     int pixelSize = 14;
     int pointSize = 0;
     char *fontName;
     XFontStruct *fontPtr;
 
-    if (!validFontable) {
+    if (fid == None) {
 	return NULL;
-    }
-    if (fontableIsGC) {
-	fid = (Font)BrowserGCContext(gc);
-    } else if (resourcePtr != NULL) {
-	fid = (Font)resourcePtr->id;
     }
     if (resourcePtr && resourcePtr->bdfMetrics)
         return BrowserCopyFontMetrics(resourcePtr->bdfMetrics, fid);
@@ -2522,16 +2514,16 @@ XQueryTextExtents(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
-    int validFontable = 0;
+    XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &validFontable);
+	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
     int pixelSize = 14;
     int charWidth = 8;
     int ascent = 11;
     int descent = 3;
     int width = 0;
 
-    if (!validFontable) {
+    if (fid == None) {
 	return Success;
     }
     if ((resourcePtr != NULL) && (resourcePtr->fontPixelSize > 0)) {
@@ -2566,16 +2558,16 @@ XQueryTextExtents16(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
-    int validFontable = 0;
+    XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &validFontable);
+	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
     int pixelSize = 14;
     int charWidth = 8;
     int ascent = 11;
     int descent = 3;
     int width = 0;
 
-    if (!validFontable) {
+    if (fid == None) {
 	return Success;
     }
     if ((resourcePtr != NULL) && (resourcePtr->fontPixelSize > 0)) {
