@@ -135,6 +135,7 @@
  * @property {CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null} context
  * @property {HTMLCanvasElement | OffscreenCanvas=} presentationCanvas
  * @property {Int32Array=} palette
+ * @property {Int32Array=} paletteFractions
  * @property {number=} backgroundPixel
  * @property {number=} borderPixel
  * @property {string | null} backgroundColor

@@ -139,26 +139,61 @@
     throw new Error("X11WasmDOMBackend core must be loaded first");
   }
 
+  // Expand the 2x2 Bayer pattern to 16x16, with a distinct threshold at each pixel.
+  const bayerThresholds = new Uint8Array(256);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      let threshold = 0;
+      for (let bit = 0; bit < 4; bit++) {
+        const row = (y >> bit) & 1;
+        const col = (x >> bit) & 1;
+        threshold = threshold * 4 + ((row ^ col) * 2 + row);
+      }
+      bayerThresholds[y * 16 + x] = threshold;
+    }
+  }
+
+  /**
+   * @param {number} base
+   * @param {number} fractions
+   * @param {number} threshold
+   */
+  function resolvePaletteColor(base, fractions, threshold) {
+    if (((fractions >> 16) & 255) > threshold) base += 0x10000;
+    if (((fractions >> 8) & 255) > threshold) base += 0x100;
+    if ((fractions & 255) > threshold) base++;
+    return base;
+  }
+
   /**
    * @param {CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D} source
    * @param {HTMLCanvasElement | OffscreenCanvas} target
    * @param {Int32Array} palette
+   * @param {Int32Array | undefined} fractions
    * @param {number} x
    * @param {number} y
    * @param {number} width
    * @param {number} height
    */
-  function paintIndexedPixels(source, target, palette, x, y, width, height) {
+  function paintIndexedPixels(source, target, palette, fractions, x, y, width, height) {
     const context = target.getContext("2d");
     if (!context || width <= 0 || height <= 0) return;
     const image = source.getImageData(x, y, width, height);
     const pixels = image.data;
-    for (let i = 0; i < pixels.length; i += 4) {
-      const color = palette[pixels[i + 2]];
-      pixels[i] = (color >> 16) & 255;
-      pixels[i + 1] = (color >> 8) & 255;
-      pixels[i + 2] = color & 255;
-      pixels[i + 3] = 255;
+    let offset = 0;
+    for (let row = y; row < y + height; row++) {
+      const patternRow = (row & 15) << 4;
+      for (let col = x; col < x + width; col++) {
+        const index = pixels[offset + 2];
+        let color = palette[index];
+        if (fractions) {
+          color = resolvePaletteColor(color, fractions[index], bayerThresholds[patternRow + (col & 15)]);
+        }
+        pixels[offset++] = (color >> 16) & 255;
+        pixels[offset++] = (color >> 8) & 255;
+        pixels[offset++] = color & 255;
+        pixels[offset++] = 255;
+      }
     }
     context.putImageData(image, x, y);
   }
@@ -718,7 +753,7 @@ scheduleFlush() {
           canvas.height = resource.height;
           damage = { x: 0, y: 0, width: canvas.width, height: canvas.height };
         }
-        if (damage) paintIndexedPixels(resource.context, canvas, resource.palette,
+        if (damage) paintIndexedPixels(resource.context, canvas, resource.palette, resource.paletteFractions,
           damage.x, damage.y, damage.width, damage.height);
       }
       resource.dirty = false;
@@ -1376,15 +1411,20 @@ syncTransientStacking() {
         return;
       }
       const palette = resource.palette;
+      const fractions = resource.paletteFractions;
+      // A CSS color has one value for the whole surface. Use the nearest
+      // canvas level while patterned borders and window contents use dithering.
       resource.element.style.backgroundColor = palette && resource.backgroundPixel !== undefined
-        ? pixelToCss(palette[resource.backgroundPixel & 255]) : resource.backgroundColor || "";
+        ? pixelToCss(resolvePaletteColor(palette[resource.backgroundPixel & 255],
+            fractions?.[resource.backgroundPixel & 255] ?? 0, 127)) : resource.backgroundColor || "";
       resource.element.style.cursor = resource.cursor || "";
       resource.element.style.borderStyle =
         resource.borderWidth > 0 ? "solid" : "none";
       resource.element.style.borderWidth = `${resource.borderWidth}px`;
       resource.element.style.borderColor = palette && resource.borderPixel !== undefined
-        ? pixelToCss(palette[resource.borderPixel & 255]) : resource.borderColor || "transparent";
-      const borderImage = this.borderImageSource(resource.borderPixmap, palette);
+        ? pixelToCss(resolvePaletteColor(palette[resource.borderPixel & 255],
+            fractions?.[resource.borderPixel & 255] ?? 0, 127)) : resource.borderColor || "transparent";
+      const borderImage = this.borderImageSource(resource.borderPixmap, palette, fractions);
       resource.element.style.borderImageSource = borderImage || "";
       resource.element.style.borderImageSlice = borderImage ? "1" : "";
       resource.element.style.borderImageRepeat = borderImage ? "repeat" : "";
@@ -1438,9 +1478,10 @@ syncTransientStacking() {
     /**
      * @param {number} pixmapId
      * @param {Int32Array=} palette
+     * @param {Int32Array=} fractions
      * @returns {string}
      */
-    borderImageSource(pixmapId, palette) {
+    borderImageSource(pixmapId, palette, fractions) {
       if (pixmapId === 0) {
         return "";
       }
@@ -1460,7 +1501,7 @@ syncTransientStacking() {
       let canvas = pixmap.canvas;
       if (palette && pixmap.context) {
         canvas = this.createCanvas(pixmap.width, pixmap.height);
-        paintIndexedPixels(pixmap.context, canvas, palette, 0, 0, pixmap.width, pixmap.height);
+        paintIndexedPixels(pixmap.context, canvas, palette, fractions, 0, 0, pixmap.width, pixmap.height);
       }
       const dataUrl = this.canvasDataUrl(canvas, pixmap.width, pixmap.height);
       return dataUrl ? `url("${dataUrl}")` : "";
