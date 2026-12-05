@@ -2034,20 +2034,41 @@ BrowserClearFontPath(void)
     x11wasm_browserDisplay.fontPath = NULL;
 }
 
-Font
-XLoadFont(
-    Display *display,
-    _Xconst char *name)
+static int
+BrowserHasSystemFontPath(void)
 {
-    X11WasmResource *resourcePtr;
+    if (!x11wasm_browserDisplay.fontPathSet) return 1;
+    for (int i = 0; i < x11wasm_browserDisplay.fontPathCount; ++i) {
+        if (!strcmp(x11wasm_browserDisplay.fontPath[i], browserDefaultFontPath[0]))
+            return 1;
+    }
+    return 0;
+}
 
-    resourcePtr = X11WasmCreateResource(display, X11_WASM_RESOURCE_FONT);
-    resourcePtr->fontFamily = BrowserFontFamilyFromName(name);
-    resourcePtr->fontPixelSize = BrowserFontPixelSize(name);
-    resourcePtr->fontPointSize = BrowserFontPointSize(name,
-	    resourcePtr->fontPixelSize);
-    BrowserLoadBdfFont(display, name, resourcePtr);
-    return (Font)resourcePtr->id;
+static X11WasmResource *
+BrowserOpenFont(Display *display, const char *name)
+{
+    if (!name || !*name) return NULL;
+    X11WasmResource *font = X11WasmCreateResource(display, X11_WASM_RESOURCE_FONT);
+    if (!font) return NULL;
+    BrowserLoadBdfFont(display, name, font);
+    if (!font->bdfMetrics && !BrowserHasSystemFontPath()) {
+        X11WasmDeleteResource(font->id);
+        return NULL;
+    }
+    font->fontFamily = BrowserFontFamilyFromName(name);
+    font->fontPixelSize = BrowserFontPixelSize(name);
+    font->fontPointSize = BrowserFontPointSize(name, font->fontPixelSize);
+    return font;
+}
+
+Font
+XLoadFont(Display *display, const char *name)
+{
+    X11WasmResource *font = BrowserOpenFont(display, name);
+    if (font) return font->id;
+    (void)BrowserReportXError(display, BadName, 0, X11_WASM_XREQ_OPEN_FONT, 0);
+    return None;
 }
 
 XFontStruct *
@@ -2055,11 +2076,12 @@ XLoadQueryFont(
     Display *display,
     _Xconst char *name)
 {
-    Font font = XLoadFont(display, name);
-    X11WasmResource *resourcePtr = X11WasmFindResource(font);
+    X11WasmResource *resourcePtr = BrowserOpenFont(display, name);
+    if (!resourcePtr) return NULL;
+    Font font = resourcePtr->id;
     XFontStruct *fontPtr;
 
-    if (resourcePtr && resourcePtr->bdfMetrics) {
+    if (resourcePtr->bdfMetrics) {
         fontPtr = BrowserCopyFontMetrics(resourcePtr->bdfMetrics, font);
     } else {
         char *fontName = BrowserFontXLFD(name, 0);
@@ -2070,7 +2092,7 @@ XLoadQueryFont(
         ckfree(family);
         ckfree(fontName);
     }
-    if (resourcePtr) resourcePtr->fontStruct = fontPtr;
+    resourcePtr->fontStruct = fontPtr;
     return fontPtr;
 }
 
@@ -2081,7 +2103,7 @@ XQueryFont(
 {
     XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_FONT, &fid);
+	    fontId, 0, &fid);
     const char *familyName = "fixed";
     int pixelSize = 14;
     int pointSize = 0;
@@ -2185,7 +2207,8 @@ XListFonts(
 		familyPattern, familyPatternLength);
     }
 
-    while (x11wasm_browserFontFallbackFamilies[fallbackCount] != NULL) {
+    int systemFonts = BrowserHasSystemFontPath();
+    while (systemFonts && x11wasm_browserFontFallbackFamilies[fallbackCount] != NULL) {
 	fallbackCount++;
     }
     names = (char **)ckalloc(sizeof(char *) * (size_t)(maxnames + 1));
@@ -2216,7 +2239,7 @@ XListFonts(
 			x11wasm_browserFontFallbackFamilies[i], 1);
 	    }
 	}
-	if ((count == 0) && !familyPatternHasWildcards) {
+	if (systemFonts && (count == 0) && !familyPatternHasWildcards) {
 	    names[count++] = BrowserFontXLFD(pattern, 1);
 	}
     }
@@ -2264,20 +2287,17 @@ XListFontsWithInfo(
     memset(fontInfo, 0, sizeof(XFontStruct) * (size_t)count);
     for (i = 0; i < count; i++) {
         XFontStruct *metrics = NULL;
-        if (BrowserFindBdfFonts(display, names[i], NULL, 1, &metrics)) {
-            fontInfo[i] = *metrics;
-            free(metrics);
-            continue;
+        if (!BrowserFindBdfFonts(display, names[i], NULL, 1, &metrics)) {
+            char *family = BrowserFontFamilyFromName(names[i]);
+            int pixels = BrowserFontPixelSize(names[i]);
+            metrics = BrowserAllocFontStruct(display, None, names[i], family,
+                    pixels, BrowserFontPointSize(names[i], pixels));
+            ckfree(family);
         }
-	char *familyName = BrowserFontFamilyFromName(names[i]);
-	int pixelSize = BrowserFontPixelSize(names[i]);
-	int pointSize = BrowserFontPointSize(names[i], pixelSize);
-	XFontStruct *fontPtr = BrowserAllocFontStruct(display, None, names[i],
-		familyName, pixelSize, pointSize);
-
-	fontInfo[i] = *fontPtr;
-	ckfree(fontPtr);
-	ckfree(familyName);
+        fontInfo[i] = *metrics;
+        ckfree(metrics->per_char);
+        fontInfo[i].per_char = NULL;
+        ckfree(metrics);
     }
     *infoReturn = fontInfo;
     return names;
@@ -2446,6 +2466,76 @@ X11WasmTextRunWidths(
 	    resourcePtr->fontFamily, source, numBytes, widths);
 }
 
+/* A browser font is shaped using Canvas. Xlib callers may also supply their
+ * own XFontStruct, whose character table is authoritative without a server. */
+static int
+BrowserUseFontTable(const XFontStruct *font)
+{
+    XID id = None;
+    if (!font) return 0;
+    if (font->fid == None) return 1;
+    X11WasmResource *resource = BrowserFontableResourceOrError(NULL, font->fid, 0, &id);
+    return id == None || (resource && resource->bdfMetrics);
+}
+
+static const XCharStruct *
+BrowserCharMetrics(const XFontStruct *font, unsigned code)
+{
+    unsigned row = font->max_byte1 ? code >> 8 : 0;
+    unsigned col = font->max_byte1 ? code & 255 : code;
+    if (row < font->min_byte1 || row > font->max_byte1 ||
+            col < font->min_char_or_byte2 || col > font->max_char_or_byte2)
+        return NULL;
+    if (!font->per_char) return &font->min_bounds;
+    unsigned cols = font->max_char_or_byte2 - font->min_char_or_byte2 + 1;
+    const XCharStruct *c = font->per_char + (row - font->min_byte1) * cols +
+            (col - font->min_char_or_byte2);
+    if (!c->width && !c->ascent && !c->descent && !c->lbearing && !c->rbearing)
+        return NULL;
+    return c;
+}
+
+static int
+BrowserMetricInt(int64_t value)
+{
+    if (value > INT_MAX) return INT_MAX;
+    if (value < INT_MIN) return INT_MIN;
+    return (int)value;
+}
+
+static int
+BrowserMeasureCoreText(const XFontStruct *font, const char *bytes, const XChar2b *wide,
+        int count, int *direction, int *ascent, int *descent, XCharStruct *overall)
+{
+    int64_t advance = 0, left = 0, right = 0;
+    XCharStruct result = {0};
+    const XCharStruct *fallback = BrowserCharMetrics(font, font->default_char);
+    int haveGlyph = 0;
+    for (int i = 0; (bytes || wide) && i < count; ++i) {
+        unsigned code = wide ? ((unsigned)wide[i].byte1 << 8) | wide[i].byte2 :
+                (unsigned char)bytes[i];
+        const XCharStruct *glyph = BrowserCharMetrics(font, code);
+        if (!glyph) glyph = fallback;
+        if (!glyph) continue;
+        if (!haveGlyph || advance + glyph->lbearing < left) left = advance + glyph->lbearing;
+        if (!haveGlyph || advance + glyph->rbearing > right) right = advance + glyph->rbearing;
+        if (!haveGlyph || glyph->ascent > result.ascent) result.ascent = glyph->ascent;
+        if (!haveGlyph || glyph->descent > result.descent) result.descent = glyph->descent;
+        advance += glyph->width;
+        haveGlyph = 1;
+    }
+    if (direction) *direction = font->direction;
+    if (ascent) *ascent = font->ascent;
+    if (descent) *descent = font->descent;
+    if (overall) {
+        result.width = BrowserClampShort(BrowserMetricInt(advance));
+        result.lbearing = BrowserClampShort(BrowserMetricInt(left));
+        result.rbearing = BrowserClampShort(BrowserMetricInt(right));
+        *overall = result;
+    }
+    return BrowserMetricInt(advance);
+}
+
 int
 XTextWidth(
     XFontStruct *font,
@@ -2456,6 +2546,8 @@ XTextWidth(
     int utf8Length;
     int width;
 
+    if (BrowserUseFontTable(font))
+        return BrowserMeasureCoreText(font, string, NULL, count, NULL, NULL, NULL, NULL);
     utf8 = BrowserUtf8FromLatin1OrUnicodeEscapes(string, count, &utf8Length);
     if (utf8 == NULL) {
 	return 0;
@@ -2475,6 +2567,8 @@ XTextWidth16(
     int length;
     int width;
 
+    if (BrowserUseFontTable(font))
+        return BrowserMeasureCoreText(font, NULL, string, count, NULL, NULL, NULL, NULL);
     utf8 = BrowserUtf8FromXChar2bString(string, count, &length);
     if (utf8 == NULL) {
 	return 0;
@@ -2523,6 +2617,11 @@ XTextExtents(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
+    if (BrowserUseFontTable(font)) {
+        BrowserMeasureCoreText(font, string, NULL, nchars, directionReturn, fontAscentReturn,
+                fontDescentReturn, overallReturn);
+        return Success;
+    }
     int width = XTextWidth(font, string, nchars);
     int ascent = (font != NULL) ? font->ascent : 11;
     int descent = (font != NULL) ? font->descent : 3;
@@ -2542,6 +2641,11 @@ XTextExtents16(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
+    if (BrowserUseFontTable(font)) {
+        BrowserMeasureCoreText(font, NULL, string, nchars, directionReturn, fontAscentReturn,
+                fontDescentReturn, overallReturn);
+        return Success;
+    }
     int width = XTextWidth16(font, string, nchars);
     int ascent = (font != NULL) ? font->ascent : 11;
     int descent = (font != NULL) ? font->descent : 3;
@@ -2551,91 +2655,46 @@ XTextExtents16(
     return Success;
 }
 
-int
-XQueryTextExtents(
-    Display *display,
-    XID fontId,
-    _Xconst char *string,
-    int nchars,
-    int *directionReturn,
-    int *fontAscentReturn,
-    int *fontDescentReturn,
-    XCharStruct *overallReturn)
+static Status
+BrowserQueryTextMetrics(Display *display, XID fontId, const char *bytes, const XChar2b *wide,
+        int count, int *direction, int *ascent, int *descent, XCharStruct *overall)
 {
     XID fid;
-    X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
-    int pixelSize = 14;
-    int charWidth = 8;
-    int ascent = 11;
-    int descent = 3;
-    int width = 0;
-
-    if (fid == None) {
-	return Success;
+    X11WasmResource *font = BrowserFontableResourceOrError(&display, fontId,
+            X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
+    if (fid == None) return False;
+    if (font && font->bdfMetrics) {
+        BrowserMeasureCoreText(font->bdfMetrics, bytes, wide, count, direction, ascent,
+                descent, overall);
+    } else {
+        int pixels = font && font->fontPixelSize > 0 ? font->fontPixelSize : 14;
+        int charWidth, fontAscent, fontDescent, length, width = 0;
+        BrowserFontMetricsForPixelSize(pixels, &charWidth, &fontAscent, &fontDescent);
+        char *utf8 = wide ? BrowserUtf8FromXChar2bString(wide, count, &length) :
+                BrowserUtf8FromLatin1OrUnicodeEscapes(bytes, count, &length);
+        if (utf8) {
+            width = BrowserFontResourceTextWidth(font, charWidth, utf8, length);
+            ckfree(utf8);
+        }
+        BrowserSetTextExtents(width, fontAscent, fontDescent, direction, ascent, descent, overall);
     }
-    if ((resourcePtr != NULL) && (resourcePtr->fontPixelSize > 0)) {
-	pixelSize = resourcePtr->fontPixelSize;
-    }
-    BrowserFontMetricsForPixelSize(pixelSize, &charWidth, &ascent, &descent);
-    {
-	char *utf8;
-	int utf8Length;
-
-	utf8 = BrowserUtf8FromLatin1OrUnicodeEscapes(string, nchars,
-		&utf8Length);
-	if (utf8 != NULL) {
-	    width = BrowserFontResourceTextWidth(resourcePtr, charWidth, utf8,
-		    utf8Length);
-	    ckfree(utf8);
-	}
-    }
-    BrowserSetTextExtents(width, ascent, descent, directionReturn,
-	    fontAscentReturn, fontDescentReturn, overallReturn);
-    return Success;
+    return True;
 }
 
 int
-XQueryTextExtents16(
-    Display *display,
-    XID fontId,
-    _Xconst XChar2b *string,
-    int nchars,
-    int *directionReturn,
-    int *fontAscentReturn,
-    int *fontDescentReturn,
-    XCharStruct *overallReturn)
+XQueryTextExtents(Display *display, XID fontId, const char *string, int count,
+        int *direction, int *ascent, int *descent, XCharStruct *overall)
 {
-    XID fid;
-    X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
-    int pixelSize = 14;
-    int charWidth = 8;
-    int ascent = 11;
-    int descent = 3;
-    int width = 0;
+    return BrowserQueryTextMetrics(display, fontId, string, NULL, count, direction,
+            ascent, descent, overall);
+}
 
-    if (fid == None) {
-	return Success;
-    }
-    if ((resourcePtr != NULL) && (resourcePtr->fontPixelSize > 0)) {
-	pixelSize = resourcePtr->fontPixelSize;
-    }
-    BrowserFontMetricsForPixelSize(pixelSize, &charWidth, &ascent, &descent);
-    {
-	char *utf8;
-	int utf8Length;
-
-	utf8 = BrowserUtf8FromXChar2bString(string, nchars, &utf8Length);
-	if (utf8 != NULL) {
-	    width = BrowserFontResourceTextWidth(resourcePtr, charWidth, utf8,
-		    utf8Length);
-	    ckfree(utf8);
-	}
-    }
-    BrowserSetTextExtents(width, ascent, descent, directionReturn,
-	    fontAscentReturn, fontDescentReturn, overallReturn);
-    return Success;
+int
+XQueryTextExtents16(Display *display, XID fontId, const XChar2b *string, int count,
+        int *direction, int *ascent, int *descent, XCharStruct *overall)
+{
+    return BrowserQueryTextMetrics(display, fontId, NULL, string, count, direction,
+            ascent, descent, overall);
 }
 
 int

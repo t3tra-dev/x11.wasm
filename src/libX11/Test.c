@@ -9741,7 +9741,7 @@ X11WasmTestXlibApis(void)
 	    || (latin1TextWidth != latin1TextWidth16)
 	    || (XQueryTextExtents(&x11wasm_browserDisplay.display,
 		    queryFontStruct->fid, latin1Text, 4, &textDirection,
-		    &textAscent, &textDescent, &latin1TextExtents) != Success)
+		    &textAscent, &textDescent, &latin1TextExtents) != True)
 	    || (textDirection != FontLeftToRight)
 	    || (latin1TextExtents.width != latin1TextWidth)
 	    || (latin1TextExtents.rbearing != latin1TextWidth)
@@ -9768,7 +9768,7 @@ X11WasmTestXlibApis(void)
 	    || (XQueryTextExtents16(&x11wasm_browserDisplay.display,
 		    queryFontStruct->fid, latin1Text16, 4, &textDirection,
 		    &textAscent, &textDescent, &latin1TextExtents16)
-		    != Success)
+		    != True)
 	    || (textDirection != FontLeftToRight)
 	    || (latin1TextExtents16.width != latin1TextWidth16)
 	    || (latin1TextExtents16.rbearing != latin1TextWidth16)
@@ -9794,14 +9794,14 @@ X11WasmTestXlibApis(void)
     queryFontInfo = NULL;
     if (XQueryTextExtents(&x11wasm_browserDisplay.display, queryFontStruct->fid,
 	    latin1Text, 4, &textDirection, &textAscent, &textDescent,
-	    &textExtents) != Success) {
+	    &textExtents) != True) {
 	goto cleanup;
     }
     memset(longText, 'W', sizeof(longText));
     memset(&textExtents, 0, sizeof(textExtents));
     if ((XQueryTextExtents(&x11wasm_browserDisplay.display, queryFontStruct->fid,
 		    longText, (int)sizeof(longText), &textDirection,
-		    &textAscent, &textDescent, &textExtents) != Success)
+		    &textAscent, &textDescent, &textExtents) != True)
 	    || (textExtents.width != SHRT_MAX)
 	    || (textExtents.rbearing != SHRT_MAX)
 	    || (textExtents.ascent != textAscent)
@@ -9815,7 +9815,7 @@ X11WasmTestXlibApis(void)
     if ((queryFont == None)
 	    || (XQueryTextExtents(&x11wasm_browserDisplay.display, queryFont,
 		    "extent", 6, &textDirection, &textAscent, &textDescent,
-		    &textExtents) != Success)
+		    &textExtents) != True)
 	    || (textDirection != FontLeftToRight)
 	    || (textAscent <= 0) || (textDescent < 0)
 	    || (textExtents.width <= 0)
@@ -9887,7 +9887,7 @@ X11WasmTestXlibApis(void)
     textDescent = 0;
     if ((XQueryTextExtents(&x11wasm_browserDisplay.display,
 		    (XID)(uintptr_t)queryGC, "gc", 2, &textDirection,
-		    &textAscent, &textDescent, &textExtents) != Success)
+		    &textAscent, &textDescent, &textExtents) != True)
 	    || (textDirection != FontLeftToRight)
 	    || (textAscent <= 0) || (textDescent < 0)
 	    || (textExtents.width <= 0)
@@ -9908,7 +9908,7 @@ X11WasmTestXlibApis(void)
     queryGCFontInfo = NULL;
     if ((XQueryTextExtents(&x11wasm_browserDisplay.display, queryFont, "gc", 2,
 		    &textDirection, &textAscent, &textDescent, &textExtents)
-		    != Success)
+		    != True)
 	    || (XDrawString(&x11wasm_browserDisplay.display, (Drawable)pixmap,
 		    queryGC, 0, textAscent * 5, "gc", 2) != Success)) {
 	goto cleanup;
