@@ -3,6 +3,7 @@
 #include "harness.h"
 #include "XstlibInt.h"
 #include <X11Wasm/Wire.h>
+#include <emscripten.h>
 #include <errno.h>
 #include <setjmp.h>
 #include <unistd.h>
@@ -15,6 +16,7 @@ static int in_case;
 void protostartup(void)
 {
     startup();
+    config.fontpath = "/xts/fonts";
     checkconfig();
 }
 
@@ -78,7 +80,14 @@ int Xst_Read(XstDisplay *display, char *data, long length)
     return -1;
 }
 
+/* Xst's Visual_Check is an optional pause for interactive inspection. */
+void Visual_Check(void)
+{
+    if (Xst_visual_check > 0) emscripten_sleep(1000 * Xst_visual_check);
+}
+
 /* Xst installs alarm handlers around its blocking socket reads. */
+int Set_Init_Timer(void) { return 0; }
 int Set_Timer(int timer, int seconds, void (*handler)(void)) { return 0; }
 int Stop_Timer(int timer) { return 0; }
 
@@ -94,15 +103,17 @@ _Noreturn void xts_case_exit(int status)
 int xts_byte_order_case(void (*child)(void), void (*parent)(void), int wait, int mask)
 {
     if (parent || wait || mask != 0xff || in_case) return EXIT_FAILURE;
+    CL inherited[MAX_CLIENTS];
+    memcpy(inherited, Xst_clients, sizeof(inherited));
     in_case = 1;
     int end = setjmp(case_end);
     if (!end) child();
     in_case = 0;
     for (int i = 0; i < MAX_CLIENTS; ++i) {
         XstDisplay *d = Get_Display(i);
-        if (d && d->fd >= 0 && d->fd < MAX_CLIENTS && endpoints[d->fd])
+        if (d && d != inherited[i].cl_dpy && d->fd >= 0 && d->fd < MAX_CLIENTS && endpoints[d->fd])
             Destroy_Client(i);
     }
-    memset(Xst_clients, 0, sizeof(CL) * MAX_CLIENTS);
+    memcpy(Xst_clients, inherited, sizeof(inherited));
     return end == 1 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

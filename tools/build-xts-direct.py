@@ -110,7 +110,7 @@ def build_xproto_helpers(upstream, cases, out, flags, env):
     names = ("MakeReq SendReq SendSup RcvRep RcvErr RcvEvt DfltVals ResMng Expect "
              "DataMove TestSup ValListMng ShowReq ShowRep ShowErr ShowEvt ShowSup Log "
              "Validate ClientMng TestMng XlibXtst RcvExtRep RcvExtEvt RcvExtErr "
-             "ShowExtRep ShowExtReq ShowExtEvt ShowExtErr SendEvt").split()
+             "ShowExtRep ShowExtReq ShowExtEvt ShowExtErr SendEvt tpstartup").split()
     objects = []
     for name in [*names, "xproto"]:
         extra = []
@@ -122,6 +122,8 @@ def build_xproto_helpers(upstream, cases, out, flags, env):
                           "-DXstDisconnectDisplay=unused_socket_disconnect"])
         if name == "ClientMng":
             extra.append("-Dclose=XstDisconnectDisplay")
+        if name == "tpstartup":
+            extra.extend(["-Dtpstartup=xts_proto_tpstartup", "-Dtpcleanup=xts_proto_tpcleanup"])
         if name == "TestMng":
             extra.extend(["-Dtet_fork=xts_byte_order_case", "-Dexit=xts_case_exit"])
         obj = out / ("proto-" + name + ".o")
@@ -237,7 +239,7 @@ def main():
             image = upstream / group / test / f"a{number}.dat"
             if image.is_file():
                 assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
-        if re.search(r"=\s*fontstartup\s*;", program):
+        if re.search(r"=\s*fontstartup\s*;|\btpfontstartup\(\);", program):
             if not fonts:
                 raise ValueError(f"{name}: missing XTS BDF fonts")
             for asset in [font_dir, *fonts]:
