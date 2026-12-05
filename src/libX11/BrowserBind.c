@@ -978,9 +978,10 @@ unsigned int BrowserPhysicalInputState(void)
                 & BrowserPointerButtonMask(BrowserMappedPointerButton(button)))
             state |= BrowserPointerButtonMask(button);
     }
-    for (BrowserPendingPointerInput *p = pendingPointerHead; p; p = p->next) {
-        if (p->type == ButtonPress || p->type == ButtonRelease)
-            state = BrowserPointerPostStateForButtonEvent(p->type, p->detail, p->state);
+    for (PendingInput *p = grabDevices[BrowserPointerDevice].head; p; p = p->next) {
+        const BrowserGrabInput *input = &p->input;
+        if (input->type == ButtonPress || input->type == ButtonRelease)
+            state = BrowserPointerPostStateForButtonEvent(input->type, input->detail, input->state);
     }
     return state;
 }

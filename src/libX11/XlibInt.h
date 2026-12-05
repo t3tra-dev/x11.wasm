@@ -1005,6 +1005,7 @@ Status BrowserFetchTextPropertyString(
     Window window,
     Atom property,
     char **stringReturn);
+Visual *BrowserFindVisual(Screen *screen, VisualID id, int *depthReturn);
 void BrowserFillVisualInfo(
     XVisualInfo *infoPtr,
     Visual *visualPtr,
@@ -2303,6 +2304,7 @@ int BrowserResolveWindowColormap(
 int BrowserValidateWindowAttributeValues(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     unsigned long mask,
     XSetWindowAttributes *atts,
     unsigned char requestCode);
@@ -2314,6 +2316,7 @@ int BrowserValidateWindowEventMask(
 int BrowserValidateWindowPixmapAttribute(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     Pixmap pixmap,
     unsigned char requestCode,
     int isBackground);
