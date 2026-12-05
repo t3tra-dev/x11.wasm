@@ -24,6 +24,12 @@
   };`,
   $X11WasmEventSignal: { waiters: {}, notifyPending: false },
 
+  X11WasmJsWaitForDelay__async: true,
+  X11WasmJsWaitForDelay: function (delay) {
+    if (typeof Asyncify === "undefined") return 0;
+    return Asyncify.handleAsync(() => new Promise((resolve) => setTimeout(() => resolve(1), delay)));
+  },
+
   X11WasmJsWaitForEvent__deps: ["$X11WasmEventSignal"],
   X11WasmJsWaitForEvent__async: true,
   X11WasmJsWaitForEvent: function (clientId) {

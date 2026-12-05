@@ -1,0 +1,226 @@
+#include "WireInt.h"
+#include <X11/extensions/XTest.h>
+#include <X11/extensions/xtestproto.h>
+
+Bool XTestQueryExtension(Display *display, int *events, int *errors, int *major, int *minor)
+{
+    if (!XQueryExtension(display, XTestExtensionName, NULL, events, errors)) return False;
+    if (major) *major = XTestMajorVersion;
+    if (minor) *minor = XTestMinorVersion;
+    return True;
+}
+
+static void TestError(Display *d, unsigned minor, int code, XID value)
+{
+    (void)BrowserReportXError(d, code, value, X11_WASM_XTEST_MAJOR_OPCODE, minor);
+}
+
+/* The root's default cursor has an identity but no client-visible XID. A
+ * child's None attribute is distinct from the sprite it inherits. */
+static Cursor WindowCursor(X11WasmResource *win)
+{
+    return !win->parentPtr && win->atts.cursor == None ? XTestCurrentCursor : win->atts.cursor;
+}
+
+static Cursor SpriteCursor(void)
+{
+    Window grab = x11wasm_browserDisplay.pointerGrabWindow;
+    Window under = BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
+            x11wasm_browserDisplay.pointerY, NULL, NULL);
+    if (grab != None) {
+        if (x11wasm_browserDisplay.pointerGrabCursor != None)
+            return x11wasm_browserDisplay.pointerGrabCursor;
+        if (!BrowserWindowInTree(under, grab)) under = grab;
+    }
+    Cursor cursor = BrowserResolveWindowCursorStyle(BrowserWindowResource(under));
+    return cursor == None ? XTestCurrentCursor : cursor;
+}
+
+Bool XTestCompareCursorWithWindow(Display *d, Window window, Cursor cursor)
+{
+    BrowserInitDisplay();
+    X11WasmResource *win = BrowserWindowResource(window);
+    if (!win) {
+        TestError(d, X_XTestCompareCursor, BadWindow, window);
+        return False;
+    }
+    if (cursor == XTestCurrentCursor) cursor = SpriteCursor();
+    else if (cursor != None) {
+        X11WasmResource *r = X11WasmFindResource(cursor);
+        if (!r || r->type != X11_WASM_RESOURCE_CURSOR || r->clientReleased) {
+            TestError(d, X_XTestCompareCursor, BadCursor, cursor);
+            return False;
+        }
+    }
+    return WindowCursor(win) == cursor;
+}
+
+Bool XTestCompareCurrentCursorWithWindow(Display *d, Window window)
+{
+    return XTestCompareCursorWithWindow(d, window, XTestCurrentCursor);
+}
+
+static int TestDelay(Display *d, uint32_t msec)
+{
+    BrowserClient *client = BrowserClientForDisplay(d);
+    if (!client) return 0;
+    if (client->wire) return !WireDelayRequest(client->wire, msec);
+    unsigned long id = client->id;
+    while (msec) {
+        unsigned int part = msec > INT_MAX ? INT_MAX : msec;
+        /* Direct Xlib calls execute synchronously. Suspend this Wasm stack when
+         * supported, or report failure before performing any input. */
+        if (!X11WasmJsWaitForDelay(part) || BrowserClientForId(id) != client) return 0;
+        msec -= part;
+    }
+    return 1;
+}
+
+static int ClampCoordinate(int value, int extent)
+{
+    if (value < 0) return 0;
+    return value < extent ? value : extent - 1;
+}
+
+static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
+        int x, int y, uint32_t delay)
+{
+    BrowserInitDisplay();
+    if (!d) d = X11WasmGetDisplay(NULL);
+    int screen = DefaultScreen(d);
+    if ((type == KeyPress || type == KeyRelease)
+            && (detail < X11_WASM_MIN_KEYCODE || detail > X11_WASM_MAX_KEYCODE)) {
+        TestError(d, X_XTestFakeInput, BadValue, detail);
+        return 1;
+    }
+    if ((type == ButtonPress || type == ButtonRelease)
+            && (!detail || detail > (unsigned)x11wasm_browserDisplay.pointerMapCount)) {
+        TestError(d, X_XTestFakeInput, BadValue, detail);
+        return 1;
+    }
+    if (type == MotionNotify) {
+        if (root) {
+            for (screen = 0; screen < ScreenCount(d); screen++)
+                if (RootWindow(d, screen) == root) break;
+            if (screen == ScreenCount(d)) {
+                TestError(d, X_XTestFakeInput, BrowserWindowResource(root) ? BadValue : BadWindow, root);
+                return 1;
+            }
+        }
+        if (detail > 1) {
+            TestError(d, X_XTestFakeInput, BadValue, detail);
+            return 1;
+        }
+    }
+    if (!TestDelay(d, delay)) return 0;
+    int px, py;
+    BrowserPhysicalPointerPosition(&px, &py);
+    unsigned state = BrowserPhysicalInputState();
+    if (type == KeyPress || type == KeyRelease) {
+        unsigned logical = x11wasm_browserDisplay.pointerState;
+        int wasDown = BrowserKeycodeIsDown(detail);
+        (void)BrowserQueueKeyEventFields(type, x11wasm_browserDisplay.pointerWindow,
+                detail, NoSymbol, logical, px, py, CurrentTime, 0);
+        BrowserApplyTestModifier(detail, type == KeyPress, wasDown);
+    } else {
+        if (type == MotionNotify) {
+            px = ClampCoordinate(detail ? px + x : x, DisplayWidth(d, screen));
+            py = ClampCoordinate(detail ? py + y : y, DisplayHeight(d, screen));
+        }
+        (void)X11WasmQueuePointerEvent(type, RootWindow(d, screen), detail,
+                state, px, py, CurrentTime);
+    }
+    return 1;
+}
+
+int XTestFakeKeyEvent(Display *d, unsigned key, Bool press, unsigned long delay)
+{
+    return FakeCoreInput(d, press ? KeyPress : KeyRelease, key, None, 0, 0, delay);
+}
+
+int XTestFakeButtonEvent(Display *d, unsigned button, Bool press, unsigned long delay)
+{
+    return FakeCoreInput(d, press ? ButtonPress : ButtonRelease, button, None, 0, 0, delay);
+}
+
+int XTestFakeMotionEvent(Display *d, int screen, int x, int y, unsigned long delay)
+{
+    if (!d) d = X11WasmGetDisplay(NULL);
+    if (screen < -1 || screen >= ScreenCount(d)) return 0;
+    return FakeCoreInput(d, MotionNotify, False, screen < 0 ? None : RootWindow(d, screen),
+            (int16_t)x, (int16_t)y, delay);
+}
+
+int XTestFakeRelativeMotionEvent(Display *d, int x, int y, unsigned long delay)
+{
+    return FakeCoreInput(d, MotionNotify, True, None, (int16_t)x, (int16_t)y, delay);
+}
+
+int XTestGrabControl(Display *d, Bool impervious)
+{
+    BrowserClient *client = BrowserClientForDisplay(d);
+    if (!client) return 0;
+    if (impervious != True && impervious != False) {
+        TestError(d, X_XTestGrabControl, BadValue, impervious);
+        return 1;
+    }
+    client->imperviousToServerGrabs = impervious;
+    return 1;
+}
+
+void XTestSetGContextOfGC(GC gc, GContext gid)
+{
+    X11WasmTrackedGC *tracked = BrowserTrackedGC(gc);
+    if (tracked) tracked->gcontext = gid;
+    else if (gc == &x11wasm_browserDisplay.defaultGC.values)
+        x11wasm_browserDisplay.defaultGCContext = gid;
+}
+
+void XTestSetVisualIDOfVisual(Visual *visual, VisualID id)
+{
+    visual->visualid = id;
+}
+
+Status XTestDiscard(Display *d)
+{
+    /* Direct Xlib submits requests immediately. Wire frames belong to the
+     * server once written, and are not part of an Xlib output buffer. */
+    (void)d;
+    return False;
+}
+
+void WireXTest(X11WasmWire *w, const unsigned char *p, size_t n)
+{
+    unsigned char *reply;
+    switch (p[1]) {
+    case X_XTestGetVersion:
+        if (n != sz_xXTestGetVersionReq) break;
+        if ((reply = WireReply(w, 0))) {
+            reply[1] = XTestMajorVersion;
+            PUT16(8, XTestMinorVersion);
+        }
+        return;
+    case X_XTestCompareCursor: {
+        if (n != sz_xXTestCompareCursorReq) break;
+        Bool same = XTestCompareCursorWithWindow(w->display, U32(4), U32(8));
+        if ((reply = WireReply(w, 0))) reply[1] = same;
+        return;
+    }
+    case X_XTestFakeInput:
+        if (n != sz_xXTestFakeInputReq) break;
+        if (p[4] < KeyPress || p[4] > MotionNotify) {
+            WireError(w, BadValue, p[4]);
+            return;
+        }
+        (void)FakeCoreInput(w->display, p[4], p[5], U32(12), I16(24), I16(26), U32(8));
+        return;
+    case X_XTestGrabControl:
+        if (n != sz_xXTestGrabControlReq) break;
+        (void)XTestGrabControl(w->display, p[4]);
+        return;
+    default:
+        WireError(w, BadRequest, 0);
+        return;
+    }
+    WireError(w, BadLength, 0);
+}
