@@ -17,23 +17,27 @@ the tarball. Select `Publish the tarball to npm` to publish that version.
 
 ## Display model
 
-The browser backend intentionally exposes a small X11 display model:
+By default, the server has one screen with a 24-bit TrueColor root visual.
+To create multiple screens on the same server, supply a separate DOM element
+for each root. Each screen has its own dimensions, window tree, visuals and
+default colormap. For example, this opens a connection whose default root
+uses an 8-bit indexed colormap on the second screen.
 
-- one shared browser display with one screen (`DefaultScreen == 0`, `ScreenCount == 1`);
-- one 24-bit `TrueColor` default visual (`visualid == 1`, RGB masks
-  `0xff0000`, `0x00ff00`, and `0x0000ff`, `bits_per_rgb == 8`);
-- one window depth (`24`) plus pixmap formats for depth 1 bitmap pixmaps and
-  depth 24 pixmaps stored as 32 bpp canvas data;
-- colormaps are valid only for the default visual.
+```js
+const server = await createX11Server({
+  screens: [{ root: "#main" }, { root: "#preview", defaultVisual: "PseudoColor" }]
+});
+const preview = server.openDisplay({ screen: 1 });
+```
 
-Unsupported screens, depths, visual classes, and non-default visuals are
-reported as missing by visual/depth queries and rejected by window or colormap
-creation with `BadMatch`. Adding multiple screens, other depths, PseudoColor,
-or alternate visuals should update the runtime harness expectations at the same
-time.
+Xlib clients can select the same screen with `XOpenDisplay("browser:0.1")`.
+Use `ScreenCount`, `ScreenOfDisplay`, `XGetVisualInfo` and `XListDepths`
+to enumerate each screen's capabilities. The server supplies a 24-bit
+TrueColor visual and 8-bit PseudoColor, GrayScale and DirectColor visuals.
+Pixmap depths are 1, 8 and 24.
 
 Each successful `XOpenDisplay` opens a logical client connection to the same
-WASM instance. Clients share the root window, XIDs, atoms and properties. Each
+Wasm instance. Clients share the screens, XIDs, atoms and properties. Each
 has its own `Display *`, event queue, window event masks and default GC.
 `XGetWindowAttributes` reports the caller's mask in `your_event_mask` and the
 union in `all_event_masks`. Select input explicitly on the root when needed.
@@ -53,8 +57,8 @@ Build the X11 server and the upstream client libraries with `make protocol-sdk`.
 The first build downloads checksum-pinned X.Org sources. It needs Emscripten,
 Ninja, Make, a host C compiler, pkg-config and Python 3 with XML support.
 Set `PYTHON` to select the interpreter. The server handles the 120 X11 core
-request opcodes in both byte orders. Its setup advertises one screen, depths
-1 and 24, a maximum request length of 65,535 words and no wire extensions.
+request opcodes in both byte orders. The setup reply advertises the configured roots, visuals and pixmap
+formats. The maximum core request length is 65,535 words.
 
 Compile the application against the SDK headers and use the archive paths
 explicitly. Emscripten treats `-lX11` as a system library flag.
@@ -131,8 +135,8 @@ explicit TET PASS succeeds.
 the verdicts. The full run also writes `inventory.json` with the selected
 variants and the remaining purposes for every upstream chapter. An unselected
 purpose has no verdict in that run. The denominator includes upstream
-UNTESTED and NOTINUSE purposes. Browser tests use one screen and one
-TrueColor window visual. XI, XIproto and SHAPE require the corresponding X
+UNTESTED and NOTINUSE purposes. The direct browser tests create two screen
+roots, including a screen with an indexed default visual. XI, XIproto and SHAPE require the corresponding X
 extensions. The Xt chapters require the separate Intrinsics library.
 
 At XTS revision `6cf94400`, the manifests select 2,606 runs across 586
