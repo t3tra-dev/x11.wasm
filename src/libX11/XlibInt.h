@@ -1014,6 +1014,10 @@ int BrowserFontPatternIsWildcard(
     size_t patternLength);
 int BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int limit,
         XFontStruct **metrics);
+void BrowserLoadBdfFont(Display *display, const char *name, X11WasmResource *font);
+void BrowserFreeBdfBitmaps(struct BrowserBdfBitmaps *bitmaps);
+int BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long pixel,
+        int x, int y, const unsigned char *text, int count, int twoByte, int draw);
 XFontStruct *BrowserCopyFontMetrics(const XFontStruct *source, Font fid);
 int BrowserFontPatternMatches(
     const char *pattern,

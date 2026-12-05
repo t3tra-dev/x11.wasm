@@ -19,6 +19,7 @@ Window makewin(Display *display, XVisualInfo *visual);
 Window badwin(Display *display);
 Window iponlywin(Display *display);
 Pixmap makepixm(Display *display, XVisualInfo *visual);
+void setgcfont(Font font);
 GC makegc(Display *display, Drawable drawable);
 void getsize(Display *display, Drawable drawable, unsigned int *width, unsigned int *height);
 unsigned int getdepth(Display *display, Drawable drawable);

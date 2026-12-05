@@ -1,0 +1,9 @@
+badfont.c
+crechild.c
+dumpimage.c
+openfonts.c
+outfile.c
+pattern.c
+regid.c
+savimage.c
+setline.c

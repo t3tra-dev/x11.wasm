@@ -13,10 +13,15 @@ int getevent(Display *display, XEvent *event)
     return count;
 }
 
+static Font fixtureFont;
+
+void setgcfont(Font font) { fixtureFont = font; }
+
 GC makegc(Display *display, Drawable drawable)
 {
     GC gc = XCreateGC(display, drawable, 0, NULL);
     if (gc) {
+        if (fixtureFont) XSetFont(display, gc, fixtureFont);
         XSetState(display, gc, W_FG, W_BG, GXcopy, AllPlanes);
         XSetLineAttributes(display, gc, 1, LineSolid, CapButt, JoinMiter);
     }
