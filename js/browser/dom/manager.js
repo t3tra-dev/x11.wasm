@@ -77,7 +77,7 @@
         this.installWindowManagerListeners();
         const eligible = new Set();
         for (const resource of this.resources.values()) {
-          if (resource.kind !== "window" || resource.parent !== this.rootWindow ||
+          if (resource.kind !== "window" || this.resources.get(resource.parent)?.kind !== "root" ||
               resource.windowClass !== 1 || resource.overrideRedirect) {
             continue;
           }
@@ -282,10 +282,10 @@
       const decorationFor = (event) => event.target instanceof view.Element
         ? event.target.closest(`[${DECORATION}]`) : null;
       const ownsDecorationFocus = (target) => target instanceof view.Element &&
-        this.rootElement?.contains(target) && !!target.closest(`[${DECORATION}]`);
+        this.screenForElement(target) && !!target.closest(`[${DECORATION}]`);
       view.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || !event.isPrimary || this.managerGesture ||
-            !(event.target instanceof view.Element) || !this.rootElement?.contains(event.target) ||
+            !(event.target instanceof view.Element) || !this.screenForElement(event.target) ||
             decorationFor(event)) return;
         const element = event.target.closest(`[${RESOURCE_ATTR}]`);
         const id = Number(element?.getAttribute(RESOURCE_ATTR));
@@ -311,13 +311,13 @@
             /** @type {KeyboardEvent} */ (event).key === "Escape";
           if (!decoration && !gesturePointer && !gestureEscape) return;
           const frameElement = decoration?.closest("[data-x11-wasm-frame]");
-          if (decoration && !this.rootElement?.contains(decoration)) return;
+          if (decoration && !this.screenForElement(decoration)) return;
           const id = Number(frameElement?.getAttribute("data-x11-wasm-frame") ||
             decoration?.getAttribute("data-x11-wasm-task"));
           const action = decoration?.getAttribute(DECORATION) || "";
           consume(event);
           if (type === "wheel" && decoration?.closest("[data-x11-wasm-taskbar]")) {
-            this.managerTaskbar.scrollLeft += event.deltaX || event.deltaY;
+            decoration.closest("[data-x11-wasm-taskbar]").scrollLeft += event.deltaX || event.deltaY;
           }
           if (gestureEscape) {
             this.cancelWindowManagerGesture();
@@ -364,7 +364,13 @@
           this.syncWindowManager();
         }
       });
-      this.managerObserver.observe(this.rootElement, {
+      for (const id of this.screenRoots) this.observeWindowManagerRoot(this.resources.get(id)?.element);
+    },
+
+    /** @param {HTMLElement|null} root */
+    observeWindowManagerRoot(root) {
+      if (!root || !this.managerObserver) return;
+      this.managerObserver.observe(root, {
         subtree: true,
         childList: true,
         attributes: true,

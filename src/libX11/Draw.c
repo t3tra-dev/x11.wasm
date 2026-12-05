@@ -323,6 +323,10 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
     if (targetPtr == NULL) {
 	return Success;
     }
+    if (sourcePtr->screen != targetPtr->screen) {
+        (void)BrowserBadMatchOrError(&d, t, X11_WASM_XREQ_COPY_PLANE);
+        return Success;
+    }
     if (!BrowserDrawableGCDepthMatchesOrError(&d, targetPtr, t, g,
 	    X11_WASM_XREQ_COPY_PLANE)) {
 	return Success;
@@ -1782,6 +1786,21 @@ XStoreNamedColor(
     color.flags = (unsigned char)(flags & (DoRed | DoGreen | DoBlue));
     BrowserStoreColorDefinition(colormap, &color);
     return Success;
+}
+
+Visual *
+BrowserFindVisual(Screen *screen, VisualID id, int *depthReturn)
+{
+    for (int i = 0; i < screen->ndepths; i++) {
+        Depth *depth = &screen->depths[i];
+        for (int j = 0; j < depth->nvisuals; j++) {
+            if (depth->visuals[j].visualid == id) {
+                if (depthReturn) *depthReturn = depth->depth;
+                return &depth->visuals[j];
+            }
+        }
+    }
+    return NULL;
 }
 
 void

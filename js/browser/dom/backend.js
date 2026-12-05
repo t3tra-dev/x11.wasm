@@ -179,6 +179,8 @@
       this.managerConfiguring = 0;
       /** @type {HTMLElement | null} */
       this.managerTaskbar = null;
+      /** @type {Map<number, HTMLElement>} */
+      this.managerTaskbars = new Map();
       /** @type {Map<number, HTMLButtonElement>} */
       this.managerTasks = new Map();
       /** @type {X11WasmDOMManagerGesture | null} */
@@ -197,6 +199,11 @@
       this.dirtyResources = new Set();
       /** @private @type {string | HTMLElement | undefined} */
       this.rootOption = options.root;
+      this.screenOptions = options.screens;
+      /** @type {number[]} */
+      this.screenRoots = [];
+      /** @type {WeakMap<Element, number>} */
+      this.screenElements = new WeakMap();
       /** @private */
       this.rootWindow = 0;
       /** @private @type {ResizeObserver | null} */
@@ -224,6 +231,8 @@
       this.compositionText = "";
       /** @private */
       this.listenersInstalled = false;
+      /** @type {WeakSet<HTMLElement>} */
+      this.inputRoots = new WeakSet();
       /** @private @type {number | null} */
       this.capturedPointerId = null;
       /** @private @type {Element | null} */

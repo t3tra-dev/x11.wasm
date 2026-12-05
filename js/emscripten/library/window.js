@@ -24,6 +24,39 @@
     return X11WasmBridge.call("init", [width, height, rootXid]) | 0;
   },
 
+  X11WasmJsScreenCount__deps: ["$X11WasmBridge"],
+  X11WasmJsScreenCount: function () {
+    var screens = X11WasmBridge.getModule()?.["x11WasmScreens"];
+    return Array.isArray(screens) ? screens.length : 1;
+  },
+
+  X11WasmJsScreenVisualClass__deps: ["$X11WasmBridge"],
+  X11WasmJsScreenVisualClass: function (screen) {
+    var name = X11WasmBridge.getModule()?.["x11WasmScreens"]?.[screen]?.defaultVisual;
+    switch (name) {
+      case "GrayScale": return 1;
+      case "PseudoColor": return 3;
+      case "TrueColor": return 4;
+      default: return -1;
+    }
+  },
+
+  X11WasmJsInitScreen__deps: ["$X11WasmBridge"],
+  X11WasmJsInitScreen: function (screen, width, height, rootXid, depth) {
+    // Existing single-screen backends accept the original three arguments.
+    return X11WasmBridge.call("init", [width, height, rootXid, depth, screen]) | 0;
+  },
+
+  X11WasmJsScreenWidth__deps: ["$X11WasmBridge"],
+  X11WasmJsScreenWidth: function (screen) {
+    return X11WasmBridge.call("getRootWidth", [screen]) | 0;
+  },
+
+  X11WasmJsScreenHeight__deps: ["$X11WasmBridge"],
+  X11WasmJsScreenHeight: function (screen) {
+    return X11WasmBridge.call("getRootHeight", [screen]) | 0;
+  },
+
   X11WasmJsGetRootWidth__deps: ["$X11WasmBridge"],
   X11WasmJsGetRootWidth: function () {
     return X11WasmBridge.call("getRootWidth", []) | 0;

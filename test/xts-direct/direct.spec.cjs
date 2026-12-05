@@ -7,7 +7,8 @@ const output = path.resolve(process.env.XTS_DIRECT_OUTPUT || path.join(__dirname
 const plan = JSON.parse(fs.readFileSync(path.join(output, "plan.json"), "utf8"));
 
 const assets = new Set(plan.flatMap(({ script }) => [script, script.replace(/\.js$/, ".wasm")]));
-const root = '<!doctype html><link rel="icon" href="data:,"><div id="root" style="width:1024px;height:768px"></div>';
+const root = '<!doctype html><link rel="icon" href="data:,"><style>.screen{width:1024px;height:768px}</style>' +
+  '<div class="screen" id="root"></div><div class="screen" id="alternate"></div>';
 
 // Serve the generated assets directly. Passing them through route.fulfill()
 // records a base64 copy of each Wasm binary in every purpose's action trace.
@@ -47,10 +48,16 @@ for (const { category, name, script, purposes } of plan) {
       page.on("console", message => messages.push(message.text()));
       await page.goto(xtsOrigin);
       await page.addScriptTag({ url: "/" + script });
-      const result = await page.evaluate(async number => {
-        const module = await createDirectXts({ x11WasmRoot: "#root", x11WasmImplicitWmState: false });
-        return module.ccall("xts_run", "number", ["number"], [number], { async: true });
-      }, purpose);
+      const result = await page.evaluate(async ({ purpose, primaryVisual }) => {
+        const module = await createDirectXts({
+          x11WasmScreens: [
+            { root: document.getElementById("root"), defaultVisual: primaryVisual },
+            { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
+          ],
+          x11WasmImplicitWmState: false,
+        });
+        return module.ccall("xts_run", "number", ["number"], [purpose], { async: true });
+      }, { purpose, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
       expect(result, messages.join("\n")).toBe(0); // TET_PASS
     });
   }

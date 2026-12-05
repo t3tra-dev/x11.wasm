@@ -64,7 +64,7 @@
       const axes = this.windowManagerResizable(metadata);
       if (edge !== "move" && !((/[ew]/.test(edge) && axes.x) || (/[ns]/.test(edge) && axes.y))) return;
       this.activateWindowManagerFrame(id, event.timeStamp);
-      const position = this.windowManagerPointerPosition(event);
+      const position = this.windowManagerPointerPosition(event, resource);
       const capture = /** @type {HTMLElement} */ (decoration);
       this.managerGesture = { id, pointerId: event.pointerId, capture, edge,
         startX: position.x, startY: position.y,
@@ -76,11 +76,12 @@
       }
     },
 
-    /** @param {PointerEvent} event @returns {{ x: number, y: number }} */
-    windowManagerPointerPosition(event) {
-      const element = this.rootElement;
+    /** @param {PointerEvent} event @param {X11WasmDOMResource} resource
+     * @returns {{ x: number, y: number }} */
+    windowManagerPointerPosition(event, resource) {
+      const root = this.screenRootFor(resource.id);
+      const element = root.element;
       const rect = element.getBoundingClientRect();
-      const root = this.resources.get(this.rootWindow);
       const scaleX = rect.width / (element.offsetWidth || root.width) || 1;
       const scaleY = rect.height / (element.offsetHeight || root.height) || 1;
       return {
@@ -104,7 +105,7 @@
         this.cancelWindowManagerGesture();
         return;
       }
-      const position = this.windowManagerPointerPosition(event);
+      const position = this.windowManagerPointerPosition(event, resource);
       const dx = Math.round(position.x - gesture.startX);
       const dy = Math.round(position.y - gesture.startY);
       let { x, y, width, height } = gesture;

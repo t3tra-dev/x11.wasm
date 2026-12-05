@@ -33,7 +33,7 @@
     /** @param {X11WasmDOMResource} resource @param {X11WasmDOMResource} metadata
      * @returns {{ x: number, y: number, width: number, height: number } | null} */
     windowManagerMaximizeGeometry(resource, metadata) {
-      const root = this.resources.get(this.rootWindow);
+      const root = this.screenRootFor(resource.id);
       if (!root) return null;
       const width = root.width - resource.borderWidth * 2;
       const height = root.height - TITLE_HEIGHT - TASKBAR_HEIGHT - resource.borderWidth * 2;
@@ -77,7 +77,7 @@
      * @param {X11WasmDOMResource} metadata */
     syncWindowManagerStateGeometry(resource, frame, metadata) {
       const zoomed = metadata.zoomed || resource.zoomed;
-      const root = this.resources.get(this.rootWindow);
+      const root = this.screenRootFor(resource.id);
       if (!root) return;
       const bounds = `${root.width},${root.height}`;
       const previousZoomed = frame.lastZoomed;
@@ -159,7 +159,7 @@
       if (metadata.wmState === "iconic" &&
           !this.setWindowManagerState(id, metadata.zoomed || resource.zoomed ? 2 : 0, time)) return 0;
       if (!(metadata.zoomed || resource.zoomed || metadata.fullscreen || resource.fullscreen)) {
-        const root = this.resources.get(this.rootWindow);
+        const root = this.screenRootFor(resource.id);
         const outerWidth = resource.width + resource.borderWidth * 2;
         const x = outerWidth > root.width ? root.width - outerWidth
           : Math.max(0, Math.min(resource.x, root.width - outerWidth));
@@ -180,14 +180,19 @@
         if (!resource || !metadata || metadata.wmState === "withdrawn" ||
             (!resource.mapped && metadata.wmState !== "iconic")) continue;
         active.add(id);
-        if (!this.managerTaskbar) {
-          this.managerTaskbar = this.document.createElement("div");
-          this.managerTaskbar.className = "x11-wasm-taskbar";
-          this.managerTaskbar.setAttribute("data-x11-wasm-taskbar", "");
-          this.managerTaskbar.setAttribute("data-x11-wasm-decoration", "taskbar");
-          this.managerTaskbar.setAttribute("role", "toolbar");
-          this.managerTaskbar.setAttribute("aria-label", "Windows");
-          this.rootElement.append(this.managerTaskbar);
+        const root = this.screenRootFor(id);
+        if (!root?.element) continue;
+        let taskbar = this.managerTaskbars.get(root.id);
+        if (!taskbar) {
+          taskbar = this.document.createElement("div");
+          taskbar.className = "x11-wasm-taskbar";
+          taskbar.setAttribute("data-x11-wasm-taskbar", "");
+          taskbar.setAttribute("data-x11-wasm-decoration", "taskbar");
+          taskbar.setAttribute("role", "toolbar");
+          taskbar.setAttribute("aria-label", "Windows");
+          root.element.append(taskbar);
+          this.managerTaskbars.set(root.id, taskbar);
+          if (root.id === this.rootWindow) this.managerTaskbar = taskbar;
         }
         let button = this.managerTasks.get(id);
         if (!button) {
@@ -196,7 +201,7 @@
           button.className = "x11-wasm-task";
           button.setAttribute("data-x11-wasm-task", String(id));
           button.setAttribute("data-x11-wasm-decoration", "restore");
-          this.managerTaskbar.append(button);
+          taskbar.append(button);
           this.managerTasks.set(id, button);
         }
         const title = metadata.title || "Untitled";
@@ -215,11 +220,18 @@
       for (const [id, button] of this.managerTasks) {
         if (!active.has(id)) { button.remove(); this.managerTasks.delete(id); }
       }
-      if (!active.size) this.removeWindowManagerTaskbar();
+      for (const [id, taskbar] of this.managerTaskbars) {
+        if (!taskbar.childElementCount) {
+          taskbar.remove();
+          this.managerTaskbars.delete(id);
+          if (id === this.rootWindow) this.managerTaskbar = null;
+        }
+      }
     },
 
     removeWindowManagerTaskbar() {
-      this.managerTaskbar?.remove();
+      for (const taskbar of this.managerTaskbars.values()) taskbar.remove();
+      this.managerTaskbars.clear();
       this.managerTaskbar = null;
       this.managerTasks.clear();
     },

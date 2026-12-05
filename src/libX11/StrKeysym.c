@@ -408,7 +408,7 @@ BrowserDrawableDepthsMatchOrError(
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
     if ((sourcePtr == NULL) || (targetPtr == NULL)
-	    || (sourcePtr->depth == targetPtr->depth)) {
+	    || (sourcePtr->depth == targetPtr->depth && sourcePtr->screen == targetPtr->screen)) {
 	return 1;
     }
     if (display == NULL) {
@@ -568,11 +568,18 @@ BrowserGCDepth(
 
     BrowserInitDisplay();
     if (gc == &x11wasm_browserDisplay.defaultGC.values) {
-	return (unsigned int)DefaultDepth(&x11wasm_browserDisplay.display,
-		DefaultScreen(&x11wasm_browserDisplay.display));
+	return (unsigned int)DefaultDepth(&x11wasm_browserDisplay.display, 0);
     }
     gcPtr = BrowserTrackedGC(gc);
     return (gcPtr != NULL) ? gcPtr->depth : 0U;
+}
+
+int
+BrowserGCScreen(GC gc)
+{
+    if (gc == &x11wasm_browserDisplay.defaultGC.values) return 0;
+    X11WasmTrackedGC *tracked = BrowserTrackedGC(gc);
+    return tracked ? tracked->screen : -1;
 }
 
 GContext
@@ -594,7 +601,7 @@ BrowserRegisterGC(
     Display *display,
     GC gc,
     GContext gcontext,
-    unsigned int depth)
+    const X11WasmResource *drawable)
 {
     X11WasmTrackedGC *gcPtr;
 
@@ -604,7 +611,8 @@ BrowserRegisterGC(
     gcPtr = (X11WasmTrackedGC *)ckalloc(sizeof(X11WasmTrackedGC));
     gcPtr->gc = gc;
     gcPtr->gcontext = gcontext;
-    gcPtr->depth = depth;
+    gcPtr->depth = drawable->depth;
+    gcPtr->screen = drawable->screen;
     gcPtr->clientSerial = BrowserClientForDisplay(display)->id;
     gcPtr->retained = 0;
     gcPtr->temporary = 0;
@@ -746,6 +754,7 @@ BrowserValidateGCPixmapDepth(
     Display **displayPtr,
     Pixmap pixmap,
     unsigned int expectedDepth,
+    int screen,
     unsigned char requestCode,
     int allowNone)
 {
@@ -759,7 +768,7 @@ BrowserValidateGCPixmapDepth(
     if (pixmapPtr == NULL) {
 	return 0;
     }
-    if ((expectedDepth != 0U) && (pixmapPtr->depth != expectedDepth)) {
+    if (pixmapPtr->screen != screen || (expectedDepth != 0U && pixmapPtr->depth != expectedDepth)) {
 	display = (displayPtr != NULL) ? *displayPtr : NULL;
 	if (display == NULL) {
 	    display = X11WasmGetDisplay(NULL);
@@ -780,6 +789,7 @@ BrowserValidateGCValueReferences(
     unsigned long mask,
     XGCValues *values,
     unsigned int gcDepth,
+    int screen,
     unsigned char requestCode)
 {
     if (values == NULL) {
@@ -792,17 +802,17 @@ BrowserValidateGCValueReferences(
     }
     if ((mask & GCTile)
 	    && !BrowserValidateGCPixmapDepth(displayPtr, values->tile,
-		    gcDepth, requestCode, 0)) {
+		    gcDepth, screen, requestCode, 0)) {
 	return 0;
     }
     if ((mask & GCStipple)
 	    && !BrowserValidateGCPixmapDepth(displayPtr, values->stipple,
-		    1U, requestCode, 0)) {
+		    1U, screen, requestCode, 0)) {
 	return 0;
     }
     if ((mask & GCClipMask)
 	    && !BrowserValidateGCPixmapDepth(displayPtr, values->clip_mask,
-		    1U, requestCode, 1)) {
+		    1U, screen, requestCode, 1)) {
 	return 0;
     }
     return 1;
@@ -1159,7 +1169,7 @@ BrowserGCDepthsMatchOrError(
 {
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
-    if (BrowserGCDepth(src) == BrowserGCDepth(dest)) {
+    if (BrowserGCDepth(src) == BrowserGCDepth(dest) && BrowserGCScreen(src) == BrowserGCScreen(dest)) {
 	return 1;
     }
     if (display == NULL) {
@@ -1188,7 +1198,7 @@ BrowserDrawableGCDepthMatchesOrError(
 	return 0;
     }
     if ((resourcePtr == NULL)
-	    || (BrowserGCDepth(gc) == resourcePtr->depth)) {
+	    || (BrowserGCDepth(gc) == resourcePtr->depth && BrowserGCScreen(gc) == resourcePtr->screen)) {
 	return 1;
     }
     return BrowserBadMatchOrError(displayPtr, (XID)drawable, requestCode);
