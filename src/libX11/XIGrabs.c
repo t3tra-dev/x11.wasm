@@ -312,7 +312,7 @@ int XUngrabDeviceButton(Display *d, XDevice *dev, unsigned detail, unsigned mods
 static int ButtonsDown(XID device, unsigned except)
 {
     for (unsigned b = 1; b <= BrowserXIButtons; b++)
-        if (b != except && BrowserXIDeviceButtonDown(device, b)) return 1;
+        if (b != except && BrowserXIDeviceButtonDown(device, b) && BrowserXIDeviceButton(device, b)) return 1;
     return 0;
 }
 
@@ -321,17 +321,28 @@ static PassiveGrab *MatchPassive(const XiRawInput *ev, Window replayWindow)
     if (!passives) return NULL;
     int type = ev->type - BROWSER_XI_EVENT;
     unsigned detail = ev->detail;
+    Bool otherKeys = False, otherNonModifiers = False;
     if (type == XI_DeviceButtonPress) {
         if (ButtonsDown(ev->device, replayWindow ? detail : 0)) return NULL;
         detail = BrowserXIDeviceButton(ev->device, detail);
-    } else if (type != XI_DeviceKeyPress) return NULL;
-    if (!detail) return NULL;
+    } else if (type == XI_DeviceKeyPress) {
+        for (unsigned key = 8; key <= 255; key++) {
+            if (key == detail || !BrowserXIDeviceKeyDown(ev->device, key)) continue;
+            otherKeys = True;
+            if (!BrowserXIDeviceKeyModifiers(ev->device, key)) {
+                otherNonModifiers = True;
+                break;
+            }
+        }
+    } else return NULL;
+    if (!detail || otherNonModifiers) return NULL;
     Window target = BrowserXIEventTarget(ev, NULL);
     PassiveGrab *chosen = NULL;
     for (PassiveGrab *p = passives; p; p = p->next) {
         if (p->device != ev->device || p->detail != detail ||
                 !BrowserWindowInTree(target, p->spec.window)) continue;
         if (replayWindow && BrowserWindowInTree(replayWindow, p->spec.window)) continue;
+        if (otherKeys && p->modifierDevice != ev->device) continue;
         unsigned mods = p->modifierDevice == UseXKeyboard ? ev->coreState & 255 :
                 BrowserXIDeviceModifiers(p->modifierDevice) & 255;
         if (!(p->modifiers[mods >> 5] & (UINT32_C(1) << (mods & 31)))) continue;
