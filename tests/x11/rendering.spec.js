@@ -1833,3 +1833,36 @@ test("changing a PseudoColor cell recolors existing pixels while preserving thei
   expect(samples.after).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
   expect(samples.indices).toBe(1);
 });
+
+test("GrayScale preserves sub-byte lookup precision across full and partial redraws", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const samples = await page.evaluate(() => {
+    const module = /** @type {Window & { Module?: {
+      _X11WasmTestGrayWindow: (level: number) => number,
+      _X11WasmTestRedrawGrayWindow: (id: number) => number,
+      x11WasmBackend: X11WasmBackendSnapshot & { flush: () => void },
+    } }} */ (window).Module;
+    if (!module) throw new Error("Missing X11 runtime");
+    const backend = module.x11WasmBackend;
+    const id = module._X11WasmTestGrayWindow(80 * 257 + 170);
+    const element = backend.resources.get(id)?.element;
+    const canvas = element?.querySelector(":scope > canvas");
+    if (!(canvas instanceof HTMLCanvasElement) || !element) throw new Error("Missing GrayScale canvas");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing GrayScale context");
+    const read = () => {
+      backend.flush();
+      return Array.from(context.getImageData(0, 0, 16, 16).data);
+    };
+    const before = read();
+    const indices = module._X11WasmTestRedrawGrayWindow(id);
+    return { before, after: read(), indices, border: element.style.borderColor };
+  });
+  expect(samples.indices).toBe(1);
+  expect(samples.after).toEqual(samples.before);
+  const red = samples.before.filter((_, index) => index % 4 === 0);
+  expect(red.filter(v => v === 80)).toHaveLength(87);
+  expect(red.filter(v => v === 81)).toHaveLength(169);
+  expect(samples.before.every((v, i) => i % 4 === 3 ? v === 255 : v === red[Math.floor(i / 4)])).toBe(true);
+  expect(samples.border).toBe("rgb(81, 81, 81)");
+});

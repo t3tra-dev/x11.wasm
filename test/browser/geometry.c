@@ -207,3 +207,42 @@ X11WasmTestRecolorIndexedWindow(Window window)
     XDestroyImage(image);
     return ok;
 }
+
+EMSCRIPTEN_KEEPALIVE unsigned int
+X11WasmTestGrayWindow(unsigned short level)
+{
+    Display *display = X11WasmGetDisplay(NULL);
+    int screen = DefaultScreen(display);
+    Window root = RootWindow(display, screen);
+    XVisualInfo vi;
+    if (!XMatchVisualInfo(display, screen, 8, GrayScale, &vi)) return None;
+    Colormap map = XCreateColormap(display, root, vi.visual, AllocAll);
+    XColor color = { .pixel = 7, .red = level, .green = level, .blue = level,
+            .flags = DoRed | DoGreen | DoBlue };
+    XStoreColor(display, map, &color);
+    XSetWindowAttributes attributes = { .colormap = map, .background_pixel = 7, .border_pixel = 7 };
+    Window window = XCreateWindow(display, root, 0, 0, 16, 16, 1, vi.depth,
+            InputOutput, vi.visual, CWColormap | CWBackPixel | CWBorderPixel, &attributes);
+    if (!window) return None;
+    XMapWindow(display, window);
+    XClearWindow(display, window);
+    return window;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestRedrawGrayWindow(Window window)
+{
+    Display *display = X11WasmGetDisplay(NULL);
+    GC gc = XCreateGC(display, window, 0, NULL);
+    XSetForeground(display, gc, 7);
+    XFillRectangle(display, window, gc, 3, 5, 9, 7);
+    XFreeGC(display, gc);
+    XImage *image = XGetImage(display, window, 0, 0, 16, 16, AllPlanes, ZPixmap);
+    if (!image) return 0;
+    int ok = image->depth == 8;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+            if (XGetPixel(image, x, y) != 7) ok = 0;
+    XDestroyImage(image);
+    return ok;
+}

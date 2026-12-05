@@ -990,9 +990,10 @@ applyRootPointerState() {
      * @param {number} id
      * @param {number} colormap
      * @param {Int32Array=} palette
+     * @param {Int32Array=} fractions
      * @returns {number}
      */
-    setWindowColormap(id, colormap, palette) {
+    setWindowColormap(id, colormap, palette, fractions) {
       const resource = this.resources.get(id);
       if (resource) {
         resource.colormap = Math.max(0, Math.trunc(colormap));
@@ -1011,6 +1012,7 @@ applyRootPointerState() {
           }
           resource.depth = 8;
           resource.palette = palette;
+          resource.paletteFractions = fractions;
           this.applyStyle(resource);
           this.markDirty(resource, 0, 0, resource.pendingWidth, resource.pendingHeight);
         }

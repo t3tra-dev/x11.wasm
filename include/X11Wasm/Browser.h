@@ -257,7 +257,7 @@ extern int X11WasmJsUnmapWindow(unsigned int window);
 extern int X11WasmJsSetWindowEventMask(unsigned int window,
 	unsigned long eventMask, unsigned long doNotPropagateMask);
 extern int X11WasmJsSetWindowColormap(unsigned int window,
-	unsigned int colormap, const unsigned int *palette);
+	unsigned int colormap, const unsigned int *palette, const unsigned int *fractions);
 extern int X11WasmJsSetWindowAttributes(unsigned int window,
 	int overrideRedirect, int saveUnder, int bitGravity, int winGravity,
 	int backingStore, unsigned long backingPlanes,
@@ -456,8 +456,9 @@ X11WasmJsSetWindowEventMask(unsigned int window, unsigned long eventMask,
 	unsigned long doNotPropagateMask)
 { (void)window; (void)eventMask; (void)doNotPropagateMask; return 0; }
 static inline int
-X11WasmJsSetWindowColormap(unsigned int window, unsigned int colormap, const unsigned int *palette)
-{ (void)window; (void)colormap; (void)palette; return 0; }
+X11WasmJsSetWindowColormap(unsigned int window, unsigned int colormap,
+        const unsigned int *palette, const unsigned int *fractions)
+{ (void)window; (void)colormap; (void)palette; (void)fractions; return 0; }
 static inline int
 X11WasmJsSetWindowAttributes(unsigned int window, int overrideRedirect,
 	int saveUnder, int bitGravity, int winGravity, int backingStore,

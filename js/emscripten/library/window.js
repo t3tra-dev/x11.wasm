@@ -144,11 +144,15 @@
   },
 
   X11WasmJsSetWindowColormap__deps: ["$X11WasmBridge"],
-  X11WasmJsSetWindowColormap: function (id, colormap, palettePtr) {
+  X11WasmJsSetWindowColormap: function (id, colormap, palettePtr, fractionsPtr) {
     var args = [id, colormap];
     if (palettePtr) {
       var offset = palettePtr >>> 2;
       args.push(HEAP32.slice(offset, offset + 256));
+      if (fractionsPtr) {
+        offset = fractionsPtr >>> 2;
+        args.push(HEAP32.slice(offset, offset + 256));
+      }
     }
     return X11WasmBridge.call("setWindowColormap", args) | 0;
   },
