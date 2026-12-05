@@ -31,7 +31,7 @@ GC makegc(Display *display, Drawable drawable)
 
 Pixmap makepixm(Display *display, XVisualInfo *visual)
 {
-    Pixmap pixmap = XCreatePixmap(display, DRW(display), W_STDWIDTH, W_STDHEIGHT,
+    Pixmap pixmap = XCreatePixmap(display, RootWindow(display, visual->screen), W_STDWIDTH, W_STDHEIGHT,
                                   visual->depth);
     GC gc = makegc(display, pixmap);
     if (gc) {
@@ -93,7 +93,8 @@ Window mkwinchild(Display *display, XVisualInfo *visual, struct area *area,
 
 Window mkwin(Display *display, XVisualInfo *visual, struct area *area, int map)
 {
-    return mkwinchild(display, visual, area, map, DRW(display), 1);
+    int screen = visual ? visual->screen : DefaultScreen(display);
+    return mkwinchild(display, visual, area, map, RootWindow(display, screen), 1);
 }
 
 Window makewin(Display *display, XVisualInfo *visual)
