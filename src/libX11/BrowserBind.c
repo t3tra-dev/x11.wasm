@@ -587,9 +587,7 @@ X11WasmManagerActivateWindow(unsigned int window, unsigned int time)
 		|| !BrowserWindowCanReceiveEvents(focus)) {
 	    focus = framePtr->id;
 	}
-	/* Accepted host input may cross the 32-bit clock boundary. */
-	BrowserRecordFocusChangeTime(CurrentTime);
-	(void)XSetInputFocus(framePtr->display, focus, RevertToParent, CurrentTime);
+	(void)XSetInputFocus(framePtr->display, focus, RevertToParent, time);
     }
     if (takeFocus != None) {
 	(void)X11WasmQueueWindowProtocol(takeFocus, "WM_TAKE_FOCUS", -1, time);

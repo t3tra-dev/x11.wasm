@@ -1387,10 +1387,10 @@ BrowserRequestTimeIsValid(
     if (time == CurrentTime) {
 	return 1;
     }
-    if ((lastChangeTime != CurrentTime) && (time < lastChangeTime)) {
+    if ((lastChangeTime != CurrentTime) && ((int32_t)(time - lastChangeTime) < 0)) {
 	return 0;
     }
-    if (time > x11wasm_eventTime) {
+    if ((int32_t)(time - x11wasm_eventTime) > 0) {
 	return 0;
     }
     return 1;
@@ -1400,7 +1400,15 @@ Time
 BrowserRequestEffectiveTime(
     Time time)
 {
-    return (time == CurrentTime) ? x11wasm_eventTime : time;
+    if (time != CurrentTime) {
+        return time;
+    }
+    /* Requests using CurrentTime can change the last-grab or last-focus
+     * timestamp even between two event deliveries. Zero is reserved. */
+    if (++x11wasm_eventTime == CurrentTime) {
+        ++x11wasm_eventTime;
+    }
+    return x11wasm_eventTime;
 }
 
 void
@@ -1421,10 +1429,12 @@ BrowserEnterPointerGrab(Window grab, Window confine, Time time)
     Window source = x11wasm_browserDisplay.pointerGrabWindow;
     if (source == None) source = x11wasm_browserDisplay.pointerWindow;
     x11wasm_browserDisplay.pointerGrabConfineWindow = confine;
+    int screen = x11wasm_browserDisplay.pointerScreen;
     int x = x11wasm_browserDisplay.pointerX;
     int y = x11wasm_browserDisplay.pointerY;
     BrowserClampPointerToGrabConfine(&x, &y);
-    if (x != x11wasm_browserDisplay.pointerX || y != x11wasm_browserDisplay.pointerY) {
+    if (screen != x11wasm_browserDisplay.pointerScreen ||
+            x != x11wasm_browserDisplay.pointerX || y != x11wasm_browserDisplay.pointerY) {
 	(void)BrowserQueuePointerCrossingEvents(x11wasm_browserDisplay.pointerState, x, y, time);
     }
     BrowserQueueGrabCrossing(source, grab, time, NotifyGrab);
@@ -2348,29 +2358,34 @@ XWarpPointer(
 	return Success;
     }
 
+    X11WasmResource *source = NULL, *destination = NULL;
+    if (src != None) {
+        source = BrowserWindowResourceOrError(&display, src, X11_WASM_XREQ_WARP_POINTER);
+        if (!source) return Success;
+    }
+    if (dest != None) {
+        destination = BrowserWindowResourceOrError(&display, dest, X11_WASM_XREQ_WARP_POINTER);
+        if (!destination) return Success;
+    }
+
     int physicalX, physicalY;
     int screen = BrowserPhysicalPointerPosition(&physicalX, &physicalY);
-    if (src != None) {
+    if (source) {
 	int pointerX = 0;
 	int pointerY = 0;
 	long long srcRight;
 	long long srcBottom;
-	X11WasmResource *sourcePtr = BrowserWindowResourceOrError(&display,
-		src, X11_WASM_XREQ_WARP_POINTER);
-
-	if (sourcePtr == NULL || sourcePtr->screen != screen) {
-	    return Success;
-	}
-	BrowserWindowCoordinatesFromRoot(src, physicalX,
+        if (source->screen != screen) return Success;
+        BrowserWindowCoordinatesFromRoot(src, physicalX,
 		physicalY, &pointerX, &pointerY);
 	if ((pointerX < 0) || (pointerY < 0)
-		|| (pointerX >= (int)sourcePtr->width)
-		|| (pointerY >= (int)sourcePtr->height)) {
+		|| (pointerX >= (int)source->width)
+		|| (pointerY >= (int)source->height)) {
 	    return Success;
 	}
-	srcRight = (srcW == 0) ? (long long)sourcePtr->width
+	srcRight = (srcW == 0) ? (long long)source->width
 		: (long long)srcX + (long long)srcW;
-	srcBottom = (srcH == 0) ? (long long)sourcePtr->height
+	srcBottom = (srcH == 0) ? (long long)source->height
 		: (long long)srcY + (long long)srcH;
 	if (((long long)pointerX < (long long)srcX)
 		|| ((long long)pointerX >= srcRight)) {
@@ -2382,13 +2397,8 @@ XWarpPointer(
 	}
     }
 
-    if (dest != None) {
-        X11WasmResource *destination = BrowserWindowResourceOrError(&display, dest,
-                X11_WASM_XREQ_WARP_POINTER);
-	if (destination == NULL) {
-	    return Success;
-	}
-	screen = destination->screen;
+    if (destination) {
+        screen = destination->screen;
 	BrowserWindowRootOffset(dest, &rootX, &rootY);
 	rootX += destX;
 	rootY += destY;

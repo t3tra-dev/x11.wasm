@@ -348,12 +348,8 @@ Window
 BrowserGetFocusWindow(void)
 {
     BrowserInitDisplay();
-    if (x11wasm_browserDisplay.focusWindow == PointerRoot) {
-	if (BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.pointerWindow)) {
-	    return x11wasm_browserDisplay.pointerWindow;
-	}
-	return x11wasm_browserDisplay.rootWindow;
-    }
+    if (x11wasm_browserDisplay.focusWindow == PointerRoot)
+        return BrowserPointerRoot();
     return x11wasm_browserDisplay.focusWindow;
 }
 
@@ -376,6 +372,9 @@ BrowserResolveKeyEventWindow(
     Window grabWindow;
 
     BrowserInitDisplay();
+    if (focusWindow == None)
+        return x11wasm_browserDisplay.keyboardGrabWindow;
+
     if (BrowserWindowCanReceiveEvents(focusWindow)) {
 	/* A key originates in the pointer window when focus contains it. */
 	Window pointer = BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
@@ -435,7 +434,18 @@ BrowserQueueEvent(XEvent *event)
 int
 BrowserQueueTransitionEvent(XEvent *event)
 {
-    int queued = BrowserQueueEvent(event);
+    BrowserClient *grabber = NULL;
+    long mask = 0;
+    if ((event->type == EnterNotify || event->type == LeaveNotify)
+            && event->xcrossing.mode == NotifyNormal && x11wasm_browserDisplay.pointerGrabClient) {
+        grabber = BrowserClientForDisplay(x11wasm_browserDisplay.pointerGrabClient);
+        if (x11wasm_browserDisplay.pointerGrabOwnerEvents)
+            mask = BrowserClientMask(BrowserWindowResource(event->xany.window), grabber);
+        if (event->xany.window == x11wasm_browserDisplay.pointerGrabWindow)
+            mask |= x11wasm_browserDisplay.pointerGrabEventMask;
+    }
+    int queued = grabber ? ((mask & BrowserEventMask(event)) && BrowserEnqueue(grabber, event, 0, 0))
+                         : BrowserQueueEvent(event);
     if (event->type == EnterNotify) {
         for (XID id = BROWSER_XI_CORE_POINTER; id <= BROWSER_XI_KEYBOARD; id++) {
             if (id == BrowserXiCorePointer || id == BrowserXiCoreKeyboard) continue;
@@ -449,7 +459,8 @@ BrowserQueueTransitionEvent(XEvent *event)
         keys.type = KeymapNotify;
         memcpy(keys.xkeymap.key_vector, x11wasm_browserDisplay.keymap,
                 sizeof(keys.xkeymap.key_vector));
-        queued |= BrowserQueueEvent(&keys);
+        queued |= grabber ? ((mask & KeymapStateMask) && BrowserEnqueue(grabber, &keys, 0, 0))
+                          : BrowserQueueEvent(&keys);
     }
     return queued;
 }

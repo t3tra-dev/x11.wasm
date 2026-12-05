@@ -1521,10 +1521,12 @@ BrowserClampPointerToGrabConfine(
     if (!rootXPtr || !rootYPtr || confine == None) return;
 
     BrowserVisibilityRect bounds;
-    if (!BrowserVisibilityVisibleRect(BrowserWindowResource(confine), &bounds, False)) {
+    X11WasmResource *window = BrowserWindowResource(confine);
+    if (!BrowserVisibilityVisibleRect(window, &bounds, False)) {
 	BrowserDeactivatePointerGrab();
 	return;
     }
+    x11wasm_browserDisplay.pointerScreen = window->screen;
     if (*rootXPtr < bounds.x1) *rootXPtr = bounds.x1;
     if (*rootXPtr >= bounds.x2) *rootXPtr = bounds.x2 - 1;
     if (*rootYPtr < bounds.y1) *rootYPtr = bounds.y1;
