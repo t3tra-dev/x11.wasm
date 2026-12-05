@@ -378,6 +378,7 @@ typedef struct X11WasmTrackedGC {
     GC gc;
     GContext gcontext;
     unsigned int depth;
+    int screen;
     unsigned long clientSerial;
     int retained;
     int temporary;
@@ -1155,6 +1156,7 @@ int BrowserGCClipMaskContains(
     GC gc,
     int x,
     int y);
+int BrowserGCScreen(GC gc);
 unsigned int BrowserGCDepth(
     GC gc);
 GContext BrowserGCContext(
@@ -1676,7 +1678,7 @@ void BrowserRegisterGC(
     Display *display,
     GC gc,
     GContext gcontext,
-    unsigned int depth);
+    const X11WasmResource *drawable);
 int BrowserDeleteRegisteredGC(
     GC gc);
 void BrowserRememberColor(
@@ -2219,6 +2221,7 @@ int BrowserValidateGCPixmapDepth(
     Display **displayPtr,
     Pixmap pixmap,
     unsigned int expectedDepth,
+    int screen,
     unsigned char requestCode,
     int allowNone);
 int BrowserValidateGCSubwindowMode(
@@ -2235,6 +2238,7 @@ int BrowserValidateGCValueReferences(
     unsigned long mask,
     XGCValues *values,
     unsigned int gcDepth,
+    int screen,
     unsigned char requestCode);
 int BrowserValidateHostAddress(
     Display **displayPtr,
