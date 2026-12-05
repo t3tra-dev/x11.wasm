@@ -4,7 +4,8 @@ Browser-oriented X11/Xlib compatibility layer for WASM applications.
 
 ## npm distribution
 
-The [npm package](npm/README.md) contains the prebuilt browser distribution.
+The [JavaScript API](npm/README.md) provides a browser X server, independent
+client displays and windows through the npm ES module entry point.
 Publishing a stable GitHub Release (`vX.Y.Z`) builds its tagged sources and
 publishes the tarball to npm. The trusted publisher is the GitHub Actions
 workflow `publish.yml` in this repository, with direct publishing enabled
@@ -64,11 +65,12 @@ emcc app.c -I"$sdk/include" "$sdk/lib/libX11.a" "$sdk/lib/libxcb.a" \
   -sEXPORT_NAME=createApp -o build/browser/app.js
 ```
 
-Load `x11-server.js` and `app.js` on the same page, then instantiate them.
+Import the server and pass the buffered application factory:
 
 ```js
-const server = await createX11Server();
-const app = await createApp({ x11WasmServer: server });
+import { createX11Server } from "x11.wasm";
+const server = await createX11Server({ root: "#screen" });
+const app = await server.connectClient(createApp);
 ```
 
 Each `XOpenDisplay(":0")` or `xcb_connect(":0", NULL)` opens a separate local
@@ -77,7 +79,7 @@ requests and `XSync` waits until the server has processed them. Blocking reads
 yield to the browser through Asyncify. Multiple application modules can share
 the same server object.
 
-For a byte-stream client, use `server.openX11Connection()` or the C functions
+For a byte-stream client, use `server.openConnection()` or the C functions
 in `include/X11Wasm/Wire.h`. Start with the X11 connection prefix. A write may
 contain part of a packet or several packets. Reads return available bytes,
 including replies, errors and events, in connection order.

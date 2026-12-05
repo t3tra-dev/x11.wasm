@@ -120,17 +120,12 @@
       };
     })();
   </script>
-  <script>
-    var Module = {
-      x11WasmRoot: "#x11-wasm-root",
-      print: function(text) {
-        console.log(text);
-      },
-      printErr: function(text) {
-        console.error(text);
-      }
-    };
+  <script type="module">
+    import { createX11App } from "./index.js";
+    const { default: instantiate } = await import(location.pathname.endsWith("zero-width.html")
+      ? "./zero-width.mjs" : "./x11.mjs");
+    // The diagnostics on this page inspect the test application's native exports.
+    window.Module = await createX11App(instantiate, { root: "#x11-wasm-root" });
   </script>
-  {{{ SCRIPT }}}
 </body>
 </html>

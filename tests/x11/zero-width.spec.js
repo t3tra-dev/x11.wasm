@@ -137,7 +137,7 @@ for (const failure of [
     await waitForZeroWidthRuntime(page);
     const result = await page.evaluate((mode) => {
       const module = /** @type {any} */ (window).Module;
-      const bridge = /** @type {any} */ (window).X11WasmBridge;
+      const bridge = module.x11WasmTestBridge;
       const backend = module.x11WasmBackend;
       const saved = backend.measureText;
       const getBackend = bridge.getBackend;

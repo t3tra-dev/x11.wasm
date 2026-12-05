@@ -92,6 +92,7 @@ main(void)
     assert((font != NULL) && (fontSet != NULL));
 #ifdef __EMSCRIPTEN__
     EM_ASM({
+	Module.x11WasmTestBridge = X11WasmBridge;
 	document.getElementById("x11-wasm-status").textContent = "running";
     });
 #else

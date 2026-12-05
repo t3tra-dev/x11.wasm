@@ -37,9 +37,10 @@ jobs:
             --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')
           test "$stable" = true
 
-      - name: Check out packaging instructions
+      - name: Check out packaging for releases predating npm support
         uses: actions/checkout@v7
         with:
+          ref: 322c0c91c8a11c5c3935d0718b3a65d58ea8c202
           sparse-checkout: npm
           persist-credentials: false
 
@@ -61,8 +62,11 @@ jobs:
       - name: Build and pack x11.wasm
         working-directory: source
         run: |
+          npm ci
           ninja -f build.ninja x11wasm protocol-sdk
-          bash ../npm/pack.sh "${RELEASE_TAG#v}" "$RUNNER_TEMP"
+          pack=npm/pack.sh
+          if [[ ! -f "$pack" ]]; then pack=../npm/pack.sh; fi
+          bash "$pack" "${RELEASE_TAG#v}" "$RUNNER_TEMP"
           npm publish "$RUNNER_TEMP/x11.wasm-${RELEASE_TAG#v}.tgz" --access public --ignore-scripts --dry-run
 
       - uses: actions/upload-artifact@v7

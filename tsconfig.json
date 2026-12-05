@@ -10,6 +10,7 @@
     "skipLibCheck": true
   },
   "include": [
+    "api/**/*.js",
     "js/**/*.js",
     "js/**/*.d.ts",
     "tests/**/*.js",

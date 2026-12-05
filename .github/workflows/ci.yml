@@ -33,7 +33,6 @@ jobs:
       - name: Build and test the browser backend and buffered clients
         if: matrix.suite == 'Browser and protocol'
         run: |
-          npm install --global typescript@6.0.3
           node --test tests/support/*.test.cjs
           make test
           make test-protocol

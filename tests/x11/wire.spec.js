@@ -4,11 +4,11 @@ const { expect, test } = require("@playwright/test");
 for (const littleEndian of [true, false]) {
   test(`X11 byte stream handles fragments, grabs and serials (${littleEndian ? "LSB" : "MSB"})`, async ({ page }) => {
     await page.goto("/");
-    await page.addScriptTag({ url: "/x11-server.js" });
     const result = await page.evaluate(async (le) => {
-      const server = await /** @type {any} */ (window).createX11Server();
-      const a = server.openX11Connection();
-      const b = server.openX11Connection();
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const server = await createX11Server();
+      const a = server.openConnection();
+      const b = server.openConnection();
       const bytes = (n) => new Uint8Array(n);
       const view = (p) => new DataView(p.buffer, p.byteOffset, p.byteLength);
       const setup = bytes(12);
@@ -69,7 +69,7 @@ for (const littleEndian of [true, false]) {
       a.close();
       const afterClose = read(b);
       b.close();
-      const rejected = server.openX11Connection();
+      const rejected = server.openConnection();
       view(setup).setUint16(2, 10, le);
       rejected.write(setup);
       const failure = read(rejected);
@@ -94,10 +94,10 @@ for (const littleEndian of [true, false]) {
 
 test("wire clients preserve binary atoms, property lengths and synthetic event payloads", async ({ page }) => {
   await page.goto("/");
-  await page.addScriptTag({ url: "/x11-server.js" });
   const values = await page.evaluate(async () => {
-    const server = await /** @type {any} */ (window).createX11Server();
-    const client = server.openX11Connection();
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const server = await createX11Server();
+    const client = server.openConnection();
     const send = (op, length, words = {}) => {
       const bytes = new Uint8Array(length);
       const view = new DataView(bytes.buffer);
@@ -147,17 +147,17 @@ for (const senderLSB of [true, false]) {
   const direction = senderLSB ? "LSB to MSB" : "MSB to LSB";
   test(`ClientMessage preserves all payload values from ${direction}`, async ({ page }) => {
     await page.goto("/");
-    await page.addScriptTag({ url: "/x11-server.js" });
     const payload = Array.from({ length: 20 }, (_, i) => 0x80 + i);
     const received = await page.evaluate(async ({ senderLSB, payload }) => {
-      const server = await /** @type {any} */ (window).createX11Server();
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const server = await createX11Server();
       function read(connection) {
         const bytes = new Uint8Array(connection.pending);
         connection.readInto(bytes);
         return new DataView(bytes.buffer);
       }
       function open(lsb) {
-        const connection = server.openX11Connection();
+        const connection = server.openConnection();
         const setup = new Uint8Array(12);
         setup[0] = lsb ? 108 : 66;
         new DataView(setup.buffer).setUint16(2, 11, lsb);

@@ -1,6 +1,11 @@
+# Export the native port's Xlib functions rather than Emscripten's libxlib.js stubs.
 rule x11wasm_wire_server
-  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc --no-entry $x11wasm_lib --js-library $x11wasm_js_library --pre-js $x11wasm_js_pre --post-js src/protocol-server/stream.js -sEXPORTED_RUNTIME_METHODS=FS -sMODULARIZE -sEXPORT_NAME=createX11Server -sALLOW_MEMORY_GROWTH -sEXPORTED_FUNCTIONS=_malloc,_free,_X11WasmWireOpen,_X11WasmWireClose,_X11WasmWireRead,_X11WasmWireWrite,_X11WasmWirePending,_X11WasmWireClosed,_X11WasmWireClientId -o $x11wasm_browser_dist/x11-server.js
+  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc --no-entry -sAUTO_JS_LIBRARIES=0 $x11wasm_lib --js-library $x11wasm_js_library --pre-js $x11wasm_js_pre --post-js src/protocol-server/stream.js -sEXPORTED_RUNTIME_METHODS=FS,ccall -sMODULARIZE -sEXPORT_NAME=createX11Server -sALLOW_MEMORY_GROWTH -sEXPORTED_FUNCTIONS=_malloc,_free,_X11WasmWireOpen,_X11WasmWireClose,_X11WasmWireRead,_X11WasmWireWrite,_X11WasmWirePending,_X11WasmWireClosed,_X11WasmWireClientId,_XOpenDisplay,_XDefaultRootWindow,_XCreateSimpleWindow,_XStoreName,_XMapWindow,_XUnmapWindow,_XDestroyWindow,_XCloseDisplay -o $x11wasm_browser_dist/x11-server.mjs
   description = link browser X11 wire server
 
-build $x11wasm_browser_dist/x11-server.js $x11wasm_browser_dist/x11-server.wasm: x11wasm_wire_server $x11wasm_lib $x11wasm_js_library $x11wasm_js_pre src/protocol-server/stream.js
-build wire-server: phony $x11wasm_browser_dist/x11-server.js
+build $x11wasm_browser_dist/x11-server.mjs $x11wasm_browser_dist/x11-server.wasm: x11wasm_wire_server $x11wasm_lib $x11wasm_js_library $x11wasm_js_pre src/protocol-server/stream.js
+rule x11wasm_api
+  command = mkdir -p $x11wasm_browser_dist && cp api/index.js $x11wasm_browser_dist/index.js && node_modules/.bin/tsc --ignoreConfig --allowJs --checkJs --declaration --emitDeclarationOnly --strict --skipLibCheck --target es2022 --outDir $x11wasm_browser_dist api/index.js
+  description = stage the X11 JavaScript API and its declarations
+build $x11wasm_browser_dist/index.js $x11wasm_browser_dist/index.d.ts: x11wasm_api api/index.js package-lock.json
+build wire-server: phony $x11wasm_browser_dist/x11-server.mjs $x11wasm_browser_dist/index.js

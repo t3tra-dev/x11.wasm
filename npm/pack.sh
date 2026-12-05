@@ -15,7 +15,7 @@ cp -R LICENSE LICENSES THIRD_PARTY_NOTICES.md include "$stage/"
 mkdir "$stage/lib" "$stage/js" "$stage/protocol"
 cp build/emscripten/libx11wasm.a "$stage/lib/"
 cp build/emscripten/js/emscripten/library.js build/emscripten/js/browser/dom.js "$stage/js/"
-cp build/browser/x11-server.js build/browser/x11-server.wasm "$stage/"
+cp build/browser/{index.js,index.d.ts,x11-server.mjs,x11-server.wasm} "$stage/"
 cp -R build/protocol-client/include build/protocol-client/lib build/protocol-client/licenses "$stage/protocol/"
 cp src/protocol-client/device.js "$stage/protocol/"
 
