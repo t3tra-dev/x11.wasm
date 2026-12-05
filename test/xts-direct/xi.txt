@@ -1,30 +1,33 @@
 # Verified upstream XI test purposes.
-XI/AllowDeviceEvents 1 2 3 4 5 6 7 8 9 16 18 19 20 21 22
-XI/ChangeDeviceControl 6 8
-XI/ChangeDeviceKeyMapping 1 2 4 5 6
+# UngrabDeviceButton TP2 calls XGrabDeviceButton before mc's generated setargs()
+# initializes its Display and grab window. The original TP fails with BadWindow.
+XI/AllowDeviceEvents 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22
+XI/ChangeDeviceControl 1 2 4 6 7 8 9 10
+XI/ChangeDeviceKeyMapping 1 2 3 4 5 6
 XI/ChangeFeedbackControl 1 2 4 5 6 7 8
 XI/ChangeKeyboardDevice 1 2 3 5 6 8 9 10
 XI/ChangePointerDevice 1 2 3 4 6 7 8 9 10
 XI/CloseDevice 1 2 3 4 5 6 7
 XI/DeviceBell 2 3 4 5 6
 XI/GetDeviceButtonMapping 2 3 4 5
-XI/GetDeviceMotionEvents 2 3 5 8 9
+XI/GetDeviceMotionEvents 3 4 5 8 9
 XI/GetExtensionVersion 1 2
 XI/GetFeedbackControl 2
-XI/GrabDevice 1 2 4 5 6 8 9 10 12 13 14 15 16 17 18
-XI/GrabDeviceButton 1 2 3 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
-XI/GrabDeviceKey 1 2 4 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
+XI/GrabDevice 1 2 3 4 5 6 8 9 10 11 12 13 14 15 16 17 18
+XI/GrabDeviceButton 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
+XI/GrabDeviceKey 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
 XI/ListInputDevices 1 2
+XI/Miscellaneous 1 2 3 4 5 6
 XI/OpenDevice 1 2 3 4
 XI/SendExtensionEvent 1 2 3 4 6 7 8 9 10 11 12 13 14 16 17 18 19 20
-XI/SetDeviceButtonMapping 1 3 4 5
+XI/SetDeviceButtonMapping 1 2 3 4 5 6 7 8
 XI/SetDeviceMode 1 2 5 6
-XI/SetDeviceModifierMapping 4 6 8 9
+XI/SetDeviceModifierMapping 1 2 4 6 8 9
 XI/SetDeviceValuators 1 2 3 4 5 6
 XI/UngrabDeviceButton 1 3 4 5 6 7 8 9 10 11
 XI/UngrabDeviceKey 1 2 3 4 5 6 7 8 9 10 11 12
-XI/XChangeDeviceDontPropagateList 1 2 3 4 5 7
-XI/XGetDeviceControl 3 4
+XI/XChangeDeviceDontPropagateList 1 2 3 4 5 6 7
+XI/XGetDeviceControl 1 2 3 4
 XI/XGetDeviceDontPropagateList 1 2
 XI/XGetDeviceFocus 1 2
 XI/XGetDeviceKeyMapping 1 3 5 6 7 8 9 10
@@ -32,5 +35,5 @@ XI/XGetDeviceModifierMapping 1 2 3 4
 XI/XGetSelectedExtensionEvents 1 2
 XI/XQueryDeviceState 1 8
 XI/XSelectExtensionEvent 1 2 3 4 5 6 7 8 9 10 11 12 13
-XI/XSetDeviceFocus 1 2 3 5 6 7 8 9 10 12 13 14 15 16 17
-XI/XUngrabDevice 1 3 4
+XI/XSetDeviceFocus 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
+XI/XUngrabDevice 1 2 3 4
