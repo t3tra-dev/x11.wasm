@@ -228,6 +228,7 @@ interface X11WasmBackend {
     y: number,
     width: number,
     height: number,
+    useGCClip?: boolean,
   ): number;
   setClipRect(
     enabled: boolean,

@@ -1014,6 +1014,7 @@ int BrowserFontPatternIsWildcard(
     size_t patternLength);
 int BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int limit,
         XFontStruct **metrics);
+int BrowserBdfFontHasGlyph(const XFontStruct *metrics, unsigned int code);
 XFontStruct *BrowserCopyFontMetrics(const XFontStruct *source, Font fid);
 int BrowserFontPatternMatches(
     const char *pattern,
@@ -1476,7 +1477,7 @@ int BrowserQueueCirculateNotify(
 int BrowserQueueCirculateRequest(
     X11WasmResource *resourcePtr,
     int place);
-int BrowserQueueCopyExposureEvents(
+int BrowserFinishCopyExposure(
     Display *display,
     X11WasmResource *sourcePtr,
     X11WasmResource *targetPtr,

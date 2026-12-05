@@ -242,6 +242,8 @@ extern int X11WasmJsReparentWindow(unsigned int window, unsigned int parent,
 extern int X11WasmJsClearWindow(unsigned int window);
 extern int X11WasmJsClearArea(unsigned int window, int x, int y,
 	unsigned int width, unsigned int height);
+extern int X11WasmJsClearCopyArea(unsigned int window, int x, int y,
+        unsigned int width, unsigned int height);
 extern int X11WasmJsCopyArea(unsigned int source, unsigned int target,
 	int srcX, int srcY, unsigned int width, unsigned int height,
 	int destX, int destY);
@@ -448,6 +450,10 @@ static inline int
 X11WasmJsClearArea(unsigned int window, int x, int y, unsigned int width,
 	unsigned int height)
 { (void)window; (void)x; (void)y; (void)width; (void)height; return 0; }
+static inline int
+X11WasmJsClearCopyArea(unsigned int window, int x, int y, unsigned int width,
+        unsigned int height)
+{ return X11WasmJsClearArea(window, x, y, width, height); }
 static inline int
 X11WasmJsCopyArea(unsigned int source, unsigned int target, int srcX,
 	int srcY, unsigned int width, unsigned int height, int destX, int destY)
