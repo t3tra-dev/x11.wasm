@@ -437,21 +437,23 @@ test("Xlib GC subwindow_mode clips visible child windows", async ({ page }) => {
     }
     const windowId = module._X11WasmTestSubwindowModeRendering() >>> 0;
     backend.flush?.();
-    const resource = backend.resources.get(windowId);
-    const canvas = resource?.canvas;
-    if (!(canvas instanceof HTMLCanvasElement)) {
-      throw new Error("missing Xlib GC subwindow_mode rendering canvas");
+    const parent = backend.resources.get(windowId);
+    const child = Array.from(backend.resources.values()).find(
+      (candidate) => candidate.parent === windowId,
+    );
+    const parentContext = parent?.canvas?.getContext("2d");
+    const childContext = child?.canvas?.getContext("2d");
+    if (!parentContext || !childContext) {
+      throw new Error("missing parent or child subwindow_mode canvas");
     }
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("missing Xlib GC subwindow_mode rendering context");
-    }
-    const pixel = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
+    const pixel = (context, x, y) =>
+      Array.from(context.getImageData(x, y, 1, 1).data);
     return {
-      clippedParent: pixel(4, 4),
-      clippedInferior: pixel(20, 10),
-      includedInferior: pixel(28, 10),
-      includedParent: pixel(40, 4),
+      clippedParent: pixel(parentContext, 4, 4),
+      clippedInferior: pixel(childContext, 2, 2),
+      includedInferior: pixel(childContext, 10, 2),
+      coveredParent: pixel(parentContext, 28, 10),
+      includedParent: pixel(parentContext, 40, 4),
       windowId,
     };
   });
@@ -459,6 +461,7 @@ test("Xlib GC subwindow_mode clips visible child windows", async ({ page }) => {
   expect(samples.clippedParent).toEqual([255, 0, 0, 255]);
   expect(samples.clippedInferior).toEqual([0, 0, 255, 255]);
   expect(samples.includedInferior).toEqual([0, 255, 0, 255]);
+  expect(samples.coveredParent).toEqual([0, 0, 255, 255]);
   expect(samples.includedParent).toEqual([0, 255, 0, 255]);
   expect(samples.windowId).toBeGreaterThan(0);
 });

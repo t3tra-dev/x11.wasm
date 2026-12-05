@@ -8,6 +8,7 @@ declare function mergeInto(
 ): void;
 
 interface X11WasmResource {
+  parent?: number;
   kind: "root" | "window" | "pixmap";
   mapped: boolean;
   pendingMapped: boolean;

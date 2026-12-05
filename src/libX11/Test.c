@@ -3040,7 +3040,8 @@ X11WasmTestSubwindowModeRendering(void)
     if ((XSetForeground(display, gc, 0x0000ffUL) != Success)
 	    || (XFillRectangle(display, parent, gc, 0, 0, 48, 32)
 		    != Success)
-	    || (XMapWindow(display, child) != Success)) {
+	    || (XMapWindow(display, child) != Success)
+	    || (XFillRectangle(display, child, gc, 0, 0, 12, 12) != Success)) {
 	goto cleanup;
     }
     BrowserClearEventQueue();
