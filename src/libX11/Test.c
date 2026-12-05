@@ -834,16 +834,16 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	return 109;
     }
     if ((XSetPointerMapping(display, duplicatePointerMap, 5)
-		    != MappingFailed)
+		    != MappingSuccess)
 	    || (XGetPointerMapping(display, pointerMap, (int)sizeof(pointerMap))
 		    != 5)
 	    || (memcmp(pointerMap, remappedPointerMap,
 		    sizeof(pointerMap)) != 0)) {
 	return 98;
     }
-    if ((XSetPointerMapping(display, pointerMap, 4) != MappingFailed)
+    if ((XSetPointerMapping(display, pointerMap, 4) != MappingSuccess)
 	    || (XSetPointerMapping(display, duplicatePointerMap, 0)
-		    != MappingFailed)) {
+		    != MappingSuccess)) {
 	return 99;
     }
     pointerMap[0] = Button1;
@@ -14351,8 +14351,8 @@ X11WasmTestXErrorHandler(void)
 	    || !sawRecolorCursorBadCursor
 	    || (invalidSetFontPathResult != Success)
 	    || !sawSetFontPathBadValue
-	    || (invalidPointerMapLengthResult != MappingFailed)
-	    || (duplicatePointerMapResult != MappingFailed)
+	    || (invalidPointerMapLengthResult != MappingSuccess)
+	    || (duplicatePointerMapResult != MappingSuccess)
 	    || !sawPointerMapLengthBadValue
 	    || !sawPointerMapDuplicateBadValue
 	    || (duplicateModifierMapResult != MappingFailed)

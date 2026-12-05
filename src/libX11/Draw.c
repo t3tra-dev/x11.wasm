@@ -3862,7 +3862,7 @@ XChangeKeyboardMapping(
     int numCodes)
 {
     int i;
-    size_t total;
+    X11WasmDisplayState *state = &x11wasm_browserDisplay;
     int changed = 0;
 
     if (display == NULL) {
@@ -3870,7 +3870,8 @@ XChangeKeyboardMapping(
     } else {
 	BrowserInitDisplay();
     }
-    if ((keysymsPerKeycode <= 0) || (numCodes <= 0)
+    if ((keysymsPerKeycode <= 0) || (keysymsPerKeycode > 255)
+	    || (numCodes <= 0)
 	    || (firstKeycode < display->min_keycode)
 	    || (numCodes > display->max_keycode - firstKeycode + 1)
 	    || (keysyms == NULL)) {
@@ -3878,12 +3879,20 @@ XChangeKeyboardMapping(
 		X11_WASM_XREQ_CHANGE_KEYBOARD_MAPPING, 0);
 	return Success;
     }
-    total = (size_t)keysymsPerKeycode * (size_t)numCodes;
-    if ((keysymsPerKeycode > INT_MAX / numCodes)
-	    || (total > (size_t)INT_MAX / sizeof(KeySym))) {
-	(void)BrowserReportXError(display, BadAlloc, (XID)firstKeycode,
-		X11_WASM_XREQ_CHANGE_KEYBOARD_MAPPING, 0);
-	return Success;
+    if (keysymsPerKeycode > state->keysymsPerKeycode) {
+	int oldLevels = state->keysymsPerKeycode - X11_WASM_KEYSYMS_PER_KEYCODE;
+	int newLevels = keysymsPerKeycode - X11_WASM_KEYSYMS_PER_KEYCODE;
+	KeySym (*levels)[256] = realloc(state->extraKeycodeLevels,
+		newLevels * sizeof(*levels));
+
+	if (!levels) {
+	    (void)BrowserReportXError(display, BadAlloc, (XID)firstKeycode,
+		    X11_WASM_XREQ_CHANGE_KEYBOARD_MAPPING, 0);
+	    return Success;
+	}
+	memset(levels + oldLevels, 0, (newLevels - oldLevels) * sizeof(*levels));
+	state->extraKeycodeLevels = levels;
+	state->keysymsPerKeycode = keysymsPerKeycode;
     }
     for (i = 0; i < numCodes; i++) {
 	changed += BrowserSetKeycodeMapping((unsigned int)firstKeycode
@@ -3905,7 +3914,7 @@ XGetKeyboardMapping(
     int *keysymsPerKeycodeReturn)
 {
     KeySym *mapping;
-    int keysymsPerKeycode = X11_WASM_KEYSYMS_PER_KEYCODE;
+    int keysymsPerKeycode;
     int i;
     size_t total;
 
@@ -3913,6 +3922,7 @@ XGetKeyboardMapping(
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
+    keysymsPerKeycode = x11wasm_browserDisplay.keysymsPerKeycode;
     if (keysymsPerKeycodeReturn != NULL) {
 	*keysymsPerKeycodeReturn = 0;
     }
@@ -3934,10 +3944,10 @@ XGetKeyboardMapping(
     for (i = 0; i < keycodeCount; i++) {
 	unsigned int keycode = (unsigned int)firstKeycode + (unsigned int)i;
 
-	mapping[(i * keysymsPerKeycode) + 0] =
-		BrowserKeySymForKeycodeLevel(keycode, 0);
-	mapping[(i * keysymsPerKeycode) + 1] =
-		BrowserKeySymForKeycodeLevel(keycode, 1);
+	for (int level = 0; level < keysymsPerKeycode; level++) {
+	    mapping[i * keysymsPerKeycode + level] =
+		    BrowserKeySymForKeycodeLevel(keycode, level);
+	}
     }
     if (keysymsPerKeycodeReturn != NULL) {
 	*keysymsPerKeycodeReturn = keysymsPerKeycode;
