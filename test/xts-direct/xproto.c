@@ -26,14 +26,34 @@ void protocleanup(void) { cleanup(); }
 int getdblev(void) { return 0; }
 #ifdef INPUTEXTENSION
 extern int XInputMajorOpcode;
-static int opened_devices[MAX_CLIENTS];
+static struct {
+    int discovered;
+    unsigned char open[256]; /* Protocol device IDs are one byte. */
+} xi_clients[MAX_CLIENTS];
+
+static void open_wire_device(int client, unsigned char id)
+{
+    TestType saved = Get_Test_Type(client);
+    Set_Test_Type(client, SETUP);
+    xOpenDeviceReq request = { .reqType = XInputMajorOpcode, .ReqType = X_OpenDevice,
+        .length = sizeof(xOpenDeviceReq) / 4, .deviceid = id };
+    Send_XInput_Req(client, (xReq *)&request);
+    xReply *reply = Expect_Ext_Reply(client, X_OpenDevice, XInputMajorOpcode);
+    if (!reply) {
+        Log_Del("Could not open device %u on the Xst client", id);
+        XstDelete();
+    }
+    Free_Reply(reply);
+    Set_Test_Type(client, saved);
+    xi_clients[client].open[id] = 1;
+}
 
 /* XTS discovers and opens the available devices on a separate Xlib Display.
  * Device access is per client. Satisfy the same prerequisite for this Xst
  * client using the wire protocol and its negotiated byte order. */
 xReq *xts_device_request(int client, int minor)
 {
-    if (!opened_devices[client] && minor != X_OpenDevice && minor != X_ListInputDevices &&
+    if (!xi_clients[client].discovered && minor != X_OpenDevice && minor != X_ListInputDevices &&
             minor != X_GetExtensionVersion) {
         int count = 0;
         XDeviceInfo *devices = XListInputDevices(Dsp, &count);
@@ -41,26 +61,32 @@ xReq *xts_device_request(int client, int minor)
             Log_Del("Could not enumerate extension devices for the Xst client");
             XstDelete();
         }
-        TestType saved = Get_Test_Type(client);
-        Set_Test_Type(client, SETUP);
         for (int i = 0; i < count; ++i) {
-            if (devices[i].use == IsXKeyboard || devices[i].use == IsXPointer) continue;
-            xOpenDeviceReq request = { .reqType = XInputMajorOpcode, .ReqType = X_OpenDevice,
-                .length = sizeof(xOpenDeviceReq) / 4, .deviceid = devices[i].id };
-            Send_XInput_Req(client, (xReq *)&request);
-            xReply *reply = Expect_Ext_Reply(client, X_OpenDevice, XInputMajorOpcode);
-            if (!reply) {
-                Log_Del("Could not open device %lu on the Xst client", devices[i].id);
-                XFreeDeviceList(devices);
-                XstDelete();
-            }
-            Free_Reply(reply);
+            if (devices[i].use != IsXKeyboard && devices[i].use != IsXPointer)
+                open_wire_device(client, devices[i].id);
         }
-        Set_Test_Type(client, saved);
         XFreeDeviceList(devices);
-        opened_devices[client] = 1;
+        xi_clients[client].discovered = 1;
     }
     return Make_XInput_Req(client, minor);
+}
+
+/* The change-core tests reuse their original request to restore the former
+ * core device. It first becomes available to open after the role switch. */
+void xts_send_change_core(int client, xReq *request)
+{
+    unsigned char id;
+    if (request->data == X_ChangeKeyboardDevice)
+        id = ((xChangeKeyboardDeviceReq *)request)->deviceid;
+    else if (request->data == X_ChangePointerDevice)
+        id = ((xChangePointerDeviceReq *)request)->deviceid;
+    else {
+        Send_XInput_Req(client, request);
+        return;
+    }
+    if (Get_Test_Type(client) == GOOD && !xi_clients[client].open[id])
+        open_wire_device(client, id);
+    Send_XInput_Req(client, request);
 }
 #else
 /* The upstream extension diagnostic formatter uses this even in core-only builds. */
@@ -97,7 +123,7 @@ int XstDisconnectDisplay(int fd)
 {
     if (fd < 0 || fd >= MAX_CLIENTS || !endpoints[fd]) return -1;
 #ifdef INPUTEXTENSION
-    opened_devices[fd] = 0;
+    memset(&xi_clients[fd], 0, sizeof(xi_clients[fd]));
 #endif
     Set_Display(fd, NULL);
     X11WasmWireClose(endpoints[fd]);
