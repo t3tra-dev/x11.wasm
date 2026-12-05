@@ -27,6 +27,10 @@ void xts_xi_startup(Display *display)
 {
     setenv("DISPLAY", config.display, 1);
     config.extensions = True;
+    config.displaymotionbuffersize = XDisplayMotionBufferSize(display);
+    /* The upstream FollowKeyboard case expects the core focus to start at
+     * PointerRoot before it unmaps the extension focus window. */
+    XSetInputFocus(display, PointerRoot, RevertToPointerRoot, CurrentTime);
     if (init_xinput(display)) open_devices(display);
 }
 
