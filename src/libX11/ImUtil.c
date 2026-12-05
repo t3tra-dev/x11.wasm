@@ -568,7 +568,7 @@ BrowserImageGetPixel(
 	    unsigned long bitOffset = (unsigned long)y
 		    * (unsigned long)image->bytes_per_line * 8UL
 		    + (unsigned long)pixelX;
-	    unsigned long byteOffset = (unsigned long)i * planeStride
+	    unsigned long byteOffset = (unsigned long)(depthLimit - 1 - i) * planeStride
 		    + (bitOffset >> 3);
 	    unsigned char byte = ((unsigned char *)image->data)[byteOffset];
 	    unsigned char mask = (image->bitmap_bit_order == MSBFirst)
@@ -648,7 +648,7 @@ BrowserImagePutPixel(
 	    unsigned long bitOffset = (unsigned long)y
 		    * (unsigned long)image->bytes_per_line * 8UL
 		    + (unsigned long)pixelX;
-	    unsigned long byteOffset = (unsigned long)i * planeStride
+	    unsigned long byteOffset = (unsigned long)(depthLimit - 1 - i) * planeStride
 		    + (bitOffset >> 3);
 	    unsigned char *bytePtr = (unsigned char *)image->data + byteOffset;
 	    unsigned char mask = (image->bitmap_bit_order == MSBFirst)

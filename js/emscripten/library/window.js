@@ -14,6 +14,11 @@
   const X11WasmMergeInto = mergeInto;
 
   X11WasmMergeInto(X11WasmLibraryManager.library, {
+  X11WasmJsImplicitWmState__deps: ["$X11WasmBridge"],
+  X11WasmJsImplicitWmState: function () {
+    return X11WasmBridge.getModule()?.["x11WasmImplicitWmState"] === false ? 0 : 1;
+  },
+
   X11WasmJsInit__deps: ["$X11WasmBridge"],
   X11WasmJsInit: function (width, height, rootXid) {
     return X11WasmBridge.call("init", [width, height, rootXid]) | 0;

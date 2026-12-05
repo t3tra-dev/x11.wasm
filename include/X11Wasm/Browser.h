@@ -92,6 +92,7 @@ typedef struct X11WasmResource {
     int retained;
     int temporary;
     struct BrowserSubscription *subscriptions;
+    XFontStruct *bdfMetrics;
 } X11WasmResource;
 
 typedef struct _XRegion {
@@ -220,6 +221,7 @@ extern int X11WasmJsCreateWindow(unsigned int window, unsigned int parent,
 extern int X11WasmJsCreatePixmap(unsigned int pixmap, unsigned int drawable,
 	unsigned int width, unsigned int height, unsigned int depth);
 extern int X11WasmJsDestroyResource(unsigned int xid);
+extern int X11WasmJsImplicitWmState(void);
 extern int X11WasmJsMapWindow(unsigned int window);
 extern int X11WasmJsUnmapWindow(unsigned int window);
 extern int X11WasmJsSetWindowEventMask(unsigned int window,
@@ -398,6 +400,7 @@ X11WasmJsCreatePixmap(unsigned int pixmap, unsigned int drawable,
 static inline int
 X11WasmJsDestroyResource(unsigned int xid)
 { (void)xid; return 0; }
+static inline int X11WasmJsImplicitWmState(void) { return 1; }
 static inline int
 X11WasmJsMapWindow(unsigned int window)
 { (void)window; return 0; }

@@ -825,8 +825,8 @@ BrowserWindowRootOffset(
     for (resourcePtr = X11WasmFindResource(window);
 	    resourcePtr != NULL && resourcePtr->id != x11wasm_browserDisplay.rootWindow;
 	    resourcePtr = X11WasmFindResource(resourcePtr->parent)) {
-	x += resourcePtr->x;
-	y += resourcePtr->y;
+	x += resourcePtr->x + (int)resourcePtr->borderWidth;
+	y += resourcePtr->y + (int)resourcePtr->borderWidth;
     }
     if (xPtr != NULL) {
 	*xPtr = x;
@@ -1377,7 +1377,8 @@ BrowserFindTopVisibleChildAt(
 {
     X11WasmResource *childPtr;
 
-    if (parentPtr == NULL) {
+    if (!parentPtr || x < 0 || y < 0 || (unsigned)x >= parentPtr->width ||
+            (unsigned)y >= parentPtr->height) {
 	return NULL;
     }
     for (childPtr = parentPtr->lastChildPtr; childPtr != NULL;
@@ -1387,8 +1388,8 @@ BrowserFindTopVisibleChildAt(
 	    continue;
 	}
 	if ((x >= childPtr->x) && (y >= childPtr->y)
-		&& (x < (childPtr->x + (int)childPtr->width))
-		&& (y < (childPtr->y + (int)childPtr->height))) {
+		&& (x < (childPtr->x + (int)(childPtr->width + 2 * childPtr->borderWidth)))
+		&& (y < (childPtr->y + (int)(childPtr->height + 2 * childPtr->borderWidth)))) {
 	    return childPtr;
 	}
     }
@@ -1411,8 +1412,8 @@ BrowserHitTestRoot(
     resourcePtr = &x11wasm_browserDisplay.rootResource;
     while ((childPtr = BrowserFindTopVisibleChildAt(resourcePtr, x, y))
 	    != NULL) {
-	x -= childPtr->x;
-	y -= childPtr->y;
+	x -= childPtr->x + (int)childPtr->borderWidth;
+	y -= childPtr->y + (int)childPtr->borderWidth;
 	resourcePtr = childPtr;
     }
     if (xPtr != NULL) {

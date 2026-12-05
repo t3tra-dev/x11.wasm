@@ -425,6 +425,7 @@ BrowserDrawLine(
     int y1,
     int x2,
     int y2,
+    int includeLast,
     unsigned char requestCode)
 {
     X11WasmResource *resourcePtr = BrowserDrawableResourceOrError(displayPtr,
@@ -443,15 +444,33 @@ BrowserDrawLine(
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsDrawLine(BrowserJsXId(drawable), BrowserGCPixel(gc), x1, y1,
-	    x2, y2);
+    if ((!gc || (gc->line_width == 0 && gc->line_style == LineSolid))
+            && (x1 == x2 || y1 == y2)) {
+        /* Canvas butt caps cover half a pixel at either end of an X thin line. */
+        int omitLast = !includeLast || (gc && gc->cap_style == CapNotLast);
+        if (omitLast && (x1 != x2 || y1 != y2)) {
+            if (x1 != x2) {
+                width--;
+                if (x2 < x1) x++;
+            }
+            if (y1 != y2) {
+                height--;
+                if (y2 < y1) y++;
+            }
+        }
+        if (!omitLast || x1 != x2 || y1 != y2)
+            X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
+                    x, y, width, height, 1);
+    } else {
+        X11WasmJsDrawLine(BrowserJsXId(drawable), BrowserGCPixel(gc), x1, y1, x2, y2);
+    }
     BrowserMarkResourceDamage(resourcePtr, x, y, width, height);
     return 1;
 }
 
 int XDrawLine(Display *d, Drawable dr, GC g, int x1, int y1, int x2, int y2)
 {
-    if (!BrowserDrawLine(&d, dr, g, x1, y1, x2, y2,
+    if (!BrowserDrawLine(&d, dr, g, x1, y1, x2, y2, True,
 	    X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
     }
@@ -486,7 +505,8 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
 	    nextX += x;
 	    nextY += y;
 	}
-	if (!BrowserDrawLine(&d, dr, g, x, y, nextX, nextY,
+	int last = i == n - 1 && (n == 2 || nextX != p[0].x || nextY != p[0].y);
+	if (!BrowserDrawLine(&d, dr, g, x, y, nextX, nextY, last,
 		X11_WASM_XREQ_POLY_LINE)) {
 	    return Success;
 	}
@@ -645,7 +665,7 @@ int XDrawSegments(Display *d, Drawable dr, GC g, XSegment *s, int n)
     }
     for (i = 0; i < n; i++) {
 	if (!BrowserDrawLine(&d, dr, g, s[i].x1, s[i].y1, s[i].x2,
-		s[i].y2, X11_WASM_XREQ_POLY_SEGMENT)) {
+		s[i].y2, True, X11_WASM_XREQ_POLY_SEGMENT)) {
 	    return Success;
 	}
     }
@@ -1782,6 +1802,7 @@ XLoadFont(
     resourcePtr->fontPixelSize = BrowserFontPixelSize(name);
     resourcePtr->fontPointSize = BrowserFontPointSize(name,
 	    resourcePtr->fontPixelSize);
+    BrowserFindBdfFonts(display, name, NULL, 1, &resourcePtr->bdfMetrics);
     return (Font)resourcePtr->id;
 }
 
@@ -1790,24 +1811,22 @@ XLoadQueryFont(
     Display *display,
     _Xconst char *name)
 {
-    Font font;
-    X11WasmResource *resourcePtr;
-    char *fontName = BrowserFontXLFD(name, 0);
-    char *familyName = BrowserFontFamilyFromName(fontName);
-    int pixelSize = BrowserFontPixelSize(name);
-    int pointSize = BrowserFontPointSize(name, pixelSize);
+    Font font = XLoadFont(display, name);
+    X11WasmResource *resourcePtr = X11WasmFindResource(font);
     XFontStruct *fontPtr;
 
-    font = XLoadFont(display, name);
-    fontPtr = BrowserAllocFontStruct(display, font, fontName, familyName,
-	    pixelSize, pointSize);
-    resourcePtr = X11WasmFindResource(font);
-    if ((resourcePtr != NULL)
-	    && (resourcePtr->type == X11_WASM_RESOURCE_FONT)) {
-	resourcePtr->fontStruct = fontPtr;
+    if (resourcePtr && resourcePtr->bdfMetrics) {
+        fontPtr = BrowserCopyFontMetrics(resourcePtr->bdfMetrics, font);
+    } else {
+        char *fontName = BrowserFontXLFD(name, 0);
+        char *family = BrowserFontFamilyFromName(fontName);
+        int pixels = BrowserFontPixelSize(name);
+        fontPtr = BrowserAllocFontStruct(display, font, fontName, family,
+                pixels, BrowserFontPointSize(name, pixels));
+        ckfree(family);
+        ckfree(fontName);
     }
-    ckfree(familyName);
-    ckfree(fontName);
+    if (resourcePtr) resourcePtr->fontStruct = fontPtr;
     return fontPtr;
 }
 
@@ -1836,6 +1855,8 @@ XQueryFont(
     } else if (resourcePtr != NULL) {
 	fid = (Font)resourcePtr->id;
     }
+    if (resourcePtr && resourcePtr->bdfMetrics)
+        return BrowserCopyFontMetrics(resourcePtr->bdfMetrics, fid);
     if (resourcePtr != NULL) {
 	if (resourcePtr->fontFamily != NULL) {
 	    familyName = resourcePtr->fontFamily;
@@ -1933,6 +1954,7 @@ XListFonts(
     }
     names = (char **)ckalloc(sizeof(char *) * (size_t)(maxnames + 1));
 
+    count = BrowserFindBdfFonts(display, pattern, names, maxnames, NULL);
     if (fullXLFDPattern) {
 	size_t patternLength = strlen(pattern);
 
@@ -2005,6 +2027,12 @@ XListFontsWithInfo(
     fontInfo = (XFontStruct *)ckalloc(sizeof(XFontStruct) * (size_t)count);
     memset(fontInfo, 0, sizeof(XFontStruct) * (size_t)count);
     for (i = 0; i < count; i++) {
+        XFontStruct *metrics = NULL;
+        if (BrowserFindBdfFonts(display, names[i], NULL, 1, &metrics)) {
+            fontInfo[i] = *metrics;
+            free(metrics);
+            continue;
+        }
 	char *familyName = BrowserFontFamilyFromName(names[i]);
 	int pixelSize = BrowserFontPixelSize(names[i]);
 	int pointSize = BrowserFontPointSize(names[i], pixelSize);

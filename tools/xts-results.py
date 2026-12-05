@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -23,9 +24,49 @@ def test_plan(parser, args):
             "Xlib5/XGetGeometry", "Xlib6/XCreatePixmap", "Xlib12/XFlush",
             "Xlib12/XSync", "Xlib12/XEventsQueued", "Xlib12/XPending",
         ))
-        selections.extend((build / name, "1") for name in (
-            "Xlib12/XSendEvent", "Xlib11/ConfigureNotify", "Xlib11/PropertyNotify",
-        ))
+        for name, purposes in {
+            "Xlib4/XMapWindow": "1",
+            "Xlib4/XMoveWindow": "1",
+            "Xlib4/XRestackWindows": "1",
+            "Xlib5/XChangeProperty": "1,2,3,4,5",
+            "Xlib5/XConvertSelection": "1,2",
+            "Xlib5/XDeleteProperty": "1,2",
+            "Xlib5/XGetWindowAttributes": "1",
+            "Xlib5/XGetWindowProperty": "1,2,3,4,5,6,7",
+            "Xlib5/XQueryTree": "1",
+            "Xlib5/XRotateWindowProperties": "1,2",
+            "Xlib5/XSetSelectionOwner": "1,2",
+            "Xlib5/XTranslateCoordinates": "1,3,4",
+            "Xlib7/XAllocNamedColor": "1,2",
+            "Xlib7/XLookupColor": "1,2",
+            "Xlib8/XSetClipRectangles": "1",
+            "Xlib8/XSetForeground": "1",
+            "Xlib8/XSetFunction": "1",
+            "Xlib8/XSetPlaneMask": "1",
+            "Xlib9/XClearArea": "1,6,8",
+            "Xlib9/XClearWindow": "1,4",
+            "Xlib9/XCopyArea": "1,2",
+            "Xlib9/XGetImage": "1,2",
+            "Xlib9/XListFonts": "1,2",
+            "Xlib9/XPutImage": "1",
+            "Xlib9/XQueryFont": "1,2",
+            "Xlib10/XReparentWindow": "1",
+            "Xlib11/ConfigureNotify": "1",
+            "Xlib11/ConfigureRequest": "1",
+            "Xlib11/CreateNotify": "1",
+            "Xlib11/DestroyNotify": "1,2",
+            "Xlib11/FocusIn": "1",
+            "Xlib11/FocusOut": "1,2",
+            "Xlib11/GraphicsExpose": "1",
+            "Xlib11/GravityNotify": "1,2",
+            "Xlib11/MapRequest": "1",
+            "Xlib11/PropertyNotify": "1",
+            "Xlib11/ReparentNotify": "1,2",
+            "Xlib11/ResizeRequest": "1",
+            "Xlib11/UnmapNotify": "1,2",
+            "Xlib12/XSendEvent": "1,6,7,8,16",
+        }.items():
+            selections.append((build / name, purposes))
         if args.config is None:
             args.config = source / "tetexec.cfg.in"
     if args.config is None:
@@ -64,7 +105,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, help="upstream xts5/tetexec.cfg.in or configured tetexec.cfg")
     parser.add_argument("--baseline", type=Path, nargs=2, metavar=("XTS_SRC", "XTS_BUILD"),
-                        help="run all Xproto tests, six Xlib tests and three event TPs")
+                        help="run the Xproto and Xlib regression baseline")
     parser.add_argument("--tp", action="append", nargs=2, default=[], metavar=("EXECUTABLE", "N[,N...]"),
                         help="run selected test purposes from an XTS executable (repeatable)")
     parser.add_argument("--output", type=Path, required=True)
@@ -83,12 +124,18 @@ def main():
     cfg.write_text(config)
     results = {}
     totals = Counter()
+    source = args.baseline[0] / "xts5" if args.baseline else args.config.parent
     for exe, selected in tests.items():
         command = [str(exe)]
         if selected:
             command.append(",".join(sorted(selected, key=int)))
         directory = out / exe.parent.name / exe.name
         directory.mkdir(parents=True, exist_ok=True)
+        # Pixel-validation binaries look up their upstream reference images in cwd.
+        for fixture in (source / exe.parent.name / exe.name).glob("a*.dat"):
+            target = directory / fixture.name
+            if target.resolve() != fixture.resolve():
+                shutil.copyfile(fixture, target)
         journal = directory / "tet_xres"
         journal.write_text("")
         env = dict(os.environ, TET_CONFIG=str(cfg), TET_RESFILE=str(journal))

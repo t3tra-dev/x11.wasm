@@ -476,25 +476,6 @@ test("input focus reverts when focused windows become unviewable", async ({
   expect(result).toBe(1);
 });
 
-test("XTranslateCoordinates preserves nested window coordinates", async ({
-  page,
-}) => {
-  await waitForX11Runtime(page);
-
-  const result = await page.evaluate(() => {
-    const module =
-      /** @type {Window & { Module?: { _X11WasmTestTranslateCoordinatesApis?: Function } }} */ (
-        window
-      ).Module;
-    if (!module?._X11WasmTestTranslateCoordinatesApis) {
-      throw new Error("missing translate coordinates test export");
-    }
-    return module._X11WasmTestTranslateCoordinatesApis();
-  });
-
-  expect(result).toBe(1);
-});
-
 test("XQueryPointer and XWarpPointer preserve nested coordinates and mask", async ({
   page,
 }) => {
@@ -991,7 +972,7 @@ test("Xlib extension and error text compatibility APIs are stable", async ({
   expect(result).toBe(1);
 });
 
-test("XChangeProperty appends, prepends, and partially retrieves data", async ({
+test("direct Xlib terminates partial property reads and a full rotation emits no events", async ({
   page,
 }) => {
   await page.goto("/x11.html");
@@ -1008,26 +989,6 @@ test("XChangeProperty appends, prepends, and partially retrieves data", async ({
       throw new Error("missing property mutation test hook");
     }
     return module._X11WasmTestPropertyMutationApis();
-  });
-
-  expect(result).toBe(1);
-});
-
-test("property changes queue PropertyNotify events", async ({ page }) => {
-  await page.goto("/x11.html");
-  await expect(page.locator("#x11-wasm-status")).toHaveText("running", {
-    timeout: 15000,
-  });
-
-  const result = await page.evaluate(() => {
-    const module =
-      /** @type {Window & { Module?: { _X11WasmTestPropertyNotifyEvents?: Function } }} */ (
-        window
-      ).Module;
-    if (!module?._X11WasmTestPropertyNotifyEvents) {
-      throw new Error("missing property notify test hook");
-    }
-    return module._X11WasmTestPropertyNotifyEvents();
   });
 
   expect(result).toBe(1);

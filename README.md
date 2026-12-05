@@ -27,6 +27,12 @@ union in `all_event_masks`. Select input explicitly on the root when needed.
 `XSync(dpy, True)` discards only that connection's queued events. Closing a
 connection releases its subscriptions and applies its resource close-down mode.
 
+Core font queries can read BDF metrics from the module's filesystem. Add the
+BDF files and a standard `fonts.dir` index under `/browser/fonts`, or select
+another directory with `XSetFontPath`. `XListFonts` uses the registered names,
+and `XQueryFont` returns the character metrics and properties for a font or GC.
+Text rendering uses browser fonts.
+
 ## Buffered Xlib and XCB clients
 
 Build the X11 server and the upstream client libraries with `make protocol-sdk`.
@@ -87,9 +93,14 @@ compiler. Set `XTS_SRC` and `XTS_BUILD` to the XTS source and build directories.
 make test-xts XTS_SRC="$XTS_SRC" XTS_BUILD="$XTS_BUILD"
 ```
 
-The baseline runs every Xproto test listed by the upstream test sources, all
-purposes in XFlush, XSync, XPending, XEventsQueued, XCreatePixmap and
-XGetGeometry, and TP1 of XSendEvent, ConfigureNotify and PropertyNotify.
+The baseline runs every upstream Xproto executable and selected Xlib purposes
+for window geometry and stacking, image transfer, fonts, properties, selections,
+GCs, event delivery and buffered requests. See the selectors in
+`tools/xts-results.py`. The runner copies the upstream pixel references into
+the test working directories. The adapter installs the XTS BDF fonts and sets
+`x11WasmImplicitWmState: false` so the tests start with no window-manager-owned
+`WM_STATE` property on newly mapped windows.
+
 `build/xts/results.json` records each TET result and `build/xts/wire-coverage.txt`
 contains the LLVM report. Individual journals, logs and the profile are under
 `build/xts/`.
@@ -109,10 +120,10 @@ node tools/xts-display.cjs --tcp \
 The Xproto harness requires the adapter's loopback TCP listener. The default
 transport for Xlib clients is a Unix socket in a private temporary directory.
 
-At XTS revision `6cf94400`, the baseline ran 417 purposes from 131 executables.
-TET recorded 292 PASS, 122 UNTESTED, 2 UNSUPPORTED and 1 NOTINUSE.
-LLVM recorded 1,704 of 1,882 lines (90.54%) and 1,253 of 1,456 branches
-(86.06%) across the seven `src/libX11/Wire*.c` files. In `WireEvents.c` it
+At XTS revision `6cf94400`, the baseline ran 488 purposes from 168 executables.
+TET recorded 363 PASS, 122 UNTESTED, 2 UNSUPPORTED and 1 NOTINUSE.
+LLVM recorded 1,721 of 1,882 lines (91.45%) and 1,277 of 1,456 branches
+(87.71%) across the seven `src/libX11/Wire*.c` files. In `WireEvents.c` it
 covered 284 of 292 lines (97.26%) and 545 of 556 branches (98.02%).
 
 ## Waiting for X events

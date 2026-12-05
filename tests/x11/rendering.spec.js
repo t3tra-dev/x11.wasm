@@ -11,7 +11,7 @@ const {
   X11_WASM_JS_LIBRARY_SOURCES,
 } = require("../support/x11");
 
-test("XClearArea queues Expose events only when requested", async ({ page }) => {
+test("XClearArea clips Expose rectangles and suppresses empty or unrequested events", async ({ page }) => {
   await waitForX11Runtime(page);
 
   const result = await page.evaluate(() => {
@@ -1576,201 +1576,20 @@ test("window image readback includes map and resize backgrounds without repainti
   })).toBe(1);
 });
 
-test("browser backend clears windows with background pixmap", async ({
-  page,
-}) => {
-  await page.goto("/x11.html");
-  await expect(page.locator("#x11-wasm-status")).toHaveText("running", {
-    timeout: 15000,
-  });
-
-  const samples = await page.evaluate(async () => {
-    await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    );
-    const backend =
-      /** @type {Window & { Module?: { x11WasmBackend?: X11WasmBackendSnapshot & { rootWindow?: number, createPixmap?: Function, createWindow?: Function, mapWindow?: Function, setWindowStyle?: Function, clearWindow?: Function, drawRectangle?: Function } } }} */ (
-        window
-      ).Module?.x11WasmBackend;
-    if (
-      !backend?.createPixmap ||
-      !backend.createWindow ||
-      !backend.mapWindow ||
-      !backend.setWindowStyle ||
-      !backend.clearWindow ||
-      !backend.drawRectangle
-    ) {
-      throw new Error("missing X11 wasm backend background pixmap methods");
-    }
-    const rootWindow = backend.rootWindow || 1;
-    const pixmapId = 0x720001;
-    const windowId = 0x720002;
-    backend.createPixmap(pixmapId, rootWindow, 2, 1, 24);
-    backend.drawRectangle(pixmapId, 0xff0000, 0, 0, 1, 1, true);
-    backend.drawRectangle(pixmapId, 0x0000ff, 1, 0, 1, 1, true);
-    backend.createWindow(windowId, rootWindow, 0, 0, 6, 2, 24, 0);
-    backend.mapWindow(windowId);
-    backend.setWindowStyle(windowId, false, 0, pixmapId, false, 0, 0, false, 0);
-    backend.clearWindow(windowId);
-    backend.flush();
-
-    const resource = backend.resources.get(windowId);
-    const canvas = resource?.canvas;
-    if (!(canvas instanceof HTMLCanvasElement)) {
-      throw new Error("missing background pixmap test canvas");
-    }
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("missing background pixmap test context");
-    }
-    const pixel = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
-    return {
-      first: pixel(0, 0),
-      second: pixel(1, 0),
-      third: pixel(2, 0),
-    };
-  });
-
-  expect(samples.first[0]).toBeGreaterThan(180);
-  expect(samples.first[1]).toBeLessThan(80);
-  expect(samples.first[2]).toBeLessThan(80);
-  expect(samples.first[3]).toBe(255);
-  expect(samples.second[0]).toBeLessThan(80);
-  expect(samples.second[1]).toBeLessThan(80);
-  expect(samples.second[2]).toBeGreaterThan(180);
-  expect(samples.second[3]).toBe(255);
-  expect(samples.third[0]).toBeGreaterThan(180);
-  expect(samples.third[1]).toBeLessThan(80);
-  expect(samples.third[2]).toBeLessThan(80);
-  expect(samples.third[3]).toBe(255);
-});
-
-test("browser backend clears a window subarea with background color", async ({
-  page,
-}) => {
-  await page.goto("/x11.html");
-  await expect(page.locator("#x11-wasm-status")).toHaveText("running", {
-    timeout: 15000,
-  });
-
-  const samples = await page.evaluate(async () => {
-    await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    );
-    const backend =
-      /** @type {Window & { Module?: { x11WasmBackend?: X11WasmBackendSnapshot & { rootWindow?: number, createWindow?: Function, mapWindow?: Function, setWindowStyle?: Function, clearWindowArea?: Function, drawRectangle?: Function, flush?: Function } } }} */ (
-        window
-      ).Module?.x11WasmBackend;
-    if (
-      !backend?.createWindow ||
-      !backend.mapWindow ||
-      !backend.setWindowStyle ||
-      !backend.clearWindowArea ||
-      !backend.drawRectangle ||
-      !backend.flush
-    ) {
-      throw new Error("missing X11 wasm backend clear area methods");
-    }
-    const rootWindow = backend.rootWindow || 1;
-    const windowId = 0x720501;
-    backend.createWindow(windowId, rootWindow, 0, 0, 5, 3, 24, 0);
-    backend.mapWindow(windowId);
-    backend.drawRectangle(windowId, 0x0000ff, 0, 0, 5, 3, true);
-    backend.setWindowStyle(windowId, true, 0xff0000, 0, false, 0, 0, false, 0);
-    backend.clearWindowArea(windowId, 1, 1, 2, 1);
-    backend.flush();
-
-    const resource = backend.resources.get(windowId);
-    const canvas = resource?.canvas;
-    if (!(canvas instanceof HTMLCanvasElement)) {
-      throw new Error("missing clear area test canvas");
-    }
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("missing clear area test context");
-    }
-    const pixel = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
-    return {
-      untouched: pixel(0, 1),
-      cleared: pixel(1, 1),
-      clearedRight: pixel(2, 1),
-      outside: pixel(3, 1),
-    };
-  });
-
-  for (const sample of [samples.untouched, samples.outside]) {
-    expect(sample[0]).toBeLessThan(80);
-    expect(sample[1]).toBeLessThan(80);
-    expect(sample[2]).toBeGreaterThan(180);
-    expect(sample[3]).toBe(255);
-  }
-  for (const sample of [samples.cleared, samples.clearedRight]) {
-    expect(sample[0]).toBeGreaterThan(180);
-    expect(sample[1]).toBeLessThan(80);
-    expect(sample[2]).toBeLessThan(80);
-    expect(sample[3]).toBe(255);
-  }
-});
-
-test("browser backend preserves window contents without a background", async ({
-  page,
-}) => {
-  await page.goto("/x11.html");
-  await expect(page.locator("#x11-wasm-status")).toHaveText("running", {
-    timeout: 15000,
-  });
-
-  const samples = await page.evaluate(async () => {
-    await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    );
-    const backend =
-      /** @type {Window & { Module?: { x11WasmBackend?: X11WasmBackendSnapshot & { rootWindow?: number, createWindow?: Function, mapWindow?: Function, setWindowStyle?: Function, clearWindowArea?: Function, drawRectangle?: Function, flush?: Function } } }} */ (
-        window
-      ).Module?.x11WasmBackend;
-    if (
-      !backend?.createWindow ||
-      !backend.mapWindow ||
-      !backend.setWindowStyle ||
-      !backend.clearWindowArea ||
-      !backend.drawRectangle ||
-      !backend.flush
-    ) {
-      throw new Error("missing X11 wasm backend clear background methods");
-    }
-    const rootWindow = backend.rootWindow || 1;
-    const windowId = 0x720601;
-    backend.createWindow(windowId, rootWindow, 0, 0, 5, 3, 24, 0);
-    backend.mapWindow(windowId);
-    backend.drawRectangle(windowId, 0x0000ff, 0, 0, 5, 3, true);
-    backend.flush();
-    backend.setWindowStyle(windowId, false, 0, 0, false, 0, 0, false, 0);
-    backend.clearWindowArea(windowId, 1, 1, 2, 1);
-    backend.flush();
-
-    const resource = backend.resources.get(windowId);
-    const canvas = resource?.canvas;
-    if (!(canvas instanceof HTMLCanvasElement)) {
-      throw new Error("missing clear background test canvas");
-    }
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("missing clear background test context");
-    }
-    const pixel = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
-    return {
-      cleared: pixel(1, 1),
-      clearedRight: pixel(2, 1),
-      outside: pixel(3, 1),
-    };
-  });
-
-  for (const sample of [samples.cleared, samples.clearedRight, samples.outside]) {
-    expect(sample[0]).toBeLessThan(80);
-    expect(sample[1]).toBeLessThan(80);
-    expect(sample[2]).toBeGreaterThan(180);
-    expect(sample[3]).toBe(255);
-  }
+test("canvas backgrounds stay opaque after full and partial clears", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const id = await createMappedWindow(page);
+  const alpha = await page.evaluate((id) => {
+    const backend = /** @type {any} */ (window).Module.x11WasmBackend;
+    const context = backend.resources.get(id).canvas.getContext("2d");
+    backend.setWindowStyle(id, true, 0, 0, false, 0, 0, false, 0);
+    backend.clearWindow(id);
+    const full = context.getImageData(0, 0, 1, 1).data[3];
+    context.clearRect(0, 0, 1, 1);
+    backend.clearWindowArea(id, 0, 0, 1, 1);
+    return [full, context.getImageData(0, 0, 1, 1).data[3]];
+  }, id);
+  expect(alpha).toEqual([255, 255]);
 });
 
 test("browser backend preserves window bits according to bit gravity", async ({

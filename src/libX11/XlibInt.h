@@ -1011,6 +1011,9 @@ int BrowserFontPatternHasWildcards(
 int BrowserFontPatternIsWildcard(
     const char *pattern,
     size_t patternLength);
+int BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int limit,
+        XFontStruct **metrics);
+XFontStruct *BrowserCopyFontMetrics(const XFontStruct *source, Font fid);
 int BrowserFontPatternMatches(
     const char *pattern,
     size_t patternLength,

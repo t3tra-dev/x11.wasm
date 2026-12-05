@@ -1,4 +1,5 @@
 #include "XlibInt.h"
+#include <sys/param.h>
 #include <X11/Xresource.h>
 
 typedef struct BrowserXrmEntry {
@@ -2568,7 +2569,7 @@ BrowserMapWindowResource(
     (void)X11WasmJsMapWindow(BrowserJsXId(window));
     if ((resourcePtr->parent == x11wasm_browserDisplay.rootWindow)
 	    && (resourcePtr->c_class == InputOutput)
-	    && !resourcePtr->atts.override_redirect) {
+	    && !resourcePtr->atts.override_redirect && X11WasmJsImplicitWmState()) {
 	BrowserSetWindowWmState(window,
 		BrowserInitialWmStateForMap(display, window));
     }
@@ -2655,10 +2656,10 @@ BrowserUnmapWindowResource(
     parentPtr = BrowserWindowParentResource(resourcePtr);
     visibilityRootPtr = (parentPtr != NULL) ? parentPtr : resourcePtr;
     BrowserCaptureVisibilitySnapshot(visibilityRootPtr, &visibilitySnapshot);
-    BrowserRevertInputFocusForUnviewableWindow(resourcePtr);
     resourcePtr->mapped = 0;
     (void)X11WasmJsUnmapWindow(BrowserJsXId(resourcePtr->id));
     (void)BrowserQueueUnmapNotify(resourcePtr, fromConfigure);
+    BrowserRevertInputFocusForUnviewableWindow(resourcePtr);
     BrowserRefreshVisibilityTree(visibilityRootPtr);
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
 	    (Window)resourcePtr->id);
@@ -5098,6 +5099,70 @@ BrowserXYPixmapPixelForPlaneMask(
     return packedPixel;
 }
 
+/* Composite mapped children in X stacking order, clipping at each parent.
+ * Browser chrome and CSS transforms are outside the X drawable. */
+static void
+BrowserReadWindowChildren(Display *display, X11WasmResource *parent,
+        XImage *image, int x, int y)
+{
+    for (X11WasmResource *child = parent->firstChildPtr; child; child = child->nextSiblingPtr) {
+        if (!child->mapped || child->c_class == InputOnly)
+            continue;
+        int border = child->borderWidth;
+        int cx = child->x + border, cy = child->y + border;
+        int left = MAX(x, child->x), top = MAX(y, child->y);
+        int right = MIN(x + image->width, cx + (int)child->width + border);
+        int bottom = MIN(y + image->height, cy + (int)child->height + border);
+        if (left >= right || top >= bottom)
+            continue;
+
+        if (border && (left < cx || top < cy ||
+                right > cx + (int)child->width || bottom > cy + (int)child->height)) {
+            unsigned long pixel;
+            Pixmap tile;
+            BrowserResolveWindowBorderStyle(child, NULL, &pixel, &tile);
+            X11WasmResource *pixmap = tile ? X11WasmFindResource(tile) : NULL;
+            XImage *pattern = pixmap ? XGetImage(display, tile, 0, 0,
+                    pixmap->width, pixmap->height, AllPlanes, ZPixmap) : NULL;
+            for (int py = top; py < bottom; py++) {
+                for (int px = left; px < right; px++) {
+                    if (px >= cx && px < cx + (int)child->width &&
+                            py >= cy && py < cy + (int)child->height)
+                        continue;
+                    if (pattern) {
+                        int tx = ((px - cx) % pattern->width + pattern->width) % pattern->width;
+                        int ty = ((py - cy) % pattern->height + pattern->height) % pattern->height;
+                        pixel = BrowserImageGetPixel(pattern, tx, ty);
+                    }
+                    BrowserImagePutPixel(image, px - x, py - y, pixel);
+                }
+            }
+            if (pattern) XDestroyImage(pattern);
+        }
+        left = MAX(left, cx);
+        top = MAX(top, cy);
+        right = MIN(right, cx + (int)child->width);
+        bottom = MIN(bottom, cy + (int)child->height);
+        if (left >= right || top >= bottom)
+            continue;
+        XImage *part = XGetImage(display, child->id, left - cx, top - cy,
+                right - left, bottom - top, AllPlanes, ZPixmap);
+        if (part) {
+            for (int row = 0; row < part->height; row++) {
+                if (part->bits_per_pixel == 32 && image->bits_per_pixel == 32) {
+                    memcpy(image->data + (top - y + row) * image->bytes_per_line + (left - x) * 4,
+                            part->data + row * part->bytes_per_line, part->width * 4);
+                } else {
+                    for (int col = 0; col < part->width; col++)
+                        BrowserImagePutPixel(image, left - x + col, top - y + row,
+                                BrowserImageGetPixel(part, col, row));
+                }
+            }
+            XDestroyImage(part);
+        }
+    }
+}
+
 XImage *
 XGetImage(
     Display *display,
@@ -5151,30 +5216,12 @@ XGetImage(
 	memset(imagePtr->data, 0, (unsigned int)dataLength);
 	imagePtr->obdata = (XPointer)imagePtr;
 	if (format == XYPixmap) {
-	    XImage *zImagePtr = XCreateImage(display,
-		    DefaultVisual(display, DefaultScreen(display)), drawableDepth,
-		    ZPixmap, 0, NULL, width, height, 32, 0);
+	    XImage *zImagePtr = XGetImage(display, drawable, x, y, width, height,
+                    AllPlanes, ZPixmap);
 	    unsigned int ix, iy;
-	    int zDataLength;
-
 	    if (zImagePtr == NULL) {
 		(void)XDestroyImage(imagePtr);
 		return NULL;
-	    }
-	    zDataLength = BrowserImageStorageLength(zImagePtr);
-	    if (zDataLength <= 0) {
-		(void)XDestroyImage(zImagePtr);
-		(void)XDestroyImage(imagePtr);
-		return NULL;
-	    }
-	    zImagePtr->data = (char *)ckalloc((unsigned int)zDataLength);
-	    memset(zImagePtr->data, 0, (unsigned int)zDataLength);
-	    zImagePtr->obdata = (XPointer)zImagePtr;
-	    if (!BrowserReadPixmapBacking(resourcePtr, zImagePtr, x, y, width,
-		    height)) {
-		(void)X11WasmJsGetImage(BrowserJsXId(drawable), x, y, width,
-			height, zImagePtr->data, zDataLength,
-			zImagePtr->bytes_per_line, zImagePtr->bits_per_pixel);
 	    }
 	    for (iy = 0; iy < height; iy++) {
 		for (ix = 0; ix < width; ix++) {
@@ -5188,12 +5235,12 @@ XGetImage(
 	    }
 	    (void)XDestroyImage(zImagePtr);
 	} else {
-	    if (!BrowserReadPixmapBacking(resourcePtr, imagePtr, x, y, width,
-		    height)) {
-		(void)X11WasmJsGetImage(BrowserJsXId(drawable), x, y, width,
-			height, imagePtr->data, dataLength,
-			imagePtr->bytes_per_line, imagePtr->bits_per_pixel);
-	    }
+	    if (!X11WasmJsGetImage(BrowserJsXId(drawable), x, y, width, height,
+                    imagePtr->data, dataLength, imagePtr->bytes_per_line, imagePtr->bits_per_pixel)) {
+                BrowserReadPixmapBacking(resourcePtr, imagePtr, x, y, width, height);
+            }
+	    if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW)
+                BrowserReadWindowChildren(display, resourcePtr, imagePtr, x, y);
 	    BrowserImageApplyPlaneMask(imagePtr, planeMask);
 	}
     }

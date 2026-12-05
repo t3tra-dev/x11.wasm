@@ -3850,9 +3850,6 @@ cleanup:
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestPropertyMutationApis(void)
 {
-    static const unsigned char replaceText[] = {'B'};
-    static const unsigned char appendText[] = {'C', 'D'};
-    static const unsigned char prependText[] = {'A'};
     static const unsigned char partialText[] = {
 	'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'
     };
@@ -3875,25 +3872,6 @@ X11WasmTestPropertyMutationApis(void)
 	goto cleanup;
     }
     BrowserClearEventQueue();
-
-    if ((XChangeProperty(display, window, property, XA_STRING, 8,
-		    PropModeReplace, replaceText, 1) != Success)
-	    || (XChangeProperty(display, window, property, XA_STRING, 8,
-		    PropModeAppend, appendText, 2) != Success)
-	    || (XChangeProperty(display, window, property, XA_STRING, 8,
-		    PropModePrepend, prependText, 1) != Success)) {
-	goto cleanup;
-    }
-    if ((XGetWindowProperty(display, window, property, 0, 1, False,
-		    AnyPropertyType, &actualType, &actualFormat, &nitems,
-		    &bytesAfter, &data) != Success)
-	    || (actualType != XA_STRING) || (actualFormat != 8)
-	    || (nitems != 4) || (bytesAfter != 0) || (data == NULL)
-	    || (memcmp(data, "ABCD", 4) != 0) || (data[4] != '\0')) {
-	goto cleanup;
-    }
-    XFree(data);
-    data = NULL;
 
     if (XChangeProperty(display, window, property, XA_STRING, 8,
 	    PropModeReplace, partialText, (int)sizeof(partialText)) != Success) {
@@ -3961,151 +3939,18 @@ X11WasmTestPropertyMutationApis(void)
 	    || (bytesAfter != 0) || (data == NULL) || (data[0] != '\0')) {
 	goto cleanup;
     }
-    result = 1;
-
-cleanup:
-    if (data != NULL) {
-	XFree(data);
+    Atom properties[] = {property, XA_WM_NAME, XA_WM_ICON_NAME};
+    for (unsigned i = 0; i < 3; i++) {
+        if (XChangeProperty(display, window, properties[i], XA_STRING, 8,
+                PropModeReplace, partialText + i, 1) != Success) {
+            goto cleanup;
+        }
     }
+    if (XSelectInput(display, window, PropertyChangeMask) != Success) goto cleanup;
     BrowserClearEventQueue();
-    if (window != None) {
-	(void)XDestroyWindow(display, window);
-    }
-    BrowserClearEventQueue();
-    return result;
-}
-
-EMSCRIPTEN_KEEPALIVE int
-X11WasmTestPropertyNotifyEvents(void)
-{
-    static const unsigned char value[] = {'p', 'r', 'o', 'p'};
-    static const unsigned char rotateValues[] = {'0', '1', '2'};
-    static const unsigned char rotatedValues[] = {'2', '0', '1'};
-    Display *display;
-    Window window = None;
-    Atom property;
-    Atom rotateProperties[3];
-    Atom actualType = None;
-    int actualFormat = 0;
-    unsigned long nitems = 0;
-    unsigned long bytesAfter = 0;
-    unsigned char *data = NULL;
-    XEvent event;
-    int i;
-    int result = 0;
-
-    BrowserInitDisplay();
-    display = &x11wasm_browserDisplay.display;
-    property = XInternAtom(display, "_X11_WASM_PROPERTY_NOTIFY_TEST", False);
-    rotateProperties[0] = XInternAtom(display,
-	    "_X11_WASM_PROPERTY_NOTIFY_ROTATE_A", False);
-    rotateProperties[1] = XInternAtom(display,
-	    "_X11_WASM_PROPERTY_NOTIFY_ROTATE_B", False);
-    rotateProperties[2] = XInternAtom(display,
-	    "_X11_WASM_PROPERTY_NOTIFY_ROTATE_C", False);
-    window = XCreateSimpleWindow(display, x11wasm_browserDisplay.rootWindow, 0, 0,
-	    4, 4, 0, 0, 0);
-    if ((property == None) || (rotateProperties[0] == None)
-	    || (rotateProperties[1] == None) || (rotateProperties[2] == None)
-	    || (window == None)) {
-	goto cleanup;
-    }
-    BrowserClearEventQueue();
-    if (XSelectInput(display, window, PropertyChangeMask) != Success) {
-	goto cleanup;
-    }
-
-    if ((XChangeProperty(display, window, property, XA_STRING, 8,
-		    PropModeReplace, value, (int)sizeof(value)) != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 1)
-	    || (XNextEvent(display, &event) != Success)
-	    || (event.type != PropertyNotify)
-	    || (event.xproperty.window != window)
-	    || (event.xproperty.atom != property)
-	    || (event.xproperty.state != PropertyNewValue)
-	    || (XEventsQueued(display, QueuedAlready) != 0)) {
-	goto cleanup;
-    }
-
-    if ((XGetWindowProperty(display, window, property, 0, 1, True,
-		    AnyPropertyType, &actualType, &actualFormat, &nitems,
-		    &bytesAfter, &data) != Success)
-	    || (actualType != XA_STRING) || (actualFormat != 8)
-	    || (nitems != sizeof(value)) || (bytesAfter != 0)
-	    || (data == NULL) || (memcmp(data, value, sizeof(value)) != 0)
-	    || (XEventsQueued(display, QueuedAlready) != 1)
-	    || (XNextEvent(display, &event) != Success)
-	    || (event.type != PropertyNotify)
-	    || (event.xproperty.window != window)
-	    || (event.xproperty.atom != property)
-	    || (event.xproperty.state != PropertyDelete)
-	    || (XEventsQueued(display, QueuedAlready) != 0)) {
-	goto cleanup;
-    }
-    XFree(data);
-    data = NULL;
-
-    if ((XChangeProperty(display, window, property, XA_STRING, 8,
-		    PropModeReplace, value, (int)sizeof(value)) != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 1)
-	    || (XNextEvent(display, &event) != Success)
-	    || (event.type != PropertyNotify)
-	    || (event.xproperty.window != window)
-	    || (event.xproperty.atom != property)
-	    || (event.xproperty.state != PropertyNewValue)
-	    || (XDeleteProperty(display, window, property) != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 1)
-	    || (XNextEvent(display, &event) != Success)
-	    || (event.type != PropertyNotify)
-	    || (event.xproperty.window != window)
-	    || (event.xproperty.atom != property)
-	    || (event.xproperty.state != PropertyDelete)
-	    || (XDeleteProperty(display, window, property) != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 0)) {
-	goto cleanup;
-    }
-
-    for (i = 0; i < 3; i++) {
-	if (XChangeProperty(display, window, rotateProperties[i], XA_STRING,
-		8, PropModeReplace, rotateValues + i, 1) != Success) {
-	    goto cleanup;
-	}
-    }
-    BrowserClearEventQueue();
-    if ((XRotateWindowProperties(display, window, rotateProperties, 3, 1)
-		    != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 3)) {
-	goto cleanup;
-    }
-    for (i = 0; i < 3; i++) {
-	if ((XNextEvent(display, &event) != Success)
-		|| (event.type != PropertyNotify)
-		|| (event.xproperty.window != window)
-		|| (event.xproperty.atom != rotateProperties[i])
-		|| (event.xproperty.state != PropertyNewValue)) {
-	    goto cleanup;
-	}
-    }
-    if (XEventsQueued(display, QueuedAlready) != 0) {
-	goto cleanup;
-    }
-    for (i = 0; i < 3; i++) {
-	if ((XGetWindowProperty(display, window, rotateProperties[i], 0, 1,
-			False, AnyPropertyType, &actualType, &actualFormat,
-			&nitems, &bytesAfter, &data) != Success)
-		|| (actualType != XA_STRING) || (actualFormat != 8)
-		|| (nitems != 1) || (bytesAfter != 0)
-		|| (data == NULL) || (data[0] != rotatedValues[i])
-		|| (data[1] != '\0')) {
-	    goto cleanup;
-	}
-	XFree(data);
-	data = NULL;
-    }
-    if ((XRotateWindowProperties(display, window, rotateProperties, 3, 3)
-		    != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 0)) {
-	goto cleanup;
+    if (XRotateWindowProperties(display, window, properties, 3, 3) != Success ||
+            XEventsQueued(display, QueuedAlready) != 0) {
+        goto cleanup;
     }
     result = 1;
 

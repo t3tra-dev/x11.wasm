@@ -43,8 +43,8 @@ async function bridge(page, socket, id) {
   }
 }
 
-async function main(command, args, tcp, profile) {
-  if (!command) throw new Error("Usage: node tools/xts-display.cjs [--tcp] [--profile FILE] COMMAND [ARG ...]");
+async function main(command, args, tcp, profile, fontDir) {
+  if (!command) throw new Error("Usage: node tools/xts-display.cjs [--tcp] [--profile FILE] [--font-dir DIR] COMMAND [ARG ...]");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "x11-"));
   let display = path.join(dir, "X0");
   const dist = path.resolve(__dirname, profile ? "../build/wire-coverage" : "../build/browser");
@@ -61,10 +61,27 @@ async function main(command, args, tcp, profile) {
     });
     await page.goto("http://x11.test/");
     await page.addScriptTag({url: "/x11-server.js"});
-    await page.evaluate(async () => {
-      window.server = await createX11Server();
+    const fonts = [];
+    if (fontDir) {
+      for (const file of (await fs.readdir(fontDir)).filter(name => name.endsWith(".bdf")).sort()) {
+        const contents = await fs.readFile(path.join(fontDir, file), "utf8");
+        const name = /^FONT (.+)$/m.exec(contents)?.[1]?.trim();
+        if (!name) throw new Error(`Missing FONT in ${file}`);
+        fonts.push({ file, contents, name });
+      }
+      if (!fonts.length) throw new Error(`No BDF fonts in ${fontDir}`);
+    }
+    await page.evaluate(async (fonts) => {
+      window.server = await createX11Server({ x11WasmImplicitWmState: false });
+      if (fonts.length) {
+        const fs = window.server.FS;
+        fs.mkdirTree("/browser/fonts");
+        for (const { file, contents } of fonts) fs.writeFile("/browser/fonts/" + file, contents);
+        fs.writeFile("/browser/fonts/fonts.dir", [fonts.length,
+          ...fonts.map(({ file, name }) => file + " " + name), ""].join("\n"));
+      }
       window.connections = new Map();
-    });
+    }, fonts);
     let next = 0;
     listener.on("connection", (socket) => {
       sockets.add(socket);
@@ -98,10 +115,12 @@ async function main(command, args, tcp, profile) {
   }
 }
 const args = process.argv.slice(2);
-let tcp = false, profile;
-while (args[0] === "--tcp" || args[0] === "--profile") {
-  if (args.shift() === "--tcp") tcp = true;
-  else profile = args.shift();
+let tcp = false, profile, fontDir;
+while (["--tcp", "--profile", "--font-dir"].includes(args[0])) {
+  const option = args.shift();
+  if (option === "--tcp") tcp = true;
+  else if (option === "--profile") profile = args.shift();
+  else fontDir = args.shift();
 }
-main(args.shift(), args, tcp, profile).then((code) => { process.exitCode = code; })
+main(args.shift(), args, tcp, profile, fontDir).then((code) => { process.exitCode = code; })
   .catch((error) => { console.error(error); process.exitCode = 1; });

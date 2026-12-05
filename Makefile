@@ -30,7 +30,7 @@ test-xts:
 	  { echo "Set XTS_SRC and XTS_BUILD to the XTS source and build directories" >&2; exit 1; }
 	$(NINJA) -f ninja/wire-coverage.ninja
 	mkdir -p build/xts
-	node tools/xts-display.cjs --tcp --profile build/xts/server.profraw \
+	node tools/xts-display.cjs --tcp --font-dir "$(XTS_SRC)/xts5/fonts" --profile build/xts/server.profraw \
 	  python3 tools/xts-results.py --baseline "$(XTS_SRC)" "$(XTS_BUILD)" --output build/xts
 	llvm-profdata merge -sparse build/xts/server.profraw -o build/xts/server.profdata
 	llvm-cov report build/wire-coverage/x11-server.wasm \

@@ -1937,19 +1937,25 @@ BrowserQueueGravityNotify(
     X11WasmResource *resourcePtr)
 {
     XEvent event;
+    int queued = 0;
 
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || !BrowserResourceWantsEvent(resourcePtr, StructureNotifyMask)) {
-	return 0;
+    if (resourcePtr == NULL || resourcePtr->type != X11_WASM_RESOURCE_WINDOW) {
+        return 0;
     }
-    BrowserSetCommonEventFields(&event, GravityNotify,
-	    (Window)resourcePtr->id, CurrentTime);
-    event.xgravity.event = (Window)resourcePtr->id;
-    event.xgravity.window = (Window)resourcePtr->id;
+    BrowserSetCommonEventFields(&event, GravityNotify, resourcePtr->id, CurrentTime);
+    event.xgravity.window = resourcePtr->id;
     event.xgravity.x = resourcePtr->x;
     event.xgravity.y = resourcePtr->y;
-    return BrowserQueueEvent(&event);
+    if (BrowserResourceWantsEvent(resourcePtr, StructureNotifyMask)) {
+        event.xgravity.event = resourcePtr->id;
+        queued += BrowserQueueEvent(&event);
+    }
+    X11WasmResource *parent = BrowserWindowParentResource(resourcePtr);
+    if (BrowserResourceWantsEvent(parent, SubstructureNotifyMask)) {
+        event.xgravity.event = parent->id;
+        queued += BrowserQueueEvent(&event);
+    }
+    return queued;
 }
 
 #define BROWSER_VISIBILITY_RECT_LIMIT 256

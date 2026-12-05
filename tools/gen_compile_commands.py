@@ -20,6 +20,7 @@ XLIB_SOURCES = [
     "Connection.c",
     "XlibInt.c",
     "StrKeysym.c",
+    "Bdf.c",
     "ImUtil.c",
     "OpenDis.c",
     "Region.c",

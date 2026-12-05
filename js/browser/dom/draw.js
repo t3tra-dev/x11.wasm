@@ -1743,12 +1743,12 @@
             }
           } else if (bitsPerPixel >= 8) {
             bytes[out] = Math.round((red + green + blue) / 3);
-          } else if (alpha !== 0 && (red !== 0 || green !== 0 || blue !== 0)) {
+          } else if (alpha !== 0 && (blue & 1) !== 0) {
             bytes[outByte] |= 1 << (out & 7);
           }
         }
       }
-      return 0;
+      return 1;
     }
   }));
 })(typeof globalThis !== "undefined" ? globalThis : window);
