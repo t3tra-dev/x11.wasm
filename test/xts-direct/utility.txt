@@ -32,7 +32,7 @@ Xlib17/IsPFKey 1 2
 Xlib17/Xpermalloc 1
 Xlib17/XCreateBitmapFromData 1 4
 Xlib17/XCreatePixmapFromBitmapData 1 2 5
-Xlib17/XSetRegion 1
+Xlib17/XSetRegion 1 2
 Xlib17/XOffsetRegion 1
 Xlib17/XPolygonRegion 1
 Xlib17/XFetchBuffer 1 2

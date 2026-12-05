@@ -5,6 +5,23 @@
 #include "pixels.h"
 #include "fonts.h"
 
+XImage *savimage(Display *, Drawable);
+Status compsavimage(Display *, Drawable, XImage *);
+const char *capstylename(int);
+const char *linestylename(int);
+const char *joinstylename(int);
+void setwidth(Display *, GC, unsigned int);
+void setlinestyle(Display *, GC, int);
+void setjoinstyle(Display *, GC, int);
+void setcapstyle(Display *, GC, int);
+int Errnum;
+Status checktile(Display *, Drawable, struct area *, int, int, Pixmap);
+
+static int checkclear(Display *display, Drawable drawable)
+{
+    return checkarea(display, drawable, NULL, W_BG, W_BG, CHECK_IN);
+}
+
 static const char *gcfunctionname(int function) {
     static const char *const names[] = {
         "GXclear", "GXand", "GXandReverse", "GXcopy", "GXandInverted", "GXnoop",

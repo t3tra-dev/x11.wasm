@@ -1,4 +1,5 @@
 #include "harness.h"
+#include <stdint.h>
 
 Display *opendisplay(void)
 {
@@ -126,6 +127,19 @@ Window badwin(Display *display)
     Window window = XCreateSimpleWindow(display, DRW(display), 0, 0, 5, 5, 0, 0, 0);
     XDestroyWindow(display, window);
     return window;
+}
+
+/* A freed client GC is no longer in the Wasm port's GC registry. */
+GC badgc(Display *display)
+{
+    GC gc = XCreateGC(display, DefaultRootWindow(display), 0, NULL);
+    if (!gc) {
+        delete("Could not create the GC to invalidate");
+        return NULL;
+    }
+    uintptr_t token = (uintptr_t)gc;
+    XFreeGC(display, gc);
+    return (GC)token;
 }
 
 Window iponlywin(Display *display)
