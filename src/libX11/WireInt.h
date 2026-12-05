@@ -45,6 +45,11 @@ char *WireString(const unsigned char *, size_t);
 void WireIDs(X11WasmWire *, const unsigned long *, unsigned, unsigned);
 int WireValues(X11WasmWire *, const unsigned char *, size_t, size_t, uint32_t, unsigned,
                uint32_t *);
+unsigned char *WireXIReply(X11WasmWire *, size_t);
+void WireXIStatus(X11WasmWire *, int);
+void WireXI(X11WasmWire *, const unsigned char *, size_t);
+void WireXIState(X11WasmWire *, const unsigned char *, size_t);
+void WireXISendEvent(X11WasmWire *, const unsigned char *, size_t);
 void WireFonts(X11WasmWire *, const unsigned char *, size_t);
 void WireColors(X11WasmWire *, const unsigned char *, size_t);
 void WireControl(X11WasmWire *, const unsigned char *, size_t);
