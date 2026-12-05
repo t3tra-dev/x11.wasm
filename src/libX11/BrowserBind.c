@@ -52,12 +52,13 @@ X11WasmResizeRoot(
     return BrowserResizeRoot(width, height, 1);
 }
 
-/* DOM input feeds the core device and its independently selectable XI
- * counterpart. Core-only requests (including XTEST) use the core helpers. */
-static int
-BrowserDOMKey(int type, unsigned keycode, unsigned keysym, unsigned state, int x, int y, Time time)
+/* Report physical key transitions even when the browser delivers committed
+ * text separately, or consumes the key in its IME or clipboard handling. */
+EMSCRIPTEN_KEEPALIVE int
+X11WasmQueueDeviceKey(int type, unsigned keycode, unsigned keysym, unsigned state, int x, int y, Time time)
 {
     if (type != KeyPress && type != KeyRelease) return 0;
+    BrowserInitDisplay();
     XID id = BrowserXiCoreKeyboard == BROWSER_XI_KEYBOARD ? BROWSER_XI_CORE_KEYBOARD : BROWSER_XI_KEYBOARD;
     int offset = type == KeyPress ? XI_DeviceKeyPress : XI_DeviceKeyRelease;
     return BrowserXIInput(id, BROWSER_XI_EVENT + offset, BrowserNormalizeKeycode(keycode, keysym),
@@ -75,11 +76,8 @@ X11WasmQueueKeyEventFields(
     int y,
     unsigned int time)
 {
-    BrowserInitDisplay();
-    if (time == CurrentTime) time = x11wasm_eventTime + 1;
-    int xi = BrowserDOMKey(type, keycode, keySym, state, x, y, time);
     return BrowserQueueKeyEventFields(type, window, keycode, keySym, state,
-            x, y, time, 0) || xi;
+	    x, y, time, 0);
 }
 
 EMSCRIPTEN_KEEPALIVE int
@@ -92,11 +90,8 @@ X11WasmQueueIMKeyEventFields(
     int y,
     unsigned int time)
 {
-    BrowserInitDisplay();
-    if (time == CurrentTime) time = x11wasm_eventTime + 1;
-    int xi = BrowserDOMKey(type, keycode, NoSymbol, state, x, y, time);
     return BrowserQueueKeyEventFields(type, window, keycode, NoSymbol, state,
-            x, y, time, 1) || xi;
+	    x, y, time, 1);
 }
 
 EMSCRIPTEN_KEEPALIVE int
@@ -684,51 +679,163 @@ X11WasmManagerCloseWindow(
 /* Frozen devices retain raw input. Window selection and coordinate
  * translation take place when input processing resumes under the then
  * active grab. A synthetic SendEvent never passes through this queue. */
-typedef struct BrowserPendingPointerInput {
-    int type;
-    Window window;
-    int detail;
-    unsigned int state;
-    int rootX, rootY;
-    Time time;
-    struct BrowserPendingPointerInput *next;
-} BrowserPendingPointerInput;
+typedef struct PendingInput {
+    BrowserGrabInput input;
+    uint64_t order;
+    struct PendingInput *next;
+} PendingInput;
+
+typedef struct {
+    PendingInput *head, *tail;
+    int step; /* SyncPointer, SyncKeyboard, SyncBoth, or -1 when disarmed. */
+    BrowserGrabInput trigger;
+} GrabDeviceState;
 
 enum { BrowserPointerWarp = -1 };
-static BrowserPendingPointerInput *pendingPointerHead, *pendingPointerTail;
-static int deliveringPendingPointer;
+static GrabDeviceState grabDevices[2] = {{.step = -1}, {.step = -1}};
+static uint64_t inputOrder;
+static int drainingInput;
+static Window replayWindow;
+
+static Display *
+GrabOwner(BrowserGrabDevice grab)
+{
+    return grab == BrowserKeyboardDevice ? x11wasm_browserDisplay.keyboardGrabClient
+            : x11wasm_browserDisplay.pointerGrabClient;
+}
+
+static int *
+GrabModeForDevice(BrowserGrabDevice grab, BrowserGrabDevice device)
+{
+    if (grab == BrowserKeyboardDevice) {
+        return device == BrowserKeyboardDevice ? &x11wasm_browserDisplay.keyboardGrabKeyboardMode
+                : &x11wasm_browserDisplay.keyboardGrabPointerMode;
+    }
+    return device == BrowserKeyboardDevice ? &x11wasm_browserDisplay.pointerGrabKeyboardMode
+            : &x11wasm_browserDisplay.pointerGrabPointerMode;
+}
 
 static int
-BrowserPointerIsFrozen(void)
+FrozenBy(BrowserGrabDevice device, Display *client)
 {
-    return (x11wasm_browserDisplay.pointerGrabClient
-		&& x11wasm_browserDisplay.pointerGrabPointerMode == GrabModeSync)
-	    || (x11wasm_browserDisplay.keyboardGrabClient
-		&& x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync);
+    for (int i = BrowserPointerDevice; i <= BrowserKeyboardDevice; i++) {
+        Display *owner = GrabOwner(i);
+        if (owner && (!client || owner == client) && *GrabModeForDevice(i, device) == GrabModeSync) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int
+BrowserHoldGrabInput(BrowserGrabDevice device, const BrowserGrabInput *input)
+{
+    if (!FrozenBy(device, NULL)) return 0;
+    GrabDeviceState *queue = &grabDevices[device];
+    PendingInput *pending = ckalloc(sizeof(*pending));
+    pending->input = *input;
+    if (!pending->input.time) pending->input.time = x11wasm_eventTime + 1;
+    if ((int32_t)(pending->input.time - x11wasm_eventTime) > 0) {
+        x11wasm_eventTime = pending->input.time;
+    }
+    pending->order = ++inputOrder;
+    pending->next = NULL;
+    if (queue->tail) queue->tail->next = pending;
+    else queue->head = pending;
+    queue->tail = pending;
+    return 1;
 }
 
 static int
 BrowserDeferPointerInput(int type, Window window, int detail, unsigned int state,
-	int x, int y, Time time)
+        int x, int y, Time time)
 {
-    if (!BrowserPointerIsFrozen()) return 0;
-    BrowserPendingPointerInput *input = ckalloc(sizeof(*input));
-    if (time == CurrentTime) time = x11wasm_eventTime + 1;
-    if ((int32_t)(time - x11wasm_eventTime) > 0) x11wasm_eventTime = time;
-    *input = (BrowserPendingPointerInput){type, window, detail, state, x, y, time, NULL};
-    if (pendingPointerTail) pendingPointerTail->next = input;
-    else pendingPointerHead = input;
-    pendingPointerTail = input;
-    return 1;
+    BrowserGrabInput input = {type, window, detail, state, x, y, time};
+    return BrowserHoldGrabInput(BrowserPointerDevice, &input);
 }
 
 int
 BrowserPhysicalPointerPosition(int *x, int *y)
 {
-    *x = pendingPointerTail ? pendingPointerTail->rootX : x11wasm_browserDisplay.pointerX;
-    *y = pendingPointerTail ? pendingPointerTail->rootY : x11wasm_browserDisplay.pointerY;
-    X11WasmResource *pending = pendingPointerTail ? BrowserWindowResource(pendingPointerTail->window) : NULL;
+    PendingInput *last = grabDevices[BrowserPointerDevice].tail;
+    *x = last ? last->input.rootX : x11wasm_browserDisplay.pointerX;
+    *y = last ? last->input.rootY : x11wasm_browserDisplay.pointerY;
+    X11WasmResource *pending = last ? BrowserWindowResource(last->input.window) : NULL;
     return pending ? pending->screen : x11wasm_browserDisplay.pointerScreen;
+}
+
+void
+BrowserResetGrabStep(BrowserGrabDevice device)
+{
+    grabDevices[device].trigger.type = 0;
+    grabDevices[device].step = -1;
+}
+
+static void
+ThawDevice(Display *client, BrowserGrabDevice device)
+{
+    for (int grab = BrowserPointerDevice; grab <= BrowserKeyboardDevice; grab++) {
+        if (GrabOwner(grab) == client) *GrabModeForDevice(grab, device) = GrabModeAsync;
+    }
+    if (GrabOwner(device) == client) grabDevices[device].trigger.type = 0;
+}
+
+int
+BrowserCoreFrozenBy(Display *client, int keyboard)
+{
+    return FrozenBy(keyboard ? BrowserKeyboardDevice : BrowserPointerDevice, client);
+}
+
+void
+BrowserCoreThawForXI(Display *client, int pointer, int keyboard)
+{
+    if (pointer) ThawDevice(client, BrowserPointerDevice);
+    if (keyboard) ThawDevice(client, BrowserKeyboardDevice);
+    BrowserSyncPointerGrabState();
+    BrowserSyncKeyboardGrabState();
+}
+
+void
+BrowserHoldInputProcessing(void)
+{
+    drainingInput++;
+}
+
+void
+BrowserReleaseInputProcessing(void)
+{
+    drainingInput--;
+    BrowserResumeGrabbedInput();
+}
+
+void
+BrowserGrabInputDelivered(BrowserGrabDevice device, const BrowserGrabInput *input, int delivered)
+{
+    Display *owner = GrabOwner(device);
+    if (!delivered || !owner) return;
+    GrabDeviceState *grab = &grabDevices[device];
+    if (grab->step >= 0) {
+        *GrabModeForDevice(device, device) = GrabModeSync;
+        if (grab->step == SyncBoth) {
+            BrowserGrabDevice other = device == BrowserPointerDevice ? BrowserKeyboardDevice : BrowserPointerDevice;
+            *GrabModeForDevice(device, other) = GrabModeSync;
+            if (GrabOwner(other) == owner) grabDevices[other].step = -1;
+        }
+        grab->step = -1;
+        BrowserSyncPointerGrabState();
+        BrowserSyncKeyboardGrabState();
+    }
+    if (*GrabModeForDevice(device, device) == GrabModeSync) {
+        grab->trigger = *input;
+        grab->trigger.testKey = 0; /* Replaying a delivered event must not toggle a modifier again. */
+        if (!grab->trigger.time) grab->trigger.time = x11wasm_eventTime;
+    }
+}
+
+int
+BrowserReplaySkipsGrab(Window grabWindow)
+{
+    return replayWindow && BrowserWindowInTree(replayWindow, grabWindow);
 }
 
 static void
@@ -749,38 +856,109 @@ BrowserQueuePointerWarp(Window root, int x, int y)
 	BrowserApplyPointerWarp(root, x, y, CurrentTime);
 }
 
-void
-BrowserResumePointerInput(void)
+static void
+DispatchGrabInput(const BrowserGrabInput *input)
 {
-    if (deliveringPendingPointer || !pendingPointerHead) return;
-    deliveringPendingPointer = 1;
+    switch (input->type) {
+    case BrowserPointerWarp:
+        BrowserApplyPointerWarp(input->window, input->rootX, input->rootY, input->time);
+        break;
+    case KeyPress:
+    case KeyRelease:
+        if (input->testKey) {
+            BrowserQueueTestKeyInput(input->type, input->window, input->detail,
+                    input->rootX, input->rootY, input->time);
+        } else if (input->pinned) {
+            BrowserQueueKeyEventFieldsAtWindow(input->type, input->window, input->detail,
+                    input->keysym, input->state, input->rootX, input->rootY, input->time, input->ime);
+        } else {
+            BrowserQueueKeyEventFields(input->type, input->window, input->detail,
+                    input->keysym, input->state, input->rootX, input->rootY, input->time, input->ime);
+        }
+        break;
+    case EnterNotify:
+    case LeaveNotify:
+        X11WasmQueueCrossingEvent(input->type, input->window, input->state,
+                input->rootX, input->rootY, input->time);
+        break;
+    case X11_WASM_BROWSER_WHEEL_EVENT:
+        X11WasmQueueWheelEvent(input->window, input->detail, input->state,
+                input->rootX, input->rootY, input->time);
+        break;
+    default:
+        BrowserQueueCorePointerInput(input->type, input->window, input->detail,
+                input->state, input->rootX, input->rootY, input->time);
+    }
+}
+
+void
+BrowserResumeGrabbedInput(void)
+{
+    if (drainingInput) return;
+    drainingInput++;
     Time now = x11wasm_eventTime;
-    while (pendingPointerHead && !BrowserPointerIsFrozen()) {
-	BrowserPendingPointerInput *input = pendingPointerHead;
-	pendingPointerHead = input->next;
-	if (!pendingPointerHead) pendingPointerTail = NULL;
-	switch (input->type) {
-	case BrowserPointerWarp:
-	    BrowserApplyPointerWarp(input->window, input->rootX, input->rootY, input->time);
-	    break;
-	case EnterNotify:
-	case LeaveNotify:
-	    (void)X11WasmQueueCrossingEvent(input->type, input->window, input->state,
-		    input->rootX, input->rootY, input->time);
-	    break;
-	case X11_WASM_BROWSER_WHEEL_EVENT:
-	    (void)X11WasmQueueWheelEvent(input->window, input->detail, input->state,
-		    input->rootX, input->rootY, input->time);
-	    break;
-	default:
-	    (void)BrowserQueueCorePointerInput(input->type, input->window, input->detail,
-		    input->state, input->rootX, input->rootY, input->time);
-	    break;
-	}
-	ckfree(input);
+    for (;;) {
+        GrabDeviceState *next = NULL;
+        for (int i = BrowserPointerDevice; i <= BrowserKeyboardDevice; i++) {
+            GrabDeviceState *queue = &grabDevices[i];
+            if (queue->head && !FrozenBy(i, NULL)
+                    && (!next || queue->head->order < next->head->order)) {
+                next = queue;
+            }
+        }
+        if (!next) break;
+        PendingInput *entry = next->head;
+        next->head = entry->next;
+        if (!next->head) next->tail = NULL;
+        DispatchGrabInput(&entry->input);
+        ckfree(entry);
     }
     if ((int32_t)(now - x11wasm_eventTime) > 0) x11wasm_eventTime = now;
-    deliveringPendingPointer = 0;
+    drainingInput--;
+}
+
+void
+BrowserAllowGrabbedInput(Display *client, int mode)
+{
+    if (mode == SyncBoth || mode == AsyncBoth) {
+        if (!FrozenBy(BrowserPointerDevice, client) || !FrozenBy(BrowserKeyboardDevice, client)) return;
+        for (int i = BrowserPointerDevice; i <= BrowserKeyboardDevice; i++) {
+            ThawDevice(client, i);
+            if (GrabOwner(i) == client) grabDevices[i].step = mode == SyncBoth ? SyncBoth : -1;
+        }
+    } else {
+        BrowserGrabDevice device = (mode == AsyncKeyboard || mode == SyncKeyboard || mode == ReplayKeyboard)
+                ? BrowserKeyboardDevice : BrowserPointerDevice;
+        if (!FrozenBy(device, client)) return;
+        if (mode != AsyncKeyboard && mode != AsyncPointer && GrabOwner(device) != client) return;
+        GrabDeviceState *grab = &grabDevices[device];
+        if (mode == ReplayPointer || mode == ReplayKeyboard) {
+            if (!grab->trigger.type || *GrabModeForDevice(device, device) != GrabModeSync) return;
+            BrowserGrabInput input = grab->trigger;
+            Window released = device == BrowserPointerDevice ? x11wasm_browserDisplay.pointerGrabWindow
+                    : x11wasm_browserDisplay.keyboardGrabWindow;
+            Time now = x11wasm_eventTime;
+            drainingInput++;
+            ThawDevice(client, device);
+            if (device == BrowserPointerDevice) {
+                x11wasm_browserDisplay.pointerCaptureWindow = None;
+                BrowserDeactivatePointerGrab();
+            } else {
+                BrowserDeactivateKeyboardGrab();
+            }
+            replayWindow = released;
+            DispatchGrabInput(&input);
+            replayWindow = None;
+            if ((int32_t)(now - x11wasm_eventTime) > 0) x11wasm_eventTime = now;
+            drainingInput--;
+        } else {
+            ThawDevice(client, device);
+            if (GrabOwner(device) == client) grab->step = mode == SyncPointer || mode == SyncKeyboard ? mode : -1;
+        }
+    }
+    BrowserSyncPointerGrabState();
+    BrowserSyncKeyboardGrabState();
+    BrowserResumeGrabbedInput();
 }
 
 static void
@@ -847,9 +1025,11 @@ unsigned int BrowserPhysicalInputState(void)
                 & BrowserPointerButtonMask(BrowserMappedPointerButton(button)))
             state |= BrowserPointerButtonMask(button);
     }
-    for (BrowserPendingPointerInput *p = pendingPointerHead; p; p = p->next) {
-        if (p->type == ButtonPress || p->type == ButtonRelease)
-            state = BrowserPointerPostStateForButtonEvent(p->type, p->detail, p->state);
+    for (PendingInput *p = grabDevices[BrowserPointerDevice].head; p; p = p->next) {
+        BrowserGrabInput *input = &p->input;
+        if (input->type == ButtonPress || input->type == ButtonRelease) {
+            state = BrowserPointerPostStateForButtonEvent(input->type, input->detail, input->state);
+        }
     }
     return state;
 }
@@ -907,7 +1087,7 @@ BrowserQueuePointerEventFieldsWithState(
     int rootX = x;
     int rootY = y;
     int queued;
-    int hasPointerGrab;
+    int hasPointerGrab, activated = 0;
     long eventMask;
 
     if ((type != ButtonPress) && (type != ButtonRelease)
@@ -935,7 +1115,7 @@ BrowserQueuePointerEventFieldsWithState(
     if (type == ButtonPress) {
 	Window passiveWindow = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
 
-	(void)BrowserActivatePassiveButtonGrab(passiveWindow, button, state,
+	activated = BrowserActivatePassiveButtonGrab(passiveWindow, button, state,
 		(Time)time);
     }
     target = BrowserResolvePointerEventWindow((Window)window, &x, &y);
@@ -971,7 +1151,7 @@ BrowserQueuePointerEventFieldsWithState(
 	x11wasm_browserDisplay.pointerCaptureWindow = None;
 	BrowserSyncPointerState();
     }
-    if (!BrowserPointerGrabAllowsEvent(&event)) {
+    if (!activated && !BrowserPointerGrabAllowsEvent(&event)) {
 	if (type == ButtonRelease) {
 	    BrowserReleasePassivePointerGrabIfIdle(
 		    pointerState);
@@ -986,7 +1166,7 @@ BrowserQueuePointerEventFieldsWithState(
                     x11wasm_browserDisplay.pointerGrabClient);
     if ((deliveryTarget == None) && hasPointerGrab
 	    && x11wasm_browserDisplay.pointerGrabOwnerEvents
-	    && ((x11wasm_browserDisplay.pointerGrabEventMask & eventMask) != 0)) {
+	    && (activated || (x11wasm_browserDisplay.pointerGrabEventMask & eventMask) != 0)) {
 	deliveryTarget = x11wasm_browserDisplay.pointerGrabWindow;
     }
     if (deliveryTarget == None) {
@@ -1109,6 +1289,7 @@ BrowserQueueCorePointerInput(
 	return 0;
     }
     BrowserInitDisplay();
+    if (!time) time = x11wasm_eventTime + 1;
     if (BrowserDeferPointerInput(type, window, button, state, x, y, time)) return 1;
     mappedState = BrowserMappedPointerState(state);
     if (type == MotionNotify) {
@@ -1123,8 +1304,13 @@ BrowserQueueCorePointerInput(
 		x, y, time, 1);
 	return 0;
     }
-    return BrowserQueuePointerEventFieldsWithState(type, window, mappedButton,
-	    mappedState, pointerState, x, y, time, 1);
+    BrowserHoldInputProcessing();
+    int queued = BrowserQueuePointerEventFieldsWithState(type, window, mappedButton,
+            mappedState, pointerState, x, y, time, 1);
+    BrowserGrabInput input = {type, window, (int)button, state, x, y, time};
+    BrowserGrabInputDelivered(BrowserPointerDevice, &input, queued);
+    BrowserReleaseInputProcessing();
+    return queued;
 }
 
 static int

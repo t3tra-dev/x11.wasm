@@ -1713,7 +1713,8 @@ BrowserQueueKeyEventFieldsToTarget(
     int y,
     unsigned int time,
     int imeControl,
-    int forceWindow)
+    int forceWindow,
+    int testKey)
 {
     XEvent event;
     Window target;
@@ -1729,12 +1730,21 @@ BrowserQueueKeyEventFieldsToTarget(
     if ((type != KeyPress) && (type != KeyRelease)) {
 	return 0;
     }
+    if (!time) time = x11wasm_eventTime + 1;
+    if (testKey) state = x11wasm_browserDisplay.pointerState;
+    BrowserGrabInput input = {type, window, (int)keycode, state, x, y, time, keySym,
+            imeControl, forceWindow, testKey};
+    if (BrowserHoldGrabInput(BrowserKeyboardDevice, &input)) return 1;
+    BrowserHoldInputProcessing();
     BrowserResetScreenSaverForInput();
     resolvedKeycode = BrowserNormalizeKeycode(keycode, resolvedKeySym);
     target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
 	    : BrowserResolveKeyEventWindow((Window)window);
     if (type == KeyPress) {
-	(void)BrowserActivatePassiveKeyGrab(target, resolvedKeycode, state,
+        Window focus = BrowserGetFocusWindow();
+        Window pointer = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
+        Window source = BrowserWindowInTree(pointer, focus) ? pointer : focus;
+	(void)BrowserActivatePassiveKeyGrab(forceWindow ? window : source, resolvedKeycode, state,
 		(Time)time);
 	target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
 		: BrowserResolveKeyEventWindow((Window)window);
@@ -1758,7 +1768,9 @@ BrowserQueueKeyEventFieldsToTarget(
     }
     event.xkey.keycode = resolvedKeycode;
     event.xkey.same_screen = True;
+    Bool wasDown = testKey && BrowserKeycodeIsDown(resolvedKeycode, x11wasm_browserDisplay.keymap);
     BrowserUpdateKeymapState(resolvedKeycode, type == KeyPress);
+    if (testKey) BrowserApplyTestModifier(resolvedKeycode, type == KeyPress, wasDown);
     forceTarget = BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
 	    && !x11wasm_browserDisplay.keyboardGrabOwnerEvents;
     deliveryTarget = forceTarget ? target
@@ -1770,6 +1782,7 @@ BrowserQueueKeyEventFieldsToTarget(
 	if (type == KeyRelease) {
 	    BrowserReleasePassiveKeyboardGrabIfIdle();
 	}
+	BrowserReleaseInputProcessing();
 	return 0;
     }
     if (deliveryTarget != target) {
@@ -1786,6 +1799,8 @@ BrowserQueueKeyEventFieldsToTarget(
     if (type == KeyRelease) {
 	BrowserReleasePassiveKeyboardGrabIfIdle();
     }
+    BrowserGrabInputDelivered(BrowserKeyboardDevice, &input, queued);
+    BrowserReleaseInputProcessing();
     return queued;
 }
 
@@ -1802,7 +1817,7 @@ BrowserQueueKeyEventFields(
     int imeControl)
 {
     return BrowserQueueKeyEventFieldsToTarget(type, window, keycode, keySym,
-	    state, x, y, time, imeControl, 0);
+	    state, x, y, time, imeControl, 0, 0);
 }
 
 int
@@ -1818,5 +1833,13 @@ BrowserQueueKeyEventFieldsAtWindow(
     int imeControl)
 {
     return BrowserQueueKeyEventFieldsToTarget(type, window, keycode, keySym,
-	    state, x, y, time, imeControl, 1);
+	    state, x, y, time, imeControl, 1, 0);
+}
+
+
+int
+BrowserQueueTestKeyInput(int type, Window window, KeyCode key, int x, int y, Time time)
+{
+    return BrowserQueueKeyEventFieldsToTarget(type, window, key, NoSymbol,
+            0, x, y, time, 0, 0, 1);
 }

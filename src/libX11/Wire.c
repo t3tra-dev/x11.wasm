@@ -392,7 +392,7 @@ EMSCRIPTEN_KEEPALIVE int X11WasmWireWrite(X11WasmWire *w, const void *data, size
     if (!w || !w->display || w->failed || (!data && length))
         return 0;
     const unsigned char *bytes = data;
-    while (length && !w->failed && w->display) {
+    for (;;) {
         /* Inspect headers and discard rejected frames incrementally, including
          * when the transport supplies their entire payload in one write. */
         size_t chunk = length > 65536 ? 65536 : length;
@@ -401,6 +401,7 @@ EMSCRIPTEN_KEEPALIVE int X11WasmWireWrite(X11WasmWire *w, const void *data, size
             return 0;
         }
         WireServiceConnections();
+        if (length == chunk || w->failed || !w->display) break;
         bytes += chunk;
         length -= chunk;
     }

@@ -581,11 +581,33 @@ int BrowserQueuePointerEventFields(
     unsigned int time,
     int resetScreenSaver);
 unsigned int BrowserPhysicalInputState(void);
-int BrowserKeycodeIsDown(KeyCode);
+int BrowserKeycodeIsDown(KeyCode, const char down[32]);
 void BrowserApplyTestModifier(KeyCode, Bool, Bool);
 int BrowserPhysicalPointerPosition(int *x, int *y);
 void BrowserQueuePointerWarp(Window root, int x, int y);
-void BrowserResumePointerInput(void);
+typedef enum { BrowserPointerDevice, BrowserKeyboardDevice } BrowserGrabDevice;
+typedef struct {
+    int type;
+    Window window;
+    int detail;
+    unsigned int state;
+    int rootX, rootY;
+    Time time;
+    KeySym keysym;
+    int ime, pinned, testKey;
+} BrowserGrabInput;
+int BrowserHoldGrabInput(BrowserGrabDevice, const BrowserGrabInput *);
+void BrowserGrabInputDelivered(BrowserGrabDevice, const BrowserGrabInput *, int);
+void BrowserResetGrabStep(BrowserGrabDevice);
+int BrowserQueueTestKeyInput(int, Window, KeyCode, int, int, Time);
+void BrowserResumeGrabbedInput(void);
+void BrowserHoldInputProcessing(void);
+void BrowserReleaseInputProcessing(void);
+int BrowserCoreFrozenBy(Display *, int keyboard);
+void BrowserCoreThawForXI(Display *, int pointer, int keyboard);
+void BrowserAllowGrabbedInput(Display *, int);
+int BrowserReplaySkipsGrab(Window);
+void BrowserDeactivateKeyboardGrab(void);
 void BrowserQueueGrabCrossing(Window from, Window to, Time time, int mode);
 int BrowserQueuePointerCrossingEvents(
     unsigned int state,
