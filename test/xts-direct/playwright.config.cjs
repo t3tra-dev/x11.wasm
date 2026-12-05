@@ -9,5 +9,10 @@ module.exports = defineConfig({
   workers: 4,
   outputDir: path.join(output, "traces"),
   reporter: [["list"], ["json", { outputFile: path.join(output, "results.json") }]],
-  use: { browserName: "chromium", trace: "retain-on-failure" },
+  use: {
+    browserName: "chromium",
+    // Each page loads a Wasm executable. Preserve failure actions and screenshots
+    // without archiving the executable as a network resource for every purpose.
+    trace: { mode: "retain-on-failure", snapshots: false },
+  },
 });
