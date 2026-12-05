@@ -445,6 +445,20 @@ void WireDispatch(X11WasmWire *w, const unsigned char *p, size_t n)
         WireXTest(w, p, n);
         return;
     }
+    if (p[0] == X11_WASM_BIG_REQUESTS_MAJOR_OPCODE) {
+        if (p[1] != 0) {
+            WireError(w, BadRequest, 0);
+        } else if (n != 4) {
+            WireError(w, BadLength, 0);
+        } else {
+            unsigned char *reply = WireReply(w, 0);
+            if (reply) {
+                w->bigRequests = 1;
+                WirePut32(w, reply + 8, X11_WASM_EXTENDED_MAX_REQUEST_SIZE);
+            }
+        }
+        return;
+    }
     int bytes = p[0] < 128 ? requestBytes[p[0]] : 0;
     if (!bytes) {
         WireError(w, BadRequest, 0);
