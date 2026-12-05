@@ -27,6 +27,7 @@ x11wasm_objs = $
   $x11wasm_builddir/Bitmap.o $
   $x11wasm_builddir/ImUtil.o $
   $x11wasm_builddir/OpenDis.o $
+  $x11wasm_builddir/Shape.o $
   $x11wasm_builddir/Region.o $
   $x11wasm_builddir/Window.o $
   $x11wasm_builddir/Prop.o $
@@ -84,6 +85,9 @@ build $x11wasm_xlib_common_deps: phony $
   $x11wasm_root/include/X11/Xresource.h $
   $x11wasm_root/include/X11/Xutil.h $
   $x11wasm_root/include/X11/cursorfont.h $
+  $x11wasm_root/include/X11/extensions/shape.h $
+  $x11wasm_root/include/X11/extensions/shapeconst.h $
+  $x11wasm_root/include/X11/extensions/shapeproto.h $
   $x11wasm_root/include/X11/extensions/saver.h $
   $x11wasm_root/include/X11/extensions/scrnsaver.h $
   $x11wasm_root/include/X11/keysym.h $
@@ -111,6 +115,7 @@ build $x11wasm_xlib_objects: phony $
   $x11wasm_builddir/Bitmap.o $
   $x11wasm_builddir/ImUtil.o $
   $x11wasm_builddir/OpenDis.o $
+  $x11wasm_builddir/Shape.o $
   $x11wasm_builddir/Region.o $
   $x11wasm_builddir/Window.o $
   $x11wasm_builddir/Prop.o $
@@ -179,6 +184,7 @@ build $x11wasm_builddir/Bdf.o: x11wasm_compile_c $x11wasm_root/src/libX11/Bdf.c 
 build $x11wasm_builddir/Bitmap.o: x11wasm_compile_c $x11wasm_root/src/libX11/Bitmap.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/ImUtil.o: x11wasm_compile_c $x11wasm_root/src/libX11/ImUtil.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/OpenDis.o: x11wasm_compile_c $x11wasm_root/src/libX11/OpenDis.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/Shape.o: x11wasm_compile_c $x11wasm_root/src/libX11/Shape.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Region.o: x11wasm_compile_c $x11wasm_root/src/libX11/Region.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Window.o: x11wasm_compile_c $x11wasm_root/src/libX11/Window.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Prop.o: x11wasm_compile_c $x11wasm_root/src/libX11/Prop.c | $x11wasm_xlib_common_deps

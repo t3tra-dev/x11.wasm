@@ -352,6 +352,7 @@ BrowserCloseConnection(BrowserClient *client)
     CloseSaveSet(client);
     BrowserApplyCloseDownMode(client->id, client->closeMode);
     for (X11WasmResource *r = x11wasm_browserDisplay.resourceList; r; r = r->nextPtr) {
+        BrowserForgetShapeSelection(r, client);
         if (BrowserClientMask(r, client)) {
             BrowserSelectMask(display, r, NoEventMask);
             BrowserSyncWindowEventMask(r);
