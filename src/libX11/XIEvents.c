@@ -1,5 +1,6 @@
 #include "XIEvents.h"
 #include "XIDevice.h"
+#include "XIGrabs.h"
 
 #define EVENT_BIT(offset) (1u << (offset))
 #define CLASS_BIT(value) (1u << (16 + (value)))
@@ -232,6 +233,17 @@ void BrowserXICloseInputDevice(Display *display, XID id) { CleanupInput(display,
 void BrowserXICloseInputClient(Display *display) { CleanupInput(display, 0, None, False); }
 void BrowserXIDestroyInputWindow(Window window) { CleanupInput(NULL, 0, window, True); }
 void BrowserXIUnmapInputWindow(Window window) { BrowserXICleanupGrabs(NULL, 0, window, False); }
+
+void
+BrowserXIResetInput(void)
+{
+    while (selections) {
+        XiSelection *s = selections;
+        selections = s->next;
+        ckfree(s);
+    }
+    BrowserXIResetGrabs();
+}
 
 Window
 BrowserXIEventTarget(const XiRawInput *input, Window *limit)
