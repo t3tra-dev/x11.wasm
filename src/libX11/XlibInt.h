@@ -599,6 +599,11 @@ void BrowserApplyGCClip(
     Drawable drawable);
 void BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY);
 X11WasmResource *BrowserPointDrawable(X11WasmResource *window, int *x, int *y);
+X11WasmResource *BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y,
+        int *width, int *height);
+void BrowserApplyGCStyleAt(GC gc, int offsetX, int offsetY);
+void BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
+        int x, int y, unsigned int width, unsigned int height);
 void BrowserApplyGCStyle(
     GC gc);
 void BrowserReplaceGCReference(X11WasmResource **slot, X11WasmResource *resource);

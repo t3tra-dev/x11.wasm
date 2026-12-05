@@ -557,6 +557,47 @@ BrowserStrokeCap(StrokeRaster *raster, StrokePoint p, StrokePoint direction,
     return BrowserStrokePolygon(raster, corners, 4);
 }
 
+/* Draw using the caller's active GC style and clip. IncludeInferiors uses
+ * the backing surface of the topmost visible InputOutput child at each
+ * point, while clip masks and patterns keep the original drawable origin. */
+void
+BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
+        int x, int y, unsigned int width, unsigned int height)
+{
+    if (!gc || gc->subwindow_mode != IncludeInferiors || !resource->firstChildPtr) {
+        X11WasmJsDrawRectangle(BrowserJsXId(resource->id), pixel, x, y, width, height, 1);
+        return;
+    }
+    int left = x < 0 ? 0 : x, top = y < 0 ? 0 : y;
+    int64_t right = (int64_t)x + width, bottom = (int64_t)y + height;
+    if (right > resource->width) right = resource->width;
+    if (bottom > resource->height) bottom = resource->height;
+    for (int row = top; row < bottom && left < right;) {
+        /* All horizontal runs in this band have the same stacking until
+         * the first vertical boundary reached by any run. */
+        int band = (int)bottom - row;
+        for (int col = left; col < right && band > 1;) {
+            int tx = col, ty = row, run = (int)right - col;
+            BrowserDrawableRectangle(resource, &tx, &ty, &run, &band);
+            col += run;
+        }
+        for (int col = left; col < right;) {
+            int tx = col, ty = row, run = (int)right - col;
+            X11WasmResource *target = BrowserDrawableRectangle(resource, &tx, &ty, &run, NULL);
+            if (target) {
+                BrowserApplyGCStyleAt(gc, tx - col, ty - row);
+                BrowserApplyGCClipAt(gc, target->id, tx - col, ty - row);
+                X11WasmJsDrawRectangle(BrowserJsXId(target->id), pixel, tx, ty, run, band, 1);
+                if (target != resource) BrowserMarkResourceDamage(target, tx, ty, run, band);
+            }
+            col += run;
+        }
+        row += band;
+    }
+    BrowserApplyGCStyle(gc);
+    BrowserApplyGCClip(gc, resource->id);
+}
+
 static int
 BrowserPaintStroke(StrokeRaster *raster, X11WasmResource *resource, GC gc)
 {
@@ -589,8 +630,8 @@ BrowserPaintStroke(StrokeRaster *raster, X11WasmResource *resource, GC gc)
                 int begin = x++;
                 while (x < span.right && row[x] == row[begin]) ++x;
                 if (row[begin] != 2)
-                    X11WasmJsDrawRectangle(BrowserJsXId(resource->id), colors[row[begin]],
-                                           begin, span.y, x - begin, 1, 1);
+                    BrowserPaintFilledRectangle(resource, gc, colors[row[begin]],
+                                                begin, span.y, x - begin, 1);
             }
         } else {
             while (i < raster->count && raster->spans[i].y == span.y &&
@@ -598,8 +639,8 @@ BrowserPaintStroke(StrokeRaster *raster, X11WasmResource *resource, GC gc)
                 if (raster->spans[i].right > span.right) span.right = raster->spans[i].right;
                 ++i;
             }
-            X11WasmJsDrawRectangle(BrowserJsXId(resource->id), gc->foreground,
-                                   span.left, span.y, span.right - span.left, 1, 1);
+            BrowserPaintFilledRectangle(resource, gc, gc->foreground,
+                                       span.left, span.y, span.right - span.left, 1);
         }
         if (span.left < left) left = span.left;
         if (span.right > right) right = span.right;
@@ -815,8 +856,8 @@ BrowserDrawLine(
             }
         }
         if (!omitLast || x1 != x2 || y1 != y2)
-            X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
-                    x, y, width, height, 1);
+            BrowserPaintFilledRectangle(resourcePtr, gc, BrowserGCPixel(gc),
+                    x, y, width, height);
     } else if (!gc || (gc->line_width == 0 && gc->line_style == LineSolid)) {
         /* A thin line visits one device pixel for each step on its major
          * axis. Clip the iteration range before rasterizing off-screen lines. */
@@ -837,8 +878,8 @@ BrowserDrawLine(
             int a = (int)(start + step * i);
             int b = (int)((xMajor ? y1 : x1) + minorStep * (int64_t)offset);
             if (b >= 0 && (unsigned)b < (xMajor ? resourcePtr->height : resourcePtr->width))
-                X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
-                                       xMajor ? a : b, xMajor ? b : a, 1, 1, 1);
+                BrowserPaintFilledRectangle(resourcePtr, gc, BrowserGCPixel(gc),
+                                       xMajor ? a : b, xMajor ? b : a, 1, 1);
         }
     } else {
         X11WasmJsDrawLine(BrowserJsXId(drawable), BrowserGCPixel(gc), x1, y1, x2, y2);
@@ -1247,8 +1288,7 @@ BrowserFillRectangle(
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
-	    x, y, width, height, 1);
+    BrowserPaintFilledRectangle(resourcePtr, gc, BrowserGCPixel(gc), x, y, width, height);
     BrowserMarkResourceDamage(resourcePtr, x, y, width, height);
     return 1;
 }
