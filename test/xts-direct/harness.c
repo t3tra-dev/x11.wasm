@@ -30,6 +30,17 @@ static int received_result;
 static int deleted;
 static XErrorEvent last_error;
 
+char *tet_getvar(const char *name)
+{
+    if (strcmp(name, "XT_ALT_SCREEN") == 0) {
+        static char number[16];
+        if (config.alt_screen < 0) return "UNSUPPORTED";
+        snprintf(number, sizeof(number), "%d", config.alt_screen);
+        return number;
+    }
+    return NULL;
+}
+
 void tet_result(int code)
 {
     /* A later PASS cannot hide a failure or an unmet prerequisite. */
