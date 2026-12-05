@@ -19,6 +19,12 @@ typedef struct {
     unsigned int motionNext, motionCount;
 } DeviceState;
 
+typedef struct {
+    XButtonState buttons;
+    XValuatorState axes;
+    int values[BrowserXIAxes];
+} PointerStateReply;
+
 static int coreAxes[2] = {0, 1};
 static DeviceState devices[BROWSER_XI_KEYBOARD + 1];
 
@@ -205,8 +211,7 @@ XQueryDeviceState(Display *d, XDevice *dev)
     int pointer;
     if (!s) return NULL;
     pointer = BrowserXiIsPointer(dev->device_id);
-    size_t extra = pointer ? sizeof(XButtonState) + sizeof(XValuatorState)
-            + sizeof(s->position) : sizeof(XKeyState);
+    size_t extra = pointer ? sizeof(PointerStateReply) : sizeof(XKeyState);
     result = calloc(1, sizeof(*result) + extra);
     if (!result) {
         BrowserXiError(d, BadAlloc, dev->device_id, X_QueryDeviceState);
@@ -216,14 +221,15 @@ XQueryDeviceState(Display *d, XDevice *dev)
     result->num_classes = pointer ? 2 : 1;
     result->data = (XInputClass *)(result + 1);
     if (pointer) {
-        XButtonState *b = (XButtonState *)result->data;
-        XValuatorState *v = (XValuatorState *)(b + 1);
-        FillButtonState(dev->device_id, b);
+        PointerStateReply *reply = (PointerStateReply *)result->data;
+        XValuatorState *v = &reply->axes;
+        FillButtonState(dev->device_id, &reply->buttons);
+        reply->buttons.length = offsetof(PointerStateReply, axes);
         v->class = ValuatorClass;
-        v->length = sizeof(*v) + sizeof(s->position);
+        v->length = sizeof(*reply) - reply->buttons.length;
         v->num_valuators = BrowserXIAxes;
         v->mode = s->mode;
-        v->valuators = (int *)(v + 1);
+        v->valuators = reply->values;
         memcpy(v->valuators, s->position, sizeof(s->position));
     } else {
         FillKeyState(s, (XKeyState *)result->data);

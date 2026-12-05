@@ -150,7 +150,7 @@ XChangeDeviceKeyMapping(Display *d, XDevice *dev, int first, int width, KeySym *
     if (width > m->width) {
         KeySym (*extra)[256] = realloc(m->extra, (width - 2) * sizeof(*extra));
         if (!extra) return BrowserXiError(d, BadAlloc, dev->device_id, X_ChangeDeviceKeyMapping);
-        memset(extra + m->width - 2, 0, (width - m->width) * sizeof(*extra));
+        memset(extra + (m->width - 2), 0, (width - m->width) * sizeof(*extra));
         m->extra = extra;
         m->width = width;
     }
