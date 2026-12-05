@@ -1,4 +1,9 @@
 #include "WireInt.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten/eventloop.h>
+#else
+#include <time.h>
+#endif
 
 #define WIRE_ID_MASK 0x000fffffu
 #define WIRE_FIRST_BASE 0x10000000u
@@ -263,6 +268,45 @@ static size_t FrameSize(X11WasmWire *w)
     return (size_t)extended * 4;
 }
 
+static double WireNow(void)
+{
+#ifdef __EMSCRIPTEN__
+    return emscripten_get_now();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000.0 + now.tv_nsec / 1000000.0;
+#endif
+}
+
+#ifdef __EMSCRIPTEN__
+static void WakeDelayedConnection(void *arg)
+{
+    X11WasmWire *w = arg;
+    w->delayTimer = 0;
+    WireServiceConnections();
+}
+#endif
+
+/* Keep the frame at the head of this connection until its deadline. Other
+ * connections remain serviceable, including while Chromium has the Wasm stack. */
+int WireDelayRequest(X11WasmWire *w, uint32_t delay)
+{
+    if (!delay) return 0;
+    double now = WireNow();
+    if (!w->resumeTime) w->resumeTime = now + delay;
+    double remaining = w->resumeTime - now;
+    if (remaining <= 0) {
+        w->resumeTime = 0;
+        return 0;
+    }
+#ifdef __EMSCRIPTEN__
+    w->delayTimer = emscripten_set_timeout(WakeDelayedConnection,
+            remaining > INT_MAX ? INT_MAX : remaining, w);
+#endif
+    return 1;
+}
+
 /* A grab suspends other clients' requests. Keep incomplete and deferred
  * frames on their original connection until the grab is released. */
 static int ServiceClient(X11WasmWire *w)
@@ -270,7 +314,8 @@ static int ServiceClient(X11WasmWire *w)
     int processed = 0;
     while (w->display && !w->failed && w->input.start < w->input.end) {
         Display *owner = x11wasm_browserDisplay.serverGrabClient;
-        if (owner && owner != w->display)
+        if (w->delayTimer || (owner && owner != w->display
+                && !BrowserClientForDisplay(w->display)->imperviousToServerGrabs))
             break;
         if (w->discardBytes) {
             size_t available = w->input.end - w->input.start;
@@ -308,8 +353,15 @@ static int ServiceClient(X11WasmWire *w)
                     memcpy(request + 4, request, 2);
                     WirePut16(w, request + 6, words - 1 <= UINT16_MAX ? words - 1 : 0);
                     WireDispatch(w, request + 4, frame - 4);
+                    /* A delayed request is parsed again when the client wakes. */
+                    WirePut32(w, request + 4, words);
                 }
             }
+            if (w->resumeTime && !w->requestError) {
+                w->sequence--;
+                break;
+            }
+            w->resumeTime = 0;
             if (w->display)
                 BrowserClientForDisplay(w->display)->requestedId = 0;
         }
@@ -367,6 +419,9 @@ EMSCRIPTEN_KEEPALIVE size_t X11WasmWirePending(const X11WasmWire *wire)
 {
     if (!wire)
         return 0;
+#ifndef __EMSCRIPTEN__
+    WireServiceConnections();
+#endif
     WireDrainEvents((X11WasmWire *)wire);
     return wire->output.end - wire->output.start;
 }
@@ -389,6 +444,9 @@ EMSCRIPTEN_KEEPALIVE void X11WasmWireClose(X11WasmWire *w)
 {
     if (!w)
         return;
+#ifdef __EMSCRIPTEN__
+    if (w->delayTimer) emscripten_clear_timeout(w->delayTimer);
+#endif
     X11WasmWire **link = &connections;
     while (*link != w)
         link = &(*link)->next;

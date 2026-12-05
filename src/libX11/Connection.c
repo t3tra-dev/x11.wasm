@@ -336,6 +336,7 @@ BrowserCloseConnection(BrowserClient *client)
     Display *display = client->display;
     if (client->wire) client->wire->display = NULL;
     client->screenSaverMask = 0;
+    client->imperviousToServerGrabs = False;
     if (client->saverSuspensions) {
         x11wasm_browserDisplay.screenSaverSuspendCount -= client->saverSuspensions - 1;
         client->saverSuspensions = 1;

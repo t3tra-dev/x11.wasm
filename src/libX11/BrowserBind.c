@@ -810,6 +810,23 @@ BrowserPointerPostStateForButtonEvent(
     return state;
 }
 
+/* External button events carry physical button masks. Recover that state for
+ * synthetic input even after SetPointerMapping, and include frozen input. */
+unsigned int BrowserPhysicalInputState(void)
+{
+    unsigned state = x11wasm_browserDisplay.pointerState & 0xff;
+    for (unsigned button = Button1; button <= Button5; button++) {
+        if (x11wasm_browserDisplay.pointerState
+                & BrowserPointerButtonMask(BrowserMappedPointerButton(button)))
+            state |= BrowserPointerButtonMask(button);
+    }
+    for (BrowserPendingPointerInput *p = pendingPointerHead; p; p = p->next) {
+        if (p->type == ButtonPress || p->type == ButtonRelease)
+            state = BrowserPointerPostStateForButtonEvent(p->type, p->detail, p->state);
+    }
+    return state;
+}
+
 static void
 BrowserUpdatePointerStateForSuppressedEvent(
     int type,

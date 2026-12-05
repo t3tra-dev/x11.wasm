@@ -314,6 +314,7 @@ extern int X11WasmJsSetWindowStyle(unsigned int window, int hasBackground,
 extern int X11WasmJsCreateCursor(unsigned int cursor, const void *rgba,
 	int dataLength, unsigned int width, unsigned int height, unsigned int hotX,
 	unsigned int hotY);
+extern int X11WasmJsWaitForDelay(unsigned int delay);
 extern int X11WasmJsWaitForEvent(unsigned long clientId);
 extern void X11WasmJsNotifyEvent(unsigned long clientId, int queued);
 extern int X11WasmJsFlush(void);
@@ -678,6 +679,7 @@ X11WasmJsWarpPointer(int rootX, int rootY, unsigned int targetWindow,
     (void)time;
     return 0;
 }
+static inline int X11WasmJsWaitForDelay(unsigned int delay) { return 0; }
 static inline int X11WasmJsWaitForEvent(unsigned long clientId) { return 0; }
 static inline void X11WasmJsNotifyEvent(unsigned long clientId, int queued) {}
 static inline int

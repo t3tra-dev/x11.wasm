@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 XLIB_SOURCES = [
+    "XTest.c",
     "Alloc.c",
     "Wire.c",
     "WireEvents.c",

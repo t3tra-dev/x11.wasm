@@ -193,6 +193,7 @@
 #define X11_WASM_SCREENSAVER_MAJOR_OPCODE 129
 #define X11_WASM_BIG_REQUESTS_EXTENSION_NAME "BIG-REQUESTS"
 #define X11_WASM_BIG_REQUESTS_MAJOR_OPCODE 130
+#define X11_WASM_XTEST_MAJOR_OPCODE 133
 #define X11_WASM_EXTENDED_MAX_REQUEST_SIZE 4194303L
 #define X11_WASM_SCREENSAVER_EVENT_BASE 80
 #define X11_WASM_SCREENSAVER_SELECT_INPUT_MINOR_OPCODE 2
@@ -253,6 +254,7 @@ typedef struct BrowserClient {
     int runningAfterFunction;
     unsigned long screenSaverMask;
     int saverSuspensions;
+    Bool imperviousToServerGrabs;
     int lockDepth;
     int synchronize;
     struct BrowserClient *next;
@@ -570,6 +572,9 @@ int BrowserQueuePointerEventFields(
     int y,
     unsigned int time,
     int resetScreenSaver);
+unsigned int BrowserPhysicalInputState(void);
+int BrowserKeycodeIsDown(KeyCode);
+void BrowserApplyTestModifier(KeyCode, Bool, Bool);
 void BrowserPhysicalPointerPosition(int *x, int *y);
 void BrowserQueuePointerWarp(int x, int y);
 void BrowserResumePointerInput(void);

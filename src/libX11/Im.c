@@ -3021,7 +3021,7 @@ BrowserModifierRowsDiffer(
     return 0;
 }
 
-static int
+int
 BrowserKeycodeIsDown(
     KeyCode keycode)
 {
@@ -3049,6 +3049,26 @@ BrowserModifierRowHasDownKey(
 	}
     }
     return 0;
+}
+
+void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
+{
+    int width = x11wasm_browserDisplay.modifierMapMaxKeyPerMod;
+    unsigned state = x11wasm_browserDisplay.pointerState;
+    for (int i = 0; i < X11_WASM_MODIFIER_COUNT; i++) {
+        const KeyCode *row = x11wasm_browserDisplay.modifierMap + i * width;
+        if (!BrowserModifierRowHasKey(row, width, key)) continue;
+        unsigned mask = 1u << i;
+        KeySym sym = BrowserKeySymForKeycodeLevel(key, 0);
+        if (sym == XK_Caps_Lock || sym == XK_Shift_Lock || sym == XK_Num_Lock) {
+            if (press && !wasDown) state ^= mask;
+        } else if (BrowserModifierRowHasDownKey(row, width)) state |= mask;
+        else state &= ~mask;
+    }
+    if (state != x11wasm_browserDisplay.pointerState) {
+        x11wasm_browserDisplay.pointerState = state;
+        BrowserSyncPointerState();
+    }
 }
 
 static int

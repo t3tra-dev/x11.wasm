@@ -21,6 +21,8 @@ struct X11WasmWire {
     uint32_t base;
     int ready, msb, failed, requestError;
     unsigned char opcode, minor;
+    int delayTimer;
+    double resumeTime;
 };
 
 uint16_t WireU16(const X11WasmWire *, const unsigned char *);
@@ -49,6 +51,8 @@ int WireValues(X11WasmWire *, const unsigned char *, size_t, size_t, uint32_t, u
                uint32_t *);
 void WireFonts(X11WasmWire *, const unsigned char *, size_t);
 void WireColors(X11WasmWire *, const unsigned char *, size_t);
+void WireXTest(X11WasmWire *, const unsigned char *, size_t);
+int WireDelayRequest(X11WasmWire *, uint32_t);
 void WireControl(X11WasmWire *, const unsigned char *, size_t);
 void WireShape(X11WasmWire *, const unsigned char *, size_t);
 void WireShapeEvent(X11WasmWire *, unsigned char *, XEvent *, int);
