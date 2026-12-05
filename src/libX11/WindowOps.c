@@ -3838,7 +3838,10 @@ XCopyColormapAndFree(Display *display, Colormap colormap)
         return None;
     X11WasmResource *source = BrowserColormapResource(colormap);
     Colormap copy = XCreateColormap(display, RootWindow(display, source->screen), source->visual, AllocNone);
-    if (copy) BrowserMoveColormapColors(source, BrowserColormapResource(copy), BrowserClientForDisplay(display)->id);
+    if (copy) {
+        BrowserMoveColormapColors(source, BrowserColormapResource(copy), BrowserClientForDisplay(display)->id);
+        if (display->cms.copy) display->cms.copy(display, colormap, copy);
+    }
     return copy;
 }
 
@@ -3884,6 +3887,11 @@ void
 BrowserReleaseColormap(Colormap colormap)
 {
     X11WasmResource *windowPtr;
+
+    for (BrowserClient *client = &x11wasm_primaryClient; client; client = client->next) {
+        Display *dpy = client->display;
+        if (dpy && dpy->cms.release) dpy->cms.release(dpy, colormap);
+    }
 
     int screen = BrowserColormapScreen(colormap);
     if (screen >= 0 && *BrowserScreenInstalledColormap(screen) == colormap) {

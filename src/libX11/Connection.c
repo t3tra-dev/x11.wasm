@@ -74,6 +74,7 @@ BrowserOpenAdditionalConnection(void)
     client->display = &opened->display;
     client->id = x11wasm_browserDisplay.nextClientSerial++;
     opened->display = *primary;
+    memset(&opened->display.cms, 0, sizeof(opened->display.cms));
     memcpy(opened->screens, primary->screens, primary->nscreens * sizeof(Screen));
     opened->display.screens = opened->screens;
     opened->display.default_screen = 0;
@@ -372,6 +373,7 @@ BrowserCloseConnection(BrowserClient *client)
         /* Retained resources can outlive their creator's Display. */
         if (r->display == display) r->display = x11wasm_primaryClient.display;
     }
+    if (display->cms.release) display->cms.release(display, None);
     BrowserClearClientQueue(client);
     if (client->queue) ckfree(client->queue);
     X11WasmJsNotifyEvent(client->id, 0);

@@ -1,0 +1,43 @@
+Xlib7/XcmsAddColorSpace 1
+Xlib7/XcmsAddFunctionSet 1
+Xlib7/XcmsAllocColor 1 2
+Xlib7/XcmsAllocNamedColor 1 2
+Xlib7/XcmsCCCOfColormap 1
+Xlib7/XcmsCIELabQueryMaxC 1
+Xlib7/XcmsCIELabQueryMaxL 1
+Xlib7/XcmsCIELabQueryMaxLC 1
+Xlib7/XcmsCIELabQueryMinL 1
+Xlib7/XcmsCIELuvQueryMaxC 1
+Xlib7/XcmsCIELuvQueryMaxL 1
+Xlib7/XcmsCIELuvQueryMaxLC 1
+Xlib7/XcmsCIELuvQueryMinL 1
+Xlib7/XcmsClientWhitePointOfCCC 1
+Xlib7/XcmsConversionProc 1 2 3 4 5 6 7 8 9
+Xlib7/XcmsConversionProc2 1 2 3 4
+Xlib7/XcmsConvertColors 1
+Xlib7/XcmsCreateCCC 1
+Xlib7/XcmsDefaultCCC 1
+Xlib7/XcmsDisplayOfCCC 1
+Xlib7/XcmsFormatOfPrefix 1 2
+Xlib7/XcmsFreeCCC 1
+Xlib7/XcmsLookupColor 1
+Xlib7/XcmsPrefixOfFormat 1
+Xlib7/XcmsQueryBlack 1
+Xlib7/XcmsQueryBlue 1
+Xlib7/XcmsQueryColor 1
+Xlib7/XcmsQueryColors 1 2 3
+Xlib7/XcmsQueryGreen 1
+Xlib7/XcmsQueryRed 1
+Xlib7/XcmsQueryWhite 1
+Xlib7/XcmsScreenNumberOfCCC 1
+Xlib7/XcmsScreenWhitePointOfCCC 1
+Xlib7/XcmsSetWhiteAdjustProc 1 2 3
+Xlib7/XcmsSetWhitePoint 1
+Xlib7/XcmsStoreColor 1 2 3 4
+Xlib7/XcmsStoreColors 1 2 3 4
+Xlib7/XcmsTekHVCQueryMaxC 1
+Xlib7/XcmsTekHVCQueryMaxV 1
+Xlib7/XcmsTekHVCQueryMaxVC 1
+Xlib7/XcmsTekHVCQueryMaxVSamples 1
+Xlib7/XcmsTekHVCQueryMinV 1
+Xlib7/XcmsVisualOfCCC 1
