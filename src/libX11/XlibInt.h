@@ -592,6 +592,8 @@ void BrowserApplyChildWinGravity(
 void BrowserApplyGCClip(
     GC gc,
     Drawable drawable);
+void BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY);
+X11WasmResource *BrowserPointDrawable(X11WasmResource *window, int *x, int *y);
 void BrowserApplyGCStyle(
     GC gc);
 void BrowserApplyGCValues(
