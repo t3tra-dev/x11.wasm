@@ -977,6 +977,7 @@ Status BrowserFetchTextPropertyString(
     Window window,
     Atom property,
     char **stringReturn);
+Visual *BrowserFindVisual(Screen *screen, VisualID id, int *depthReturn);
 void BrowserFillVisualInfo(
     XVisualInfo *infoPtr,
     Visual *visualPtr,

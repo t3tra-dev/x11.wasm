@@ -99,6 +99,13 @@ BrowserInitDisplay(void)
     state->visual.blue_mask = 0x0000ff;
     state->visual.bits_per_rgb = 8;
     state->visual.map_entries = 256;
+    state->indexedVisuals[0] = (Visual){ .visualid = 0x11, .c_class = PseudoColor,
+            .bits_per_rgb = 8, .map_entries = 256 };
+    state->indexedVisuals[1] = (Visual){ .visualid = 0x12, .c_class = GrayScale,
+            .bits_per_rgb = 8, .map_entries = 256 };
+    state->indexedVisuals[2] = (Visual){ .visualid = 0x13, .c_class = DirectColor,
+            .red_mask = 0xe0, .green_mask = 0x1c, .blue_mask = 0x03,
+            .bits_per_rgb = 8, .map_entries = 8 };
     state->defaultGCContext = X11_WASM_DEFAULT_GCONTEXT;
 
     state->depths[0].depth = 24;
@@ -106,12 +113,15 @@ BrowserInitDisplay(void)
     state->depths[0].visuals = &state->visual;
     state->depths[1].depth = 1; /* Pixmap-only depth. */
 
+    state->depths[2] = (Depth){ .depth = 8, .nvisuals = 3, .visuals = state->indexedVisuals };
+
     state->pixmapFormats[0].depth = 1;
     state->pixmapFormats[0].bits_per_pixel = 1;
     state->pixmapFormats[0].scanline_pad = 32;
     state->pixmapFormats[1].depth = 24;
     state->pixmapFormats[1].bits_per_pixel = 32;
     state->pixmapFormats[1].scanline_pad = 32;
+    state->pixmapFormats[2] = (ScreenFormat){ .depth = 8, .bits_per_pixel = 8, .scanline_pad = 32 };
 
     state->screen.display = &state->display;
     state->screen.root = state->rootWindow;
@@ -119,7 +129,7 @@ BrowserInitDisplay(void)
     state->screen.height = X11_WASM_DEFAULT_SCREEN_HEIGHT;
     state->screen.mwidth = BrowserScreenMillimeters(state->screen.width);
     state->screen.mheight = BrowserScreenMillimeters(state->screen.height);
-    state->screen.ndepths = 2;
+    state->screen.ndepths = 3;
     state->screen.depths = state->depths;
     state->screen.root_depth = 24;
     state->screen.root_visual = &state->visual;
@@ -140,7 +150,7 @@ BrowserInitDisplay(void)
     state->display.bitmap_unit = 32;
     state->display.bitmap_pad = 32;
     state->display.bitmap_bit_order = LSBFirst;
-    state->display.nformats = 2;
+    state->display.nformats = 3;
     state->display.pixmap_format = state->pixmapFormats;
     state->display.max_request_size = 65535U;
     state->display.motion_buffer = X11_WASM_MOTION_BUFFER_SIZE;
@@ -165,6 +175,7 @@ BrowserInitDisplay(void)
     state->rootResource.c_class = InputOutput;
     state->rootResource.mapped = 1;
     state->rootResource.visibilityState = VisibilityUnobscured;
+    state->rootResource.visual = state->screen.root_visual;
     state->rootResource.atts.colormap = state->defaultColormap;
     state->rootResource.atts.bit_gravity = ForgetGravity;
     state->rootResource.atts.win_gravity = NorthWestGravity;
