@@ -139,6 +139,97 @@
     throw new Error("X11WasmDOMBackend core must be loaded first");
   }
 
+  /**
+   * Return the X pixels in one row of a disk. A pixel exactly on the
+   * circumference belongs to the disk on the left and at the top.
+   * @param {number} cx
+   * @param {number} radius
+   * @param {number} offset Y relative to the center
+   * @returns {[number, number]}
+   */
+  function diskSpan(cx, radius, offset) {
+    const halfSpan = Math.sqrt(radius * radius - offset * offset);
+    const left = Math.ceil(cx - halfSpan);
+    const right = halfSpan === 0 ? Math.floor(cx) + 1 : Math.ceil(cx + halfSpan);
+    return [left, right];
+  }
+
+  /**
+   * Scan-convert a solid circular stroke at integer X pixel centers.
+   * The two butt-cap planes select a wedge of the annulus, or its
+   * complement for a sweep greater than 180 degrees.
+   * @param {number} cx
+   * @param {number} cy
+   * @param {number} radius
+   * @param {number} lineWidth
+   * @param {number} angle1
+   * @param {number} angle2
+   * @param {number} canvasWidth
+   * @param {number} canvasHeight
+   */
+  function circularArcPixels(cx, cy, radius, lineWidth, angle1, angle2,
+    canvasWidth, canvasHeight) {
+    const path = new Path2D();
+    const outer = radius + lineWidth / 2;
+    const inner = Math.max(0, radius - lineWidth / 2);
+    const turn = 360 * 64;
+    const full = Math.abs(angle2) >= turn;
+    const complement = !full && Math.abs(angle2) > turn / 2;
+    const start = angle2 < 0 ? angle1 + angle2 : angle1;
+    const end = start + Math.abs(angle2);
+    const angles = complement ? [end, start + turn / 2] : [start, end + turn / 2];
+    const cuts = full ? [] : angles.map(angle => {
+      const theta = (angle % turn) * (2 * Math.PI / turn);
+      const dx = Math.cos(theta), dy = -Math.sin(theta);
+      // A horizontal cut has no X intercept.
+      return {
+        dx: Math.abs(angle % (turn / 2)) === turn / 4 ? 0 : dx,
+        dy: angle % (turn / 2) === 0 ? 0 : dy,
+      };
+    });
+
+    const bottom = Math.min(canvasHeight, cy + outer);
+    for (let y = Math.max(0, Math.ceil(cy - outer)); y < bottom; y++) {
+      const offset = y - cy;
+      let wedgeLeft = 0;
+      let wedgeRight = canvasWidth;
+      for (const {dx, dy} of cuts) {
+        if (dy === 0) {
+          if (dx * offset > 0 || (offset === 0 && dx > 0)) wedgeRight = 0;
+        } else {
+          const limit = cx + offset * dx / dy;
+          // Preserve an integral intersection after the trig round trip.
+          const tolerance = Number.EPSILON * 8 * (Math.abs(cx) + Math.abs(limit) + 1);
+          const edge = Math.ceil(limit - tolerance);
+          if (dy > 0) wedgeLeft = Math.max(wedgeLeft, edge);
+          else wedgeRight = Math.min(wedgeRight, edge);
+        }
+      }
+
+      const [outerLeft, outerRight] = diskSpan(cx, outer, offset);
+      const spans = [[outerLeft, outerRight]];
+      if (inner > 0 && offset >= -inner && offset < inner) {
+        const [innerLeft, innerRight] = diskSpan(cx, inner, offset);
+        spans[0][1] = innerLeft;
+        spans.push([innerRight, outerRight]);
+      }
+      for (const [left, right] of spans) {
+        const from = Math.max(left, wedgeLeft), to = Math.min(right, wedgeRight);
+        if (complement) {
+          if (from >= to) {
+            path.rect(left, y, right - left, 1);
+          } else {
+            if (left < from) path.rect(left, y, from - left, 1);
+            if (to < right) path.rect(to, y, right - to, 1);
+          }
+        } else if (from < to) {
+          path.rect(from, y, to - from, 1);
+        }
+      }
+    }
+    return path;
+  }
+
   /** @type {{ segment(text: string): Iterable<{ segment: string }> } | null} */
   let graphemeSegmenter = null;
 
@@ -1305,7 +1396,18 @@
           changed = true;
         }
       } else {
+        const style = this.currentDrawStyle;
+        const useCircularPixels = width === height && lineWidth > 0 &&
+          style.lineStyle === LINE_SOLID &&
+          (full || lineCapForStyle(style.capStyle) === "butt");
+        const pixels = useCircularPixels ? circularArcPixels(centerX, centerY,
+          radiusX, strokeWidth, angle1, angle2, context.canvas.width, context.canvas.height) : null;
         const strokePath = (drawContext = context) => {
+          if (pixels) {
+            drawContext.fillStyle = drawContext.strokeStyle;
+            drawContext.fill(pixels);
+            return;
+          }
           drawArcPath(drawContext);
           drawContext.lineWidth = strokeWidth;
           drawContext.stroke();
@@ -1378,13 +1480,28 @@
 
       const fillPath = (drawContext = context) => {
         drawContext.fillStyle = this.paintStyleForPixel(drawContext, pixel);
-        drawContext.beginPath();
-        drawContext.moveTo(points[0], points[1]);
-        for (let index = 2; index < points.length; index += 2) {
-          drawContext.lineTo(points[index], points[index + 1]);
+        // X samples the integer coordinate. A span includes its left
+        // intersection and excludes its right one under either fill rule.
+        for (let y = Math.max(0, top); y < Math.min(bottom, context.canvas.height); y++) {
+          const crossings = [];
+          for (let a = points.length - 2, b = 0; b < points.length; a = b, b += 2) {
+            const y1 = points[a + 1], y2 = points[b + 1];
+            if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) {
+              const x = points[a] + (y - y1) * (points[b] - points[a]) / (y2 - y1);
+              crossings.push({ x: Math.ceil(x), winding: y1 < y2 ? 1 : -1 });
+            }
+          }
+          crossings.sort((a, b) => a.x - b.x);
+          let winding = 0, start = 0;
+          for (const edge of crossings) {
+            const previous = winding;
+            winding = fillRule === 0 ? winding ^ 1 : winding + edge.winding;
+            if (previous === 0) start = edge.x;
+            if (winding === 0 && start < edge.x) {
+              drawContext.fillRect(start, y, edge.x - start, 1);
+            }
+          }
         }
-        drawContext.closePath();
-        drawContext.fill(fillRule === 0 ? "evenodd" : "nonzero");
       };
       const bounds = {
         x: left,

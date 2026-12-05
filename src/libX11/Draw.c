@@ -377,7 +377,7 @@ BrowserDrawArc(
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
     (void)X11WasmJsDrawArc(BrowserJsXId(drawable), BrowserGCPixel(gc), x,
-	    y, width, height, angle1, angle2, 0, 0, lineWidth);
+	    y, width, height, angle1, angle2, 0, 0, gc ? gc->line_width : 0);
     BrowserMarkResourceDamage(resourcePtr, x - pad, y - pad,
 	    width + (unsigned int)(pad * 2),
 	    height + (unsigned int)(pad * 2));
