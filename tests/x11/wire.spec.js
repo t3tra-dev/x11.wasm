@@ -33,7 +33,8 @@ for (const littleEndian of [true, false]) {
       b.write(setup);
       const sa = read(a), sb = read(b);
       const base = view(sa).getUint32(12, le);
-      const root = view(sa).getUint32(64, le);
+      const firstScreen = 40 + ((view(sa).getUint16(24, le) + 3) & ~3) + 8 * sa[29];
+      const root = view(sa).getUint32(firstScreen, le);
       const id = base + 15;
       const create = req(53, 16, id);
       create[1] = 1;
@@ -113,7 +114,9 @@ test("wire clients preserve binary atoms, property lengths and synthetic event p
       return new DataView(bytes.buffer);
     };
     client.write(Uint8Array.of(108, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-    const setup = read(), win = setup.getUint32(12, true) + 7, root = setup.getUint32(64, true);
+    const setup = read(), win = setup.getUint32(12, true) + 7;
+    const firstScreen = 40 + ((setup.getUint16(24, true) + 3) & ~3) + 8 * setup.getUint8(29);
+    const root = setup.getUint32(firstScreen, true);
     const name = send(16, 12, { 4: 3 });
     name.set([84, 0, 65], 8);
     client.write(name);
@@ -164,7 +167,8 @@ for (const senderLSB of [true, false]) {
         connection.write(setup);
         const reply = read(connection);
         if (reply.getUint8(0) !== 1) throw new Error("X11 connection setup failed");
-        return { connection, base: reply.getUint32(12, lsb), root: reply.getUint32(64, lsb) };
+        const firstScreen = 40 + ((reply.getUint16(24, lsb) + 3) & ~3) + 8 * reply.getUint8(29);
+        return { connection, base: reply.getUint32(12, lsb), root: reply.getUint32(firstScreen, lsb) };
       }
 
       const receiverLSB = !senderLSB;
@@ -229,7 +233,8 @@ test("GC tiles and fonts survive owner close and reuse of freed XIDs", async ({ 
       const client = server.openConnection();
       client.write(Uint8Array.of(108, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0));
       const setup = read(client);
-      return { client, root: setup.getUint32(64, true), base: setup.getUint32(12, true) };
+      const firstScreen = 40 + ((setup.getUint16(24, true) + 3) & ~3) + 8 * setup.getUint8(29);
+      return { client, root: setup.getUint32(firstScreen, true), base: setup.getUint32(12, true) };
     }
     function send(client, opcode, argument, ...words) {
       const packet = new DataView(new ArrayBuffer(4 + words.length * 4));
