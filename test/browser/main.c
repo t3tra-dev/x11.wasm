@@ -1,5 +1,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include <X11/Xatom.h>
 #include <X11/XlibWasm.h>
 #include <emscripten.h>
@@ -78,6 +79,54 @@ RecordError(Display *display, XErrorEvent *error)
 
 /* Return the failing assertion's line number to the browser harness. */
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestShapeOperations(void)
+{
+    Display *a = appDisplay, *b = XOpenDisplay(NULL);
+    CHECK(b && b != a);
+    int eventBase;
+    CHECK(XShapeQueryExtension(a, &eventBase, NULL));
+    Window w = XCreateSimpleWindow(a, DefaultRootWindow(a), 10, 10, 32, 24, 2, 0, 0);
+    XShapeSelectInput(b, w, ShapeNotifyMask);
+    CHECK(!XShapeInputSelected(a, w) && XShapeInputSelected(b, w) == ShapeNotifyMask);
+    XRectangle input[] = {{4, 8, 4, 4}, {2, 0, 6, 8}, {0, 0, 4, 8}, {0, 8, 4, 4}};
+    XShapeCombineRectangles(a, w, ShapeInput, 3, -1, input, 4, ShapeSet, Unsorted);
+    int n, order;
+    XRectangle *rects = XShapeGetRectangles(a, w, ShapeInput, &n, &order);
+    CHECK(n == 1 && order == YXBanded && rects && rects->x == 3 && rects->y == -1
+            && rects->width == 8 && rects->height == 12);
+    XFree(rects);
+    XEvent event;
+    CHECK(XCheckTypedWindowEvent(b, w, eventBase + ShapeNotify, &event));
+    XShapeEvent *s = (XShapeEvent *)&event;
+    CHECK(s->display == b && s->window == w && s->kind == ShapeInput && s->shaped
+            && s->x == 3 && s->y == -1 && s->width == 8 && s->height == 12);
+    CHECK(!XCheckTypedEvent(a, eventBase + ShapeNotify, &event));
+    XCloseDisplay(b);
+    XRectangle source = {7, 0, 10, 10}, initial = {0, 0, 10, 10};
+    static const int ops[] = {ShapeUnion, ShapeIntersect, ShapeSubtract, ShapeInvert};
+    static const int left[] = {0, 7, 0, 10}, width[] = {17, 3, 7, 7};
+    for (int i = 0; i < 4; ++i) {
+        XShapeCombineRectangles(a, w, ShapeBounding, 0, 0, &initial, 1, ShapeSet, Unsorted);
+        XShapeCombineRectangles(a, w, ShapeBounding, 0, 0, &source, 1, ops[i], Unsorted);
+        rects = XShapeGetRectangles(a, w, ShapeBounding, &n, &order);
+        CHECK(n == 1 && rects && rects[0].x == left[i] && rects[0].width == width[i]);
+        XFree(rects);
+    }
+    XShapeSelectInput(a, w, ShapeNotifyMask);
+    XShapeCombineRectangles(a, w, ShapeClip, 0, 0, NULL, 0, ShapeSet, Unsorted);
+    CHECK(XCheckTypedWindowEvent(a, w, eventBase + ShapeNotify, &event) && s->shaped && !s->width);
+    XShapeCombineMask(a, w, ShapeClip, 0, 0, None, ShapeSet);
+    CHECK(XCheckTypedWindowEvent(a, w, eventBase + ShapeNotify, &event) && !s->shaped
+            && s->width == 32 && s->height == 24);
+    XResizeWindow(a, w, 43, 27);
+    rects = XShapeGetRectangles(a, w, ShapeClip, &n, &order);
+    CHECK(n == 1 && rects && rects->width == 43 && rects->height == 27);
+    XFree(rects);
+    XDestroyWindow(a, w);
+    return 1;
+}
 
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestIndependentConnections(void)

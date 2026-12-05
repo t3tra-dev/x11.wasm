@@ -59,6 +59,8 @@ typedef struct X11WasmResource {
     int damaged;
     XRectangle damage;
     unsigned long damageSerial;
+    Region clientShape[3];
+    struct BrowserShapeSelection *shapeSelections;
     XSetWindowAttributes atts;
     int hasBackgroundPixel;
     int hasBorderPixel;
