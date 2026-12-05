@@ -2191,10 +2191,24 @@ X11WasmTestGrabbedInputOrder(void)
     XNextEvent(childClient, &event);
     if (event.type != ButtonRelease || event.xbutton.time != t + 3) goto done;
 
-    /* XI SyncAll re-freezes all devices when the client receives a core key.
-     * Releasing that core grab must release its freeze on the other devices. */
     result = 3;
     owner = XOpenDisplay(NULL);
+    if (XGrabKeyboard(owner, child, False, GrabModeSync, GrabModeSync, CurrentTime) != GrabSuccess) goto done;
+    KeyCode shift = XKeysymToKeycode(owner, XK_Shift_L);
+    XTestFakeKeyEvent(owner, shift, True, 0);
+    XTestFakeButtonEvent(owner, Button1, True, 0);
+    XTestFakeKeyEvent(owner, shift, False, 0);
+    XTestFakeButtonEvent(owner, Button1, False, 0);
+    XAllowEvents(owner, AsyncBoth, CurrentTime);
+    if (!XCheckTypedEvent(childClient, ButtonPress, &event)
+            || event.xbutton.state != ShiftMask) goto done;
+    if (!XCheckTypedEvent(childClient, ButtonRelease, &event)
+            || event.xbutton.state != Button1Mask) goto done;
+    XUngrabKeyboard(owner, CurrentTime);
+
+    /* XI SyncAll re-freezes all devices when the client receives a core key.
+     * Releasing that core grab must release its freeze on the other devices. */
+    result = 4;
     extension = XOpenDevice(owner, BROWSER_XI_POINTER);
     if (!extension || XGrabKeyboard(owner, child, False, GrabModeAsync, GrabModeAsync,
             CurrentTime) != GrabSuccess) goto done;

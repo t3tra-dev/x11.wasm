@@ -839,7 +839,7 @@ BrowserGrabInputDelivered(BrowserGrabDevice device, const BrowserGrabInput *inpu
     }
     if (*GrabModeForDevice(device, device) == GrabModeSync) {
         grab->trigger = *input;
-        grab->trigger.testKey = 0; /* Replaying a delivered event must not toggle a modifier again. */
+        grab->trigger.testInput = 0; /* Replaying a delivered event must not toggle a modifier again. */
         if (!grab->trigger.time) grab->trigger.time = x11wasm_eventTime;
     }
 }
@@ -879,7 +879,7 @@ DispatchGrabInput(const BrowserGrabInput *input)
         break;
     case KeyPress:
     case KeyRelease:
-        if (input->testKey) {
+        if (input->testInput) {
             BrowserQueueTestKeyInput(input->type, input->window, input->detail,
                     input->rootX, input->rootY, input->time);
         } else if (input->pinned) {
@@ -900,8 +900,13 @@ DispatchGrabInput(const BrowserGrabInput *input)
                 input->rootX, input->rootY, input->time);
         break;
     default:
-        BrowserQueueCorePointerInput(input->type, input->window, input->detail,
-                input->state, input->rootX, input->rootY, input->time);
+        if (input->testInput) {
+            BrowserQueueTestPointerInput(input->type, input->window, input->detail,
+                    input->state, input->rootX, input->rootY, input->time);
+        } else {
+            BrowserQueueCorePointerInput(input->type, input->window, input->detail,
+                    input->state, input->rootX, input->rootY, input->time);
+        }
     }
     dispatchOrder = previousOrder;
 }
@@ -1281,15 +1286,16 @@ X11WasmQueuePointerEvent(int type, unsigned window, unsigned button, unsigned st
     return BrowserQueueCorePointerInput(type, window, button, state, x, y, time) || xi;
 }
 
-int
-BrowserQueueCorePointerInput(
+static int
+BrowserQueueCorePointerSample(
     int type,
     unsigned int window,
     unsigned int button,
     unsigned int state,
     int x,
     int y,
-    unsigned int time)
+    unsigned int time,
+    int testInput)
 {
     unsigned int mappedButton;
     unsigned int mappedState;
@@ -1302,7 +1308,14 @@ BrowserQueueCorePointerInput(
     BrowserInitDisplay();
     if (!time) time = x11wasm_eventTime + 1;
     BrowserGrabInput input = {type, window, (int)button, state, x, y, time};
+    input.testInput = testInput;
     if (BrowserHoldGrabInput(BrowserPointerDevice, &input)) return 1;
+    if (testInput) {
+        /* XTEST supplies button transitions. The modifier state comes from
+         * the keyboard as processed immediately before this sample. */
+        state = (state & ~0xffU) | (x11wasm_browserDisplay.pointerState & 0xffU);
+        input.state = state;
+    }
     mappedState = BrowserMappedPointerState(state);
     if (type == MotionNotify) {
 	return BrowserQueuePointerEventFieldsWithState(type, window, button,
@@ -1322,6 +1335,20 @@ BrowserQueueCorePointerInput(
     BrowserGrabInputDelivered(BrowserPointerDevice, &input, queued);
     BrowserReleaseInputProcessing();
     return queued;
+}
+
+int
+BrowserQueueCorePointerInput(int type, unsigned window, unsigned button, unsigned state,
+        int x, int y, unsigned time)
+{
+    return BrowserQueueCorePointerSample(type, window, button, state, x, y, time, False);
+}
+
+int
+BrowserQueueTestPointerInput(int type, unsigned window, unsigned button, unsigned state,
+        int x, int y, Time time)
+{
+    return BrowserQueueCorePointerSample(type, window, button, state, x, y, time, True);
 }
 
 static int

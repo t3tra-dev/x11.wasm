@@ -127,7 +127,7 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
             px = ClampCoordinate(detail ? px + x : x, DisplayWidth(d, screen));
             py = ClampCoordinate(detail ? py + y : y, DisplayHeight(d, screen));
         }
-        (void)BrowserQueueCorePointerInput(type, RootWindow(d, screen), detail,
+        (void)BrowserQueueTestPointerInput(type, RootWindow(d, screen), detail,
                 state, px, py, CurrentTime);
     }
     return 1;
