@@ -230,7 +230,7 @@ def main():
         obj = out / (source.stem + ".o")
         run(["emcc", *flags, "-c", source, "-o", obj], env=env)
         common.append(obj)
-    helpers = {"checkevent.c", "lookupname.c", "notmember.c"}
+    helpers = {"badgc.c", "checkevent.c", "lookupname.c", "notmember.c"}
     for manifest in manifests:
         extra = manifest.with_suffix(".sources")
         if extra.exists():

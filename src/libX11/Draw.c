@@ -229,7 +229,7 @@ int XCopyArea(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
         (void)BrowserBadMatchOrError(&d, t, X11_WASM_XREQ_COPY_AREA);
         return Success;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(&d, targetPtr, t, g,
+    if (!BrowserResolveDrawableGC(&d, targetPtr, t, &g,
 	    X11_WASM_XREQ_COPY_AREA)) {
 	return Success;
     }
@@ -269,7 +269,7 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
         (void)BrowserBadMatchOrError(&d, t, X11_WASM_XREQ_COPY_PLANE);
         return Success;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(&d, targetPtr, t, g,
+    if (!BrowserResolveDrawableGC(&d, targetPtr, t, &g,
 	    X11_WASM_XREQ_COPY_PLANE)) {
 	return Success;
     }
@@ -319,10 +319,10 @@ BrowserPaintArcAt(Drawable target, unsigned long pixel, int dx, int dy, void *sh
 }
 
 static X11WasmResource *
-BrowserArcDrawable(Display **display, Drawable drawable, GC gc)
+BrowserArcDrawable(Display **display, Drawable drawable, GC *gc)
 {
     X11WasmResource *resource = BrowserDrawableResourceOrError(display, drawable, X11_WASM_XREQ_POLY_ARC);
-    if (!resource || !BrowserDrawableGCDepthMatchesOrError(display, resource, drawable,
+    if (!resource || !BrowserResolveDrawableGC(display, resource, drawable,
                                                            gc, X11_WASM_XREQ_POLY_ARC))
         return NULL;
     return resource;
@@ -331,7 +331,7 @@ BrowserArcDrawable(Display **display, Drawable drawable, GC gc)
 int XDrawArc(Display *d, Drawable dr, GC g, int x, int y, unsigned int w,
         unsigned int h, int a1, int a2)
 {
-    X11WasmResource *resource = BrowserArcDrawable(&d, dr, g);
+    X11WasmResource *resource = BrowserArcDrawable(&d, dr, &g);
     if (!resource || !BrowserValidateDrawableDimensions(&d, w, h, X11_WASM_XREQ_POLY_ARC))
         return Success;
     const int turn = 360 * 64;
@@ -345,7 +345,7 @@ int XDrawArc(Display *d, Drawable dr, GC g, int x, int y, unsigned int w,
 int XDrawArcs(Display *d, Drawable dr, GC g, XArc *arcs, int count)
 {
     if (!arcs || count <= 0) return Success;
-    X11WasmResource *resource = BrowserArcDrawable(&d, dr, g);
+    X11WasmResource *resource = BrowserArcDrawable(&d, dr, &g);
     if (!resource) return Success;
     BrowserStrokeArcs(resource, g, arcs, count);
     return XNoOp(d);
@@ -816,8 +816,8 @@ BrowserDrawLine(
     if (resourcePtr == NULL) {
 	return 0;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(displayPtr, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return 0;
     }
     if (BrowserWideLine(gc)) {
@@ -917,12 +917,11 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
     if (!BrowserValidateCoordMode(&d, m, X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
     }
-    if (!BrowserOptionalGCOrError(&d, g, X11_WASM_XREQ_POLY_LINE)) {
-	return Success;
-    }
-    if (BrowserWideLine(g)) {
-        if (BrowserDrawableGCDepthMatchesOrError(&d, resource, dr, g, X11_WASM_XREQ_POLY_LINE) &&
-                BrowserDrawWidePath(&d, resource, g, (StrokePoint){p[0].x, p[0].y},
+    GC wideGC = g;
+    if (!BrowserResolveDrawableGC(&d, resource, dr, &wideGC, X11_WASM_XREQ_POLY_LINE))
+        return Success;
+    if (BrowserWideLine(wideGC)) {
+        if (BrowserDrawWidePath(&d, resource, wideGC, (StrokePoint){p[0].x, p[0].y},
                                     p, n, m, NULL, X11_WASM_XREQ_POLY_LINE))
             return XNoOp(d);
         return Success;
@@ -964,8 +963,8 @@ BrowserDrawPoint(
     if (resourcePtr == NULL) {
 	return 0;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(displayPtr, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return 0;
     }
     int targetX = x, targetY = y;
@@ -1044,8 +1043,8 @@ BrowserDrawRectangle(
     if (resourcePtr == NULL) {
 	return 0;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(displayPtr, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return 0;
     }
     if (!BrowserValidateDrawableDimensions(displayPtr, width, height,
@@ -1139,8 +1138,8 @@ BrowserFillArc(
     if (resourcePtr == NULL) {
 	return 0;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(displayPtr, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return 0;
     }
     if (!BrowserValidateDrawableDimensions(displayPtr, width, height,
@@ -1242,8 +1241,8 @@ BrowserFillPolygon(
 	    || !BrowserValidateCoordMode(displayPtr, mode, requestCode)) {
 	return 0;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(displayPtr, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return 0;
     }
     fillRule = (gc != NULL) ? gc->fill_rule : EvenOddRule;
@@ -1307,8 +1306,8 @@ BrowserFillRectangle(
     if (resourcePtr == NULL) {
 	return 0;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(displayPtr, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return 0;
     }
     if (!BrowserValidateDrawableDimensions(displayPtr, width, height,
@@ -2811,8 +2810,8 @@ BrowserDrawUtf8Text(
     if (resourcePtr == NULL) {
 	return Success;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(&display, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(&display, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return Success;
     }
     width = BrowserFontResourceTextWidth(
@@ -2847,8 +2846,8 @@ X11WasmDrawTextInContext(
 	return Success;
     }
     resourcePtr = BrowserDrawableResourceOrError(&display, drawable, requestCode);
-    if ((resourcePtr == NULL) || !BrowserDrawableGCDepthMatchesOrError(&display,
-	    resourcePtr, drawable, gc, requestCode)) {
+    if ((resourcePtr == NULL) || !BrowserResolveDrawableGC(&display,
+	    resourcePtr, drawable, &gc, requestCode)) {
 	return Success;
     }
     BrowserApplyGCStyle(gc);
@@ -2897,8 +2896,8 @@ BrowserDrawUtf8ImageString(
     if (resourcePtr == NULL) {
 	return Success;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(&display, resourcePtr, drawable,
-	    gc, requestCode)) {
+    if (!BrowserResolveDrawableGC(&display, resourcePtr, drawable,
+	    &gc, requestCode)) {
 	return Success;
     }
     if (gc != NULL) {
@@ -2931,10 +2930,12 @@ DrawCoreString(Display *display, Drawable drawable, GC gc, int x, int y,
             : (twoByte ? X11_WASM_XREQ_POLY_TEXT_16 : X11_WASM_XREQ_POLY_TEXT_8);
     if (advance) *advance = 0;
     if (!text || count <= 0) return Success;
-    X11WasmResource *font = gc && BrowserIsKnownGC(gc) ? ((X11WasmGC *)gc)->font : NULL;
+    GC resolved = gc ? BrowserGCOrError(&display, gc, request) : NULL;
+    if (gc && !resolved) return Success;
+    X11WasmResource *font = resolved ? ((X11WasmGC *)resolved)->font : NULL;
     if (font && font->bdfBitmaps) {
         X11WasmResource *target = BrowserDrawableResourceOrError(&display, drawable, request);
-        if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
+        if (!target || !BrowserResolveDrawableGC(&display, target, drawable, &gc, request))
             return Success;
         X11WasmGC effective;
         GC style = image ? BrowserImageTextStyle(gc, &effective) : gc;
@@ -2988,13 +2989,14 @@ DrawTextItems(Display *display, Drawable drawable, GC gc, int x, int y,
 {
     unsigned char request = items16 ? X11_WASM_XREQ_POLY_TEXT_16 : X11_WASM_XREQ_POLY_TEXT_8;
     if ((!items && !items16) || count <= 0 ||
-            !BrowserDrawableResourceOrError(&display, drawable, request) ||
-            !BrowserOptionalGCOrError(&display, gc, request)) return Success;
+            !BrowserDrawableResourceOrError(&display, drawable, request)) return Success;
+    GC resolved = gc ? BrowserGCOrError(&display, gc, request) : NULL;
+    if (gc && !resolved) return Success;
     for (int i = 0; i < count; i++) {
         Font font = items16 ? items16[i].font : items[i].font;
         if (font != None) {
             if (!BrowserFontResourceOrError(&display, font, request)) return Success;
-            if (gc) BrowserApplyGCValues(gc, GCFont, &(XGCValues){ .font = font });
+            if (resolved) BrowserApplyGCValues(resolved, GCFont, &(XGCValues){ .font = font });
         }
         x += items16 ? items16[i].delta : items[i].delta;
         const void *text = items16 ? (const void *)items16[i].chars : (const void *)items[i].chars;

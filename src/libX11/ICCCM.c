@@ -4843,5 +4843,7 @@ GContext
 XGContextFromGC(
     GC gc)
 {
+    if (BrowserIsKnownGC(gc) && ((X11WasmGC *)gc)->hasClientGContext)
+        return ((X11WasmGC *)gc)->clientGContext;
     return BrowserGCContext(gc);
 }

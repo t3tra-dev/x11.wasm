@@ -281,10 +281,11 @@ int XTestGrabControl(Display *d, Bool impervious)
 
 void XTestSetGContextOfGC(GC gc, GContext gid)
 {
-    X11WasmTrackedGC *tracked = BrowserTrackedGC(gc);
-    if (tracked) tracked->gcontext = gid;
-    else if (gc == &x11wasm_browserDisplay.defaultGC.values)
-        x11wasm_browserDisplay.defaultGCContext = gid;
+    if (BrowserIsKnownGC(gc)) {
+        X11WasmGC *handle = (X11WasmGC *)gc;
+        handle->clientGContext = gid;
+        handle->hasClientGContext = gid != BrowserGCContext(gc);
+    }
 }
 
 void XTestSetVisualIDOfVisual(Visual *visual, VisualID id)

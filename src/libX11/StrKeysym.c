@@ -675,9 +675,21 @@ BrowserGCOrError(
 	}
     }
     if (!BrowserIsKnownGC(gc)) {
-	(void)BrowserReportXError(display, BadGC, (XID)(uintptr_t)gc,
-		requestCode, 0);
-	return NULL;
+        (void)BrowserReportXError(display, BadGC, (XID)(uintptr_t)gc, requestCode, 0);
+        return NULL;
+    }
+    X11WasmGC *handle = (X11WasmGC *)gc;
+    if (handle->hasClientGContext) {
+        /* Wire decoders have already resolved their client's numeric XID. */
+        BrowserClient *client = BrowserClientForDisplay(display);
+        if (client && client->wire) return gc;
+        GContext id = handle->clientGContext;
+        if (id == x11wasm_browserDisplay.defaultGCContext)
+            return &x11wasm_browserDisplay.defaultGC.values;
+        X11WasmTrackedGC *server = BrowserTrackedGCForGContext(id);
+        if (server) return server->gc;
+        (void)BrowserReportXError(display, BadGC, id, requestCode, 0);
+        return NULL;
     }
     return gc;
 }
@@ -1179,19 +1191,22 @@ BrowserGCDepthsMatchOrError(
 }
 
 int
-BrowserDrawableGCDepthMatchesOrError(
+BrowserResolveDrawableGC(
     Display **displayPtr,
     X11WasmResource *resourcePtr,
     Drawable drawable,
-    GC gc,
+    GC *gcPtr,
     unsigned char requestCode)
 {
+    GC gc = *gcPtr;
     if (gc == NULL) {
 	return 1;
     }
-    if (BrowserGCOrError(displayPtr, gc, requestCode) == NULL) {
+    gc = BrowserGCOrError(displayPtr, gc, requestCode);
+    if (gc == NULL) {
 	return 0;
     }
+    *gcPtr = gc;
     if ((resourcePtr == NULL)
 	    || (BrowserGCDepth(gc) == resourcePtr->depth
 		    && BrowserGCScreen(gc) == resourcePtr->screen)) {

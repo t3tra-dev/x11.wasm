@@ -109,6 +109,8 @@ typedef struct {
     X11WasmResource *tile;
     X11WasmResource *stipple;
     X11WasmResource *clipMask;
+    Bool hasClientGContext;
+    GContext clientGContext;
 } X11WasmGC;
 
 typedef struct _XRegion {

@@ -953,11 +953,11 @@ int BrowserDrawUtf8Text(
     const char *utf8,
     int length,
     unsigned char requestCode);
-int BrowserDrawableGCDepthMatchesOrError(
+int BrowserResolveDrawableGC(
     Display **displayPtr,
     X11WasmResource *resourcePtr,
     Drawable drawable,
-    GC gc,
+    GC *gcPtr,
     unsigned char requestCode);
 int BrowserActivatePassiveButtonGrab(
     Window eventWindow,

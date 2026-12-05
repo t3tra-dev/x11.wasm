@@ -838,6 +838,15 @@ test("X drawing requests update browser request metadata", async ({ page }) => {
   expect(result).toBe(1);
 });
 
+test("XTEST changes client GC handles independently of their server XIDs", async ({ page }) => {
+  await page.goto("/x11.html");
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() =>
+    /** @type {Window & {Module?:{_X11WasmTestClientGContext?():number}}} */ (window)
+      .Module?._X11WasmTestClientGContext?.());
+  expect(result).toBe(1);
+});
+
 test("X GC requests update browser request metadata", async ({ page }) => {
   await page.goto("/x11.html");
   await expect(page.locator("#x11-wasm-status")).toHaveText("running", {

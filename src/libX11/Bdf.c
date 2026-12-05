@@ -457,7 +457,7 @@ BrowserBdfDrawFontSet(XFontSet fs, BrowserFontEncoding encoding, const void *tex
     if (!cursor.count) return True;
     unsigned char request = image ? X11_WASM_XREQ_IMAGE_TEXT_8 : X11_WASM_XREQ_POLY_TEXT_8;
     X11WasmResource *target = BrowserDrawableResourceOrError(&display, drawable, request);
-    if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
+    if (!target || !BrowserResolveDrawableGC(&display, target, drawable, &gc, request))
         return True;
     X11WasmGC effective;
     GC style = image ? BrowserImageTextStyle(gc, &effective) : gc;

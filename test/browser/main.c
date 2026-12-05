@@ -4,6 +4,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xcms.h>
 #include <X11/XlibWasm.h>
+#include <X11/extensions/XTest.h>
 #include <emscripten.h>
 
 /* These application symbols must not collide with Xlib's private state. */
@@ -308,6 +309,35 @@ X11WasmTestWakeConnection(int second)
     event.xexpose.window = DefaultRootWindow(d);
     event.xexpose.count = second ? 2 : 1;
     XPutBackEvent(d, &event);
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestClientGContext(void)
+{
+    Display *d = appDisplay;
+    Window root = DefaultRootWindow(d);
+    Pixmap pixmap = XCreatePixmap(d, root, 2, 2, DefaultDepth(d, DefaultScreen(d)));
+    GC a = XCreateGC(d, root, 0, NULL), b = XCreateGC(d, root, 0, NULL);
+    GContext aid = XGContextFromGC(a), bid = XGContextFromGC(b);
+    XSetForeground(d, a, 0);
+    XFillRectangle(d, pixmap, a, 0, 0, 2, 2);
+    /* A's submitted XID names the server's B even after B's client handle
+     * acquires a different XID. Changing either handle leaves the namespace live. */
+    XTestSetGContextOfGC(a, bid);
+    XTestSetGContextOfGC(b, 0xffffffffUL);
+    XSetForeground(d, a, 0xffffffUL);
+    XDrawPoint(d, pixmap, a, 0, 0);
+    XDrawPoint(d, pixmap, b, 1, 0);
+    XImage *image = XGetImage(d, pixmap, 0, 0, 2, 2, AllPlanes, ZPixmap);
+    int ok = image && XGetPixel(image, 0, 0) == 0xffffffUL
+            && XGetPixel(image, 1, 0) == 0 && XGContextFromGC(a) == bid;
+    if (image) XDestroyImage(image);
+    XTestSetGContextOfGC(a, aid);
+    XTestSetGContextOfGC(b, bid);
+    XFreeGC(d, a);
+    XFreeGC(d, b);
+    XFreePixmap(d, pixmap);
+    return ok;
 }
 
 static void

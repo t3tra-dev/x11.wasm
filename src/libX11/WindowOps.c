@@ -4039,6 +4039,8 @@ XFreeGC(
     Display *display,
     GC gc)
 {
+    gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_FREE_GC);
+    if (!gc) return Success;
     if (!BrowserDeleteRegisteredGC(gc)) {
 	(void)BrowserReportXError(display, BadGC, (XID)(uintptr_t)gc,
 		X11_WASM_XREQ_FREE_GC, 0);
@@ -4063,7 +4065,7 @@ XChangeGC(
     unsigned long mask,
     XGCValues *values)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (!BrowserGCValueMaskOrError(&display, mask,
@@ -4089,10 +4091,10 @@ XCopyGC(
     unsigned long valuemask,
     GC dest)
 {
-    if (BrowserGCOrError(&display, src, X11_WASM_XREQ_COPY_GC) == NULL) {
+    if ((src = BrowserGCOrError(&display, src, X11_WASM_XREQ_COPY_GC)) == NULL) {
 	return Success;
     }
-    if (BrowserGCOrError(&display, dest, X11_WASM_XREQ_COPY_GC) == NULL) {
+    if ((dest = BrowserGCOrError(&display, dest, X11_WASM_XREQ_COPY_GC)) == NULL) {
 	return Success;
     }
     if (!BrowserGCValueMaskOrError(&display, valuemask,
@@ -4131,7 +4133,7 @@ XSetForeground(
     GC gc,
     unsigned long foreground)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) != NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) != NULL) {
 	gc->foreground = foreground;
 	return XNoOp(display);
     }
@@ -4144,7 +4146,7 @@ XSetBackground(
     GC gc,
     unsigned long background)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) != NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) != NULL) {
 	gc->background = background;
 	return XNoOp(display);
     }
@@ -4157,7 +4159,7 @@ XSetPlaneMask(
     GC gc,
     unsigned long planeMask)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) != NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) != NULL) {
 	gc->plane_mask = planeMask;
 	return XNoOp(display);
     }
@@ -4173,7 +4175,7 @@ XSetState(
     int function,
     unsigned long planeMask)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCFunction(&display, function,
@@ -4193,7 +4195,7 @@ XSetFont(
     GC gc,
     Font font)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserFontResourceOrError(&display, font,
@@ -4210,7 +4212,7 @@ XSetFunction(
     GC gc,
     int function)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCFunction(&display, function,
@@ -4227,7 +4229,7 @@ XSetGraphicsExposures(
     GC gc,
     Bool graphicsExposures)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCBool(&display, graphicsExposures,
@@ -4244,7 +4246,7 @@ XSetSubwindowMode(
     GC gc,
     int subwindowMode)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCSubwindowMode(&display, subwindowMode,
@@ -4261,7 +4263,7 @@ XSetFillStyle(
     GC gc,
     int fillStyle)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCFillStyle(&display, fillStyle,
@@ -4278,7 +4280,7 @@ XSetFillRule(
     GC gc,
     int fillRule)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCFillRule(&display, fillRule,
@@ -4295,7 +4297,7 @@ XSetArcMode(
     GC gc,
     int arcMode)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateGCArcMode(&display, arcMode,
@@ -4332,7 +4334,7 @@ XSetClipMask(Display *display, GC gc, Pixmap pixmap)
 
 int XSetClipOrigin(Display *display, GC gc, int x, int y)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) != NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) != NULL) {
 	gc->clip_x_origin = x;
 	gc->clip_y_origin = y;
 	return XNoOp(display);
@@ -4341,7 +4343,7 @@ int XSetClipOrigin(Display *display, GC gc, int x, int y)
 }
 int XSetTSOrigin(Display *display, GC gc, int x, int y)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) != NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) != NULL) {
 	gc->ts_x_origin = x;
 	gc->ts_y_origin = y;
 	return XNoOp(display);
@@ -4358,7 +4360,7 @@ XSetLineAttributes(
     int capStyle,
     int joinStyle)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC)) == NULL) {
 	return Success;
     }
     if (BrowserValidateCard16(&display, (long)lineWidth, 1,
@@ -4386,7 +4388,7 @@ XSetDashes(
     _Xconst char *dashList,
     int n)
 {
-    if ((BrowserGCOrError(&display, gc, X11_WASM_XREQ_SET_DASHES) != NULL)
+    if (((gc = BrowserGCOrError(&display, gc, X11_WASM_XREQ_SET_DASHES)) != NULL)
 	    && BrowserValidateCard16(&display, (long)dashOffset, 1,
 		    X11_WASM_XREQ_SET_DASHES)
 	    && BrowserValidateGCDashList(&display, dashList, n,
@@ -4409,8 +4411,8 @@ XSetClipRectangles(
     int n,
     int ordering)
 {
-    if (BrowserGCOrError(&display, gc,
-	    X11_WASM_XREQ_SET_CLIP_RECTANGLES) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc,
+	    X11_WASM_XREQ_SET_CLIP_RECTANGLES)) == NULL) {
 	return Success;
     }
     if (!BrowserValidateGCClipRectangles(&display, rectangles, n, ordering,
@@ -4433,8 +4435,8 @@ XSetRegion(
 {
     X11WasmRegion *regionPtr = (X11WasmRegion *)region;
 
-    if (BrowserGCOrError(&display, gc,
-	    X11_WASM_XREQ_SET_CLIP_RECTANGLES) == NULL) {
+    if ((gc = BrowserGCOrError(&display, gc,
+	    X11_WASM_XREQ_SET_CLIP_RECTANGLES)) == NULL) {
 	return Success;
     }
     gc->clip_x_origin = 0;
@@ -5566,8 +5568,8 @@ XPutImage(
     if (resourcePtr == NULL) {
 	return Success;
     }
-    if (!BrowserDrawableGCDepthMatchesOrError(&display, resourcePtr, drawable,
-	    gc, X11_WASM_XREQ_PUT_IMAGE)) {
+    if (!BrowserResolveDrawableGC(&display, resourcePtr, drawable,
+	    &gc, X11_WASM_XREQ_PUT_IMAGE)) {
 	return Success;
     }
     if (!BrowserValidateCard16(&display, (long)width, 1,
