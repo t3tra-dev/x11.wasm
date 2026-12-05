@@ -4385,29 +4385,26 @@ XPolygonRegion(
     intersections = (BrowserPolygonIntersection *)ckalloc(
 	    sizeof(BrowserPolygonIntersection) * (size_t)npoints);
     for (y = minY; y < maxY; y++) {
-	double scanY = (double)y + 0.5;
 	int intersectionCount = 0;
 
 	for (i = 0; i < npoints; i++) {
 	    XPoint *aPtr = &points[i];
 	    XPoint *bPtr = &points[(i + 1) % npoints];
-	    int y1 = aPtr->y;
-	    int y2 = bPtr->y;
-	    int edgeTop, edgeBottom;
-	    double t;
+	    int winding = (bPtr->y > aPtr->y) ? 1 : -1;
+	    const XPoint *top = winding > 0 ? aPtr : bPtr;
+	    const XPoint *bottom = winding > 0 ? bPtr : aPtr;
+	    int height = bottom->y - top->y;
+	    long long numerator;
 
-	    if (y1 == y2) {
+	    if (y < top->y || y >= bottom->y) {
 		continue;
 	    }
-	    edgeTop = (y1 < y2) ? y1 : y2;
-	    edgeBottom = (y1 > y2) ? y1 : y2;
-	    if ((scanY < (double)edgeTop) || (scanY >= (double)edgeBottom)) {
-		continue;
-	    }
-	    t = (scanY - (double)y1) / (double)(y2 - y1);
-	    intersections[intersectionCount].x = (double)aPtr->x
-		    + t * (double)(bPtr->x - aPtr->x);
-	    intersections[intersectionCount].winding = (y2 > y1) ? 1 : -1;
+	    /* X11 samples integer coordinates and excludes the right edge.
+	     * Round the intersection up exactly, including for negative slopes. */
+	    numerator = (long long)(y - top->y) * (bottom->x - top->x);
+	    intersections[intersectionCount].x = top->x + (int)(numerator / height)
+		    + (numerator % height > 0);
+	    intersections[intersectionCount].winding = winding;
 	    intersectionCount++;
 	}
 	if (intersectionCount < 2) {
@@ -4421,7 +4418,7 @@ XPolygonRegion(
 	    }
 	} else {
 	    int winding = 0;
-	    double spanStart = 0.0;
+	    int spanStart = 0;
 
 	    for (i = 0; i < intersectionCount; i++) {
 		int oldWinding = winding;

@@ -315,7 +315,7 @@ typedef struct X11WasmExtensionInfo {
 } X11WasmExtensionInfo;
 
 typedef struct BrowserPolygonIntersection {
-    double x;
+    int x;
     int winding;
 } BrowserPolygonIntersection;
 
@@ -578,8 +578,8 @@ int X11WasmQueueWheelEvent(
 void BrowserAppendPolygonSpan(
     XRectangle **rectsPtr,
     int *countPtr,
-    double left,
-    double right,
+    int left,
+    int right,
     int y);
 void BrowserAppendRectangle(
     XRectangle **rectsPtr,
@@ -677,8 +677,6 @@ void BrowserBitmapPutPixel(
     unsigned int x,
     unsigned int y,
     int bit);
-int BrowserCeilDoubleToInt(
-    double value);
 void BrowserClampPointerToGrabConfine(
     int *rootXPtr,
     int *rootYPtr);

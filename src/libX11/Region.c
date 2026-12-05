@@ -56,15 +56,6 @@ BrowserRegionAppendRectangle(
     regionPtr->empty = 0;
 }
 
-int
-BrowserCeilDoubleToInt(
-    double value)
-{
-    int truncated = (int)value;
-
-    return ((double)truncated < value) ? truncated + 1 : truncated;
-}
-
 void
 BrowserSortPolygonIntersections(
     BrowserPolygonIntersection *intersections,
@@ -88,28 +79,22 @@ void
 BrowserAppendPolygonSpan(
     XRectangle **rectsPtr,
     int *countPtr,
-    double left,
-    double right,
+    int left,
+    int right,
     int y)
 {
     XRectangle rect;
     XRectangle *lastPtr;
-    int leftPixel, rightPixel;
     int spanWidth;
 
     if (right <= left) {
 	return;
     }
-    leftPixel = BrowserCeilDoubleToInt(left - 0.5);
-    rightPixel = BrowserCeilDoubleToInt(right - 0.5);
-    if (rightPixel <= leftPixel) {
-	return;
-    }
-    spanWidth = rightPixel - leftPixel;
+    spanWidth = right - left;
     if ((rectsPtr != NULL) && (*rectsPtr != NULL) && (countPtr != NULL)
 	    && (*countPtr > 0)) {
 	lastPtr = &(*rectsPtr)[*countPtr - 1];
-	if ((lastPtr->x == (short)leftPixel)
+	if ((lastPtr->x == (short)left)
 		&& (spanWidth <= 0xffff)
 		&& (lastPtr->width == (unsigned short)spanWidth)
 		&& ((int)lastPtr->y + (int)lastPtr->height == y)
@@ -118,7 +103,7 @@ BrowserAppendPolygonSpan(
 	    return;
 	}
     }
-    BrowserSetRectangleBounds(&rect, leftPixel, y, rightPixel, y + 1);
+    BrowserSetRectangleBounds(&rect, left, y, right, y + 1);
     BrowserAppendRectangle(rectsPtr, countPtr, &rect);
 }
 

@@ -1,4 +1,6 @@
+#include <unistd.h>
 #include "visual.h"
+#include "pixels.h"
 
 static Region makeregion(void)
 {
@@ -8,12 +10,4 @@ static Region makeregion(void)
     return region;
 }
 
-static const char *contexterrorname(int status)
-{
-    switch (status) {
-    case XCSUCCESS: return "XCSUCCESS";
-    case XCNOMEM: return "XCNOMEM";
-    case XCNOENT: return "XCNOENT";
-    default: return "Unknown context error";
-    }
-}
+const char *contexterrorname(int);
