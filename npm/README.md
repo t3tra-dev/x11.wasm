@@ -16,7 +16,22 @@ win.map();
 display.close();
 ```
 
-Each `openDisplay()` opens an independent client on the same screen. Windows
+Each `openDisplay()` opens an independent client. To host multiple X screens,
+supply one container per screen and select a default screen for each client:
+
+```js
+const server = await createX11Server({
+  screens: [{ root: "#left" }, { root: "#right", defaultVisual: "PseudoColor" }],
+});
+const left = server.openDisplay();
+const right = server.openDisplay({ screen: 1 });
+```
+
+Each container reuses its direct child canvas, or creates one if needed. Screen
+zero is the default. A C client can select screen one with `XOpenDisplay(":0.1")`.
+The same `screens` option is available to `createX11App`.
+
+Windows
 start unmapped and expose `id`, `map()`, `unmap()` and `destroy()`.
 `server.openConnection()` opens a byte-stream connection with `write(bytes)`,
 `readInto(bytes, offset?, length?)`, `waitReadable()`, `pending`, `closed`

@@ -178,6 +178,17 @@
      */
     setFocusedWindow(window) {
       const windowId = unsignedInt(window, 0);
+      const root = this.screenRootFor(windowId)?.element;
+      if (root && this.inputElement && this.inputElement.parentElement !== root) {
+        const hadFocus = this.document.activeElement === this.inputElement;
+        this.suppressInputFocusEvents++;
+        try {
+          root.appendChild(this.inputElement);
+          if (hadFocus) this.inputElement.focus({ preventScroll: true });
+        } finally {
+          this.suppressInputFocusEvents--;
+        }
+      }
       if (windowId !== this.focusedWindow) {
         this.hideCompositionPreedit();
       }
@@ -235,14 +246,9 @@
         return this.resources.get(this.rootWindow) || null;
       }
       const element = target.closest(`[${RESOURCE_ATTR}]`);
-      if (
-        !(element instanceof global.HTMLElement) ||
-        !this.rootElement.contains(element)
-      ) {
-        return this.resources.get(this.rootWindow) || null;
-      }
-      const id = Number.parseInt(element.getAttribute(RESOURCE_ATTR) || "0", 10);
-      return (Number.isFinite(id) && this.resources.get(id)) || null;
+      const id = Number(element?.getAttribute(RESOURCE_ATTR));
+      const resource = this.resources.get(id);
+      return resource?.element === element ? resource : this.screenForElement(target) || null;
     },
 
     /**
@@ -545,10 +551,8 @@
      */
     installEventListeners(root) {
       const input = this.ensureInputElement();
-      if (!input || this.listenersInstalled) {
-        return;
-      }
-      this.listenersInstalled = true;
+      if (!input || this.inputRoots.has(root)) return;
+      this.inputRoots.add(root);
 
       root.addEventListener("contextmenu", (event) => {
         event.preventDefault();
@@ -605,16 +609,19 @@
           this.cancelPointerInput();
         }
       });
+      root.addEventListener("focus", () => {
+        this.restoreFocusedInput();
+      });
+
+      // A display has one keyboard focus and one hidden IME input.
+      if (this.listenersInstalled) return;
+      this.listenersInstalled = true;
       if (typeof global.addEventListener === "function") {
         global.addEventListener("blur", () => {
           this.cancelPointerInput();
           this.hideCompositionPreedit();
         });
       }
-      root.addEventListener("focus", () => {
-        this.restoreFocusedInput();
-      });
-
       input.addEventListener("focus", (event) => {
         if (this.suppressInputFocusEvents > 0) {
           return;
@@ -797,12 +804,13 @@
 
     /**
      * @param {MouseEvent | PointerEvent | WheelEvent} event
+     * @param {X11WasmDOMResource | undefined} screen
      * @returns {{x: number, y: number}}
      */
-    eventRootCoordinates(event) {
+    eventRootCoordinates(event, screen) {
       const active = this.document && this.document.fullscreenElement;
-      const element = active && this.fullscreenResourceForElement(active)
-        ? active : this.rootElement;
+      const element = active && screen?.element?.contains(active) && this.fullscreenResourceForElement(active)
+        ? active : screen?.element || this.rootElement;
       if (!element) {
         return { x: 0, y: 0 };
       }
@@ -822,12 +830,13 @@
      * @param {PointerEvent} event
      */
     queueCrossingEvent(type, event) {
-      const { x, y } = this.eventRootCoordinates(event);
+      const screen = this.screenForElement(event.target);
+      const { x, y } = this.eventRootCoordinates(event, screen);
       const queue = this.module && this.module["_X11WasmQueueCrossingEvent"];
       if (typeof queue === "function") {
         queue(
           type,
-          this.rootWindow,
+          screen?.id || this.rootWindow,
           pointerButtonState(event),
           x,
           y,
@@ -852,12 +861,13 @@
      * @param {WheelEvent} event
      */
     queueWheelEvent(event) {
-      const { x, y } = this.eventRootCoordinates(event);
+      const screen = this.screenForElement(event.target);
+      const { x, y } = this.eventRootCoordinates(event, screen);
       const queue = this.module && this.module["_X11WasmQueueWheelEvent"];
       const wheel = this.wheelDeltaForEvent(event);
       if (typeof queue === "function" && wheel.delta !== 0) {
         queue(
-          this.rootWindow,
+          screen?.id || this.rootWindow,
           wheel.delta,
           wheel.state,
           x,
@@ -924,11 +934,12 @@
     queuePointerEvent(type, event) {
       const queue = this.module && this.module["_X11WasmQueuePointerEvent"];
       if (typeof queue === "function") {
+        const screen = this.screenForElement(event.target);
         for (const pointerEvent of this.pointerEventsForQueue(type, event)) {
-          const { x, y } = this.eventRootCoordinates(pointerEvent);
+          const { x, y } = this.eventRootCoordinates(pointerEvent, screen);
           queue(
             type,
-            this.rootWindow,
+            screen?.id || this.rootWindow,
             xButtonFromPointerEvent(pointerEvent),
             pointerEventButtonState(type, pointerEvent),
             x,
@@ -1377,7 +1388,7 @@
       if (typeof queueFields === "function") {
         queueFields(
           type,
-          this.rootWindow,
+          this.screenRootFor(this.pointerWindow)?.id || this.rootWindow,
           keyCode,
           keySym,
           state,
@@ -1389,7 +1400,7 @@
       }
       const queue = this.module && this.module["_X11WasmQueueKeyEvent"];
       if (typeof queue === "function") {
-        queue(type, this.rootWindow, keySym, state, time);
+        queue(type, this.screenRootFor(this.pointerWindow)?.id || this.rootWindow, keySym, state, time);
       }
     },
 
@@ -1405,7 +1416,7 @@
       }
       queue(
         type,
-        this.rootWindow,
+        this.screenRootFor(this.pointerWindow)?.id || this.rootWindow,
         event.keyCode || event.which || 229,
         modifierState(event),
         this.lastPointerRootX,
