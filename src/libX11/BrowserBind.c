@@ -704,18 +704,20 @@ BrowserDeferPointerInput(int type, Window window, int detail, unsigned int state
     return 1;
 }
 
-void
+int
 BrowserPhysicalPointerPosition(int *x, int *y)
 {
     *x = pendingPointerTail ? pendingPointerTail->rootX : x11wasm_browserDisplay.pointerX;
     *y = pendingPointerTail ? pendingPointerTail->rootY : x11wasm_browserDisplay.pointerY;
+    X11WasmResource *pending = pendingPointerTail ? BrowserWindowResource(pendingPointerTail->window) : NULL;
+    return pending ? pending->screen : x11wasm_browserDisplay.pointerScreen;
 }
 
 static void
-BrowserApplyPointerWarp(int x, int y, Time time)
+BrowserApplyPointerWarp(Window root, int x, int y, Time time)
 {
     unsigned int state = x11wasm_browserDisplay.pointerState;
-    (void)BrowserQueuePointerEventFields(MotionNotify, x11wasm_browserDisplay.rootWindow,
+    (void)BrowserQueuePointerEventFields(MotionNotify, root,
 	    0, state, x, y, time, 0);
     (void)X11WasmJsWarpPointer(x11wasm_browserDisplay.pointerX,
 	    x11wasm_browserDisplay.pointerY, (unsigned int)x11wasm_browserDisplay.pointerWindow,
@@ -723,10 +725,10 @@ BrowserApplyPointerWarp(int x, int y, Time time)
 }
 
 void
-BrowserQueuePointerWarp(int x, int y)
+BrowserQueuePointerWarp(Window root, int x, int y)
 {
-    if (!BrowserDeferPointerInput(BrowserPointerWarp, None, 0, 0, x, y, CurrentTime))
-	BrowserApplyPointerWarp(x, y, CurrentTime);
+    if (!BrowserDeferPointerInput(BrowserPointerWarp, root, 0, 0, x, y, CurrentTime))
+	BrowserApplyPointerWarp(root, x, y, CurrentTime);
 }
 
 void
@@ -741,7 +743,7 @@ BrowserResumePointerInput(void)
 	if (!pendingPointerHead) pendingPointerTail = NULL;
 	switch (input->type) {
 	case BrowserPointerWarp:
-	    BrowserApplyPointerWarp(input->rootX, input->rootY, input->time);
+	    BrowserApplyPointerWarp(input->window, input->rootX, input->rootY, input->time);
 	    break;
 	case EnterNotify:
 	case LeaveNotify:
@@ -818,6 +820,13 @@ BrowserPointerPostStateForButtonEvent(
 }
 
 static void
+BrowserSelectPointerScreen(Window window)
+{
+    X11WasmResource *source = BrowserWindowResource(window);
+    if (source) x11wasm_browserDisplay.pointerScreen = source->screen;
+}
+
+static void
 BrowserUpdatePointerStateForSuppressedEvent(
     int type,
     unsigned int window,
@@ -831,6 +840,7 @@ BrowserUpdatePointerStateForSuppressedEvent(
     int rootX = x;
     int rootY = y;
 
+    BrowserSelectPointerScreen(window);
     if (resetScreenSaver) {
 	BrowserResetScreenSaverForInput();
     }
@@ -869,6 +879,8 @@ BrowserQueuePointerEventFieldsWithState(
 	    && (type != MotionNotify)) {
 	return 0;
     }
+    int oldScreen = x11wasm_browserDisplay.pointerScreen;
+    BrowserSelectPointerScreen(window);
     if (resetScreenSaver) {
 	BrowserResetScreenSaverForInput();
     }
@@ -876,9 +888,9 @@ BrowserQueuePointerEventFieldsWithState(
     x = rootX;
     y = rootY;
     if (type == MotionNotify
-            && BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
+            && (oldScreen != x11wasm_browserDisplay.pointerScreen || BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
                     x11wasm_browserDisplay.pointerY, NULL, NULL)
-                != BrowserHitTestRoot(rootX, rootY, NULL, NULL)) {
+                != BrowserHitTestRoot(rootX, rootY, NULL, NULL))) {
         /* A single jump across a window boundary generates a crossing.
          * MotionNotify requires both endpoints in the same window. */
         BrowserRecordPointerMotion(rootX, rootY, time ? time : x11wasm_eventTime);
@@ -1274,6 +1286,7 @@ X11WasmQueueCrossingEvent(
     }
     BrowserInitDisplay();
     if (BrowserDeferPointerInput(type, window, 0, state, x, y, time)) return 1;
+    BrowserSelectPointerScreen(window);
     /* DOM out/over notifications describe one transition, not two endpoints. */
     return BrowserQueuePointerCrossingEvents(BrowserMappedPointerState(state),
 	    x, y, time) != 0;
@@ -1356,6 +1369,7 @@ X11WasmQueueWheelEvent(
     }
     BrowserInitDisplay();
     if (BrowserDeferPointerInput(X11_WASM_BROWSER_WHEEL_EVENT, window, delta, state, x, y, time)) return 1;
+    BrowserSelectPointerScreen(window);
     state = BrowserMappedPointerState(state);
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
     x = rootX;
