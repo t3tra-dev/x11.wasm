@@ -735,14 +735,14 @@ BrowserFontableResourceOrError(
 	resourcePtr = NULL;
     }
 	if ((resourcePtr == NULL) && (gc->font != None)) {
-	    (void)BrowserReportXError(display, BadFont, (XID)gc->font,
+	    if (requestCode) (void)BrowserReportXError(display, BadFont, (XID)gc->font,
 		    requestCode, 0);
 	    return NULL;
 	}
 	*resolvedId = BrowserGCContext(gc);
 	return resourcePtr;
     }
-    (void)BrowserReportXError(display, BadFont, fontable, requestCode, 0);
+    if (requestCode) (void)BrowserReportXError(display, BadFont, fontable, requestCode, 0);
     return NULL;
 }
 

@@ -18,7 +18,7 @@ struct config config = {
     .display = ":0", .displayhost = "localhost", .alt_screen = -1, .good_colorname = "red",
     .fontpath = "/xts/fonts", .fontpath_good = "/",
     .fontcursor_good = XC_left_ptr, .fontcursor_bad = XC_num_glyphs,
-    .bad_colorname = "nosuchcolor", .screen_count = 1,
+    .bad_font_name = "xts-no-such-font", .bad_colorname = "nosuchcolor", .screen_count = 1,
     .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths,
     .white_pixel = 0xffffff, .black_pixel = 0, .server_vendor = "x11.wasm",
     .vendor_release = 1, .protocol_version = 11, .protocol_revision = 0,
