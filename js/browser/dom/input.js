@@ -1466,7 +1466,7 @@
         colormap: 0,
         overrideRedirect: false,
         saveUnder: false,
-        bitGravity: 1,
+        bitGravity: 0,
         winGravity: 1,
         backingStore: 0,
         backingPlanes: 0xffffffff,

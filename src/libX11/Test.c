@@ -131,6 +131,8 @@ X11WasmTestWindowBackgroundReadback(void)
     XSetWindowAttributes atts;
     int result = 10;
 
+    atts.bit_gravity = NorthWestGravity;
+    XChangeWindowAttributes(display, window, CWBitGravity, &atts);
     XMapWindow(display, window);
     XSetWindowBackground(display, window, 0x00ff00);
     if (BrowserTestReadWindowPixel(display, window, 0, 0) != 0x123456) {
@@ -3541,7 +3543,7 @@ X11WasmTestConfigureStackingApis(void)
 	    != Success) {
 	goto cleanup;
     }
-    if (!BrowserTestPopConfigureEvent(bottom, None)) {
+    if (XEventsQueued(display, QueuedAlready) != 0) {
 	goto cleanup;
     }
     if (!BrowserTestQueryTreeOrder(display, parent, expected, 4)) {
@@ -3587,7 +3589,7 @@ X11WasmTestConfigureStackingApis(void)
     if (XConfigureWindow(display, far, CWStackMode, &changes) != Success) {
 	goto cleanup;
     }
-    if (!BrowserTestPopConfigureEvent(far, top)) {
+    if (XEventsQueued(display, QueuedAlready) != 0) {
 	goto cleanup;
     }
     if (!BrowserTestQueryTreeOrder(display, parent, expected, 4)) {
@@ -3689,16 +3691,14 @@ X11WasmTestConfigureStackingApis(void)
     if (XRestackWindows(display, restack, 3) != Success) {
 	goto cleanup;
     }
-    if (!BrowserTestPopConfigureEvent(middle, bottom)
-	    || !BrowserTestPopConfigureEvent(top, bottom)
-	    || !BrowserTestPopConfigureEvent(far, bottom)
+    if (!BrowserTestPopConfigureEvent(top, far)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
     }
-    expected[0] = bottom;
-    expected[1] = far;
-    expected[2] = top;
-    expected[3] = middle;
+    expected[0] = far;
+    expected[1] = top;
+    expected[2] = middle;
+    expected[3] = bottom;
     if (!BrowserTestQueryTreeOrder(display, parent, expected, 4)) {
 	goto cleanup;
     }
@@ -3708,14 +3708,9 @@ X11WasmTestConfigureStackingApis(void)
     if (XRestackWindows(display, restack, 1) != Success) {
 	goto cleanup;
     }
-    if (!BrowserTestPopConfigureEvent(bottom, middle)
-	    || (XEventsQueued(display, QueuedAlready) != 0)) {
+    if (XEventsQueued(display, QueuedAlready) != 0) {
 	goto cleanup;
     }
-    expected[0] = far;
-    expected[1] = top;
-    expected[2] = middle;
-    expected[3] = bottom;
     if (!BrowserTestQueryTreeOrder(display, parent, expected, 4)) {
 	goto cleanup;
     }
@@ -3731,7 +3726,7 @@ X11WasmTestConfigureStackingApis(void)
 	    != Success) {
 	goto cleanup;
     }
-    if (!BrowserTestPopConfigureGeometryEvent(top, 5, 7, 21, 13, 2, None)
+    if (!BrowserTestPopConfigureGeometryEvent(top, 5, 7, 21, 13, 2, far)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
     }
@@ -3742,7 +3737,7 @@ X11WasmTestConfigureStackingApis(void)
 
     if (XMoveWindow(display, top, 9, 11) != Success
 	    || !BrowserTestPopConfigureGeometryEvent(top, 9, 11, 21, 13, 2,
-		    None)
+		    far)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
     }
@@ -3753,7 +3748,7 @@ X11WasmTestConfigureStackingApis(void)
 
     if (XSetWindowBorderWidth(display, top, 4) != Success
 	    || !BrowserTestPopConfigureGeometryEvent(top, 9, 11, 21, 13, 4,
-		    None)
+		    far)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
     }
@@ -3769,7 +3764,7 @@ X11WasmTestConfigureStackingApis(void)
     BrowserClearEventQueue();
     if (XMoveResizeWindow(display, top, 13, 17, 29, 31) != Success
 	    || !BrowserTestPopConfigureGeometryEvent(top, 13, 17, 29, 31, 4,
-		    None)
+		    far)
 	    || !BrowserTestPopExposeEvent(top, 29, 31)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
@@ -3781,7 +3776,7 @@ X11WasmTestConfigureStackingApis(void)
 
     if (XResizeWindow(display, top, 33, 35) != Success
 	    || !BrowserTestPopConfigureGeometryEvent(top, 13, 17, 33, 35, 4,
-		    None)
+		    far)
 	    || !BrowserTestPopExposeEvent(top, 33, 35)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto cleanup;
@@ -4815,9 +4810,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
 	restack[0] = top;
 	restack[1] = target;
 	if ((XRestackWindows(requester, restack, 2) != Success)
-		|| (XEventsQueued(display, QueuedAlready) != 2)
-		|| !BrowserTestPopConfigureRequestEvent(parent, top, 30,
-			31, 24, 25, 1, None, Above, CWStackMode)
+		|| (XEventsQueued(display, QueuedAlready) != 1)
 		|| !BrowserTestPopConfigureRequestEvent(parent, target, 10,
 			11, 22, 23, 1, top, Below,
 			CWSibling | CWStackMode)
@@ -4856,7 +4849,7 @@ X11WasmTestConfigureRequestRedirectApis(void)
 	    || (event.xconfigure.width != 17)
 	    || (event.xconfigure.height != 18)
 	    || (event.xconfigure.border_width != 0)
-	    || (event.xconfigure.above != None)
+	    || (event.xconfigure.above != top)
 	    || (event.xconfigure.override_redirect != True)
 	    || (XEventsQueued(display, QueuedAlready) != 0)
 	    || !BrowserTestWindowGeometryAttributes(display, overrideChild,
@@ -4970,7 +4963,13 @@ X11WasmTestMapRequestRedirectApis(void)
     memset(&event, 0, sizeof(event));
     memset(&windowAttributes, 0, sizeof(windowAttributes));
     if ((XMapRaised(requester, raiseTarget) != Success)
-	    || (XEventsQueued(display, QueuedAlready) != 1)
+	    || (XEventsQueued(display, QueuedAlready) != 2)
+	    || !BrowserPopMatchingEvent(parent, SubstructureRedirectMask,
+		    &event)
+	    || (event.type != ConfigureRequest)
+	    || (event.xconfigurerequest.window != raiseTarget)
+	    || (event.xconfigurerequest.value_mask != CWStackMode)
+	    || (event.xconfigurerequest.detail != Above)
 	    || !BrowserPopMatchingEvent(parent, SubstructureRedirectMask,
 		    &event)
 	    || (event.type != MapRequest)

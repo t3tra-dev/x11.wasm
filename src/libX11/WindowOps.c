@@ -2565,32 +2565,22 @@ BrowserWindowResizeIsRedirected(
 	    && (resourcePtr->height != (unsigned int)changes->height));
 }
 
-static int
-BrowserMapWindowResource(
+int
+XMapWindow(
     Display *display,
-    X11WasmResource *resourcePtr,
-    int *mappedReturn)
+    Window window)
 {
+    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
+	    window, X11_WASM_XREQ_MAP_WINDOW);
     X11WasmResource *parentPtr;
-    Window window;
 
-    if (mappedReturn != NULL) {
-	*mappedReturn = 0;
-    }
-    if (resourcePtr == NULL) {
-	return Success;
-    }
-    if (resourcePtr->mapped) {
-	if (mappedReturn != NULL) {
-	    *mappedReturn = 1;
-	}
+    if ((resourcePtr == NULL) || resourcePtr->mapped) {
 	return Success;
     }
     if (BrowserWindowSubstructureIsRedirected(display, resourcePtr)) {
 	(void)BrowserQueueMapRequest(resourcePtr);
 	return Success;
     }
-    window = (Window)resourcePtr->id;
     resourcePtr->mapped = 1;
     (void)X11WasmJsMapWindow(BrowserJsXId(window));
     if ((resourcePtr->parent == x11wasm_browserDisplay.rootWindow)
@@ -2606,21 +2596,7 @@ BrowserMapWindowResource(
     BrowserQueueViewableExposeTree(resourcePtr);
     (void)BrowserQueuePointerCrossingEvents(x11wasm_browserDisplay.pointerState,
 	    x11wasm_browserDisplay.pointerX, x11wasm_browserDisplay.pointerY, CurrentTime);
-    if (mappedReturn != NULL) {
-	*mappedReturn = 1;
-    }
     return Success;
-}
-
-int
-XMapWindow(
-    Display *display,
-    Window window)
-{
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_MAP_WINDOW);
-
-    return BrowserMapWindowResource(display, resourcePtr, NULL);
 }
 
 int
@@ -2628,16 +2604,8 @@ XMapRaised(
     Display *display,
     Window window)
 {
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_MAP_WINDOW);
-    int mapped = 0;
-    int result;
-
-    result = BrowserMapWindowResource(display, resourcePtr, &mapped);
-    if ((result == Success) && mapped) {
-	(void)XRaiseWindow(display, window);
-    }
-    return result;
+    (void)XRaiseWindow(display, window);
+    return XMapWindow(display, window);
 }
 
 int
@@ -2784,12 +2752,11 @@ XConfigureWindow(
 	    window, X11_WASM_XREQ_CONFIGURE_WINDOW);
     X11WasmResource *visibilityRootPtr;
     BrowserVisibilitySnapshot visibilitySnapshot;
-    int configureNotify = 1;
-    int resizeRedirected = 0;
+    X11WasmResource *oldSiblingPtr;
+    int geometryChanged;
     int sizeChanged;
     unsigned int oldWidth;
     unsigned int oldHeight;
-    Window above = None;
     XWindowChanges effectiveChanges;
 
     if (resourcePtr == NULL) {
@@ -2817,7 +2784,6 @@ XConfigureWindow(
     if (BrowserWindowResizeIsRedirected(display, resourcePtr, valueMask, changes)) {
 	effectiveChanges = *changes;
 	(void)BrowserQueueResizeRequest(resourcePtr, valueMask, changes);
-	resizeRedirected = 1;
 	if (valueMask & CWWidth) {
 	    effectiveChanges.width = (int)resourcePtr->width;
 	}
@@ -2832,6 +2798,12 @@ XConfigureWindow(
 	    && (resourcePtr->width != (unsigned int)changes->width))
 	    || ((valueMask & CWHeight)
 	    && (resourcePtr->height != (unsigned int)changes->height));
+    geometryChanged = sizeChanged
+	    || ((valueMask & CWX) && (resourcePtr->x != changes->x))
+	    || ((valueMask & CWY) && (resourcePtr->y != changes->y))
+	    || ((valueMask & CWBorderWidth)
+		    && (resourcePtr->borderWidth != (unsigned int)changes->border_width));
+    oldSiblingPtr = resourcePtr->prevSiblingPtr;
     if (valueMask & CWX) resourcePtr->x = changes->x;
     if (valueMask & CWY) resourcePtr->y = changes->y;
     if (valueMask & CWWidth) resourcePtr->width = (unsigned int)changes->width;
@@ -2839,21 +2811,15 @@ XConfigureWindow(
     if (valueMask & CWBorderWidth) {
 	resourcePtr->borderWidth = (unsigned int)changes->border_width;
     }
-    if (resizeRedirected) {
-	configureNotify = ((valueMask & CWX) || (valueMask & CWY)
-		|| (valueMask & CWBorderWidth)
-		|| (valueMask & (CWSibling | CWStackMode)));
-    }
     if (valueMask & (CWSibling | CWStackMode)) {
 	BrowserRestackWindow(resourcePtr, valueMask, changes);
-	if (resourcePtr->prevSiblingPtr != NULL) {
-	    above = (Window)resourcePtr->prevSiblingPtr->id;
-	}
     }
     (void)X11WasmJsConfigureWindow(BrowserJsXId(window), resourcePtr->x,
 	    resourcePtr->y, resourcePtr->width, resourcePtr->height,
 	    resourcePtr->borderWidth, valueMask);
-    if (configureNotify) {
+    if (geometryChanged || (oldSiblingPtr != resourcePtr->prevSiblingPtr)) {
+	Window above = resourcePtr->prevSiblingPtr != NULL
+		? (Window)resourcePtr->prevSiblingPtr->id : None;
 	(void)BrowserQueueConfigureNotify(resourcePtr, above);
     }
     if (sizeChanged) {
@@ -2881,16 +2847,10 @@ XRestackWindows(
     XWindowChanges changes;
     int i;
 
-    if ((nwindows <= 0) || (windows == NULL)) {
-	return Success;
-    }
-    if (BrowserWindowResourceOrError(&display, windows[0],
-	    X11_WASM_XREQ_CONFIGURE_WINDOW) == NULL) {
+    if ((nwindows < 2) || (windows == NULL)) {
 	return Success;
     }
     memset(&changes, 0, sizeof(changes));
-    changes.stack_mode = Above;
-    (void)XConfigureWindow(display, windows[0], CWStackMode, &changes);
     changes.stack_mode = Below;
     for (i = 1; i < nwindows; i++) {
 	changes.sibling = windows[i - 1];

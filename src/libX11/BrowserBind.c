@@ -1393,7 +1393,7 @@ X11WasmCreateResource(
     resourcePtr->depth = 24;
     resourcePtr->c_class = InputOutput;
     resourcePtr->atts.colormap = x11wasm_browserDisplay.defaultColormap;
-    resourcePtr->atts.bit_gravity = NorthWestGravity;
+    resourcePtr->atts.bit_gravity = ForgetGravity;
     resourcePtr->atts.win_gravity = NorthWestGravity;
     resourcePtr->atts.backing_store = NotUseful;
     resourcePtr->atts.backing_planes = ~0UL;

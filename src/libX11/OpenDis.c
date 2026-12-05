@@ -164,7 +164,7 @@ BrowserInitDisplay(void)
     state->rootResource.mapped = 1;
     state->rootResource.visibilityState = VisibilityUnobscured;
     state->rootResource.atts.colormap = state->defaultColormap;
-    state->rootResource.atts.bit_gravity = NorthWestGravity;
+    state->rootResource.atts.bit_gravity = ForgetGravity;
     state->rootResource.atts.win_gravity = NorthWestGravity;
     state->rootResource.atts.backing_store = NotUseful;
     state->rootResource.atts.backing_planes = ~0UL;

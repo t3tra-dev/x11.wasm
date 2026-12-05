@@ -4499,11 +4499,7 @@ XReparentWindow(
     BrowserSyncTransientStacking();
     (void)BrowserQueueReparentNotify(resourcePtr, oldParent, parent, x, y);
     if (wasMapped) {
-	resourcePtr->mapped = 1;
-	(void)X11WasmJsMapWindow(BrowserJsXId(window));
-	(void)BrowserQueueMapNotify(resourcePtr);
-	BrowserRefreshVisibilityTree(BrowserWindowResource(parent));
-	BrowserQueueViewableExposeTree(resourcePtr);
+	(void)XMapWindow(display, window);
     }
     return Success;
 }
