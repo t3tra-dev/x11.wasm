@@ -1,5 +1,7 @@
 # Core protocol touch tests run in both native and reverse byte order.
 Xproto/pAllocColor 1
+Xproto/pAllocColorCells 1
+Xproto/pAllocColorPlanes 1
 Xproto/pAllocNamedColor 1
 Xproto/pAllowEvents 1
 Xproto/pBell 1
@@ -33,6 +35,7 @@ Xproto/pDestroyWindow 1
 Xproto/pFillPoly 1
 Xproto/pForceScreenSaver 1
 Xproto/pFreeColormap 1
+Xproto/pFreeColors 1
 Xproto/pFreeCursor 1
 Xproto/pFreeGC 1
 Xproto/pFreePixmap 1

@@ -9,7 +9,6 @@
 #include <unistd.h>
 
 static X11WasmWire *endpoints[MAX_CLIENTS];
-static XstDisplay *displays[MAX_CLIENTS];
 static jmp_buf case_end;
 static int in_case;
 
@@ -39,9 +38,14 @@ int XstConnectDisplay(const char *name, char **expanded, int *screen,
     *screen = *authlen = *datalen = 0;
     *auth = *data = NULL;
     *xlib = NULL;
+    /* ClientMng records the Xst display before calling this connector. Use
+     * that client's slot as its descriptor, including during connection setup. */
     for (int fd = 0; fd < MAX_CLIENTS; ++fd) {
-        if (!endpoints[fd] && (endpoints[fd] = X11WasmWireOpen()))
-            return fd;
+        XstDisplay *display = Get_Display(fd);
+        if (display && &display->xlib_dpy == xlib && !endpoints[fd]) {
+            endpoints[fd] = X11WasmWireOpen();
+            return endpoints[fd] ? fd : -1;
+        }
     }
     return -1;
 }
@@ -49,10 +53,7 @@ int XstConnectDisplay(const char *name, char **expanded, int *screen,
 int XstDisconnectDisplay(int fd)
 {
     if (fd < 0 || fd >= MAX_CLIENTS || !endpoints[fd]) return -1;
-    for (int i = 0; i < MAX_CLIENTS; ++i) {
-        if (Get_Display(i) == displays[fd]) Set_Display(i, NULL);
-    }
-    displays[fd] = NULL;
+    Set_Display(fd, NULL);
     X11WasmWireClose(endpoints[fd]);
     endpoints[fd] = NULL;
     return 0;
@@ -72,7 +73,6 @@ int Xst_Read(XstDisplay *display, char *data, long length)
      * after Xst's poll request is a failed expectation, never a timeout PASS. */
     int fd = display->fd;
     if (fd >= 0 && fd < MAX_CLIENTS && endpoints[fd] && length >= 0) {
-        displays[fd] = display;
         if (X11WasmWireRead(endpoints[fd], data, length) == (size_t)length)
             return length;
     }
@@ -106,8 +106,11 @@ int xts_byte_order_case(void (*child)(void), void (*parent)(void), int wait, int
     CL inherited[MAX_CLIENTS];
     memcpy(inherited, Xst_clients, sizeof(inherited));
     in_case = 1;
-    int end = setjmp(case_end);
-    if (!end) child();
+    int status = EXIT_FAILURE;
+    switch (setjmp(case_end)) {
+    case 0: child(); break;
+    case 1: status = EXIT_SUCCESS; break;
+    }
     in_case = 0;
     for (int i = 0; i < MAX_CLIENTS; ++i) {
         XstDisplay *d = Get_Display(i);
@@ -115,5 +118,5 @@ int xts_byte_order_case(void (*child)(void), void (*parent)(void), int wait, int
             Destroy_Client(i);
     }
     memcpy(Xst_clients, inherited, sizeof(inherited));
-    return end == 1 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return status;
 }
