@@ -1784,6 +1784,21 @@ XStoreNamedColor(
     return Success;
 }
 
+Visual *
+BrowserFindVisual(Screen *screen, VisualID id, int *depthReturn)
+{
+    for (int i = 0; i < screen->ndepths; i++) {
+        Depth *depth = &screen->depths[i];
+        for (int j = 0; j < depth->nvisuals; j++) {
+            if (depth->visuals[j].visualid == id) {
+                if (depthReturn) *depthReturn = depth->depth;
+                return &depth->visuals[j];
+            }
+        }
+    }
+    return NULL;
+}
+
 void
 BrowserFillVisualInfo(
     XVisualInfo *infoPtr,
