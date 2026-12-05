@@ -2,6 +2,7 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <X11/Xatom.h>
+#include <X11/Xcms.h>
 #include <X11/XlibWasm.h>
 #include <emscripten.h>
 
@@ -126,6 +127,29 @@ X11WasmTestShapeOperations(void)
     XFree(rects);
     XDestroyWindow(a, w);
     return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestXcmsVisual(void)
+{
+    Display *first = XOpenDisplay(NULL), *second = XOpenDisplay(NULL);
+    CHECK(first && second);
+    Visual *visual = DefaultVisual(first, 0);
+    CHECK(visual->class == PseudoColor);
+    Colormap map = XCreateColormap(first, RootWindow(first, 0), visual, AllocNone);
+    CHECK(map != None);
+    XcmsCCC a = XcmsCCCOfColormap(first, map);
+    XcmsCCC b = XcmsCCCOfColormap(second, map);
+    CHECK(a && b && a != b);
+    CHECK(XcmsVisualOfCCC(a) == visual);
+    CHECK(XcmsVisualOfCCC(b) == DefaultVisual(second, 0));
+    CHECK(XcmsDisplayOfCCC(b) == second);
+    CHECK(XcmsCCCOfColormap(first, None) == NULL);
+    XFreeColormap(first, map);
+    CHECK(XcmsCCCOfColormap(second, map) == NULL);
+    XCloseDisplay(second);
+    XCloseDisplay(first);
+    return 0;
 }
 
 EMSCRIPTEN_KEEPALIVE int
