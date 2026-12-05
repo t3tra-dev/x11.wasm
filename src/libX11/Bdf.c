@@ -29,6 +29,20 @@ BrowserFreeBdfBitmaps(BrowserBdfBitmaps *font)
 }
 
 
+/* Keep glyph presence separate from metrics: a defined blank glyph may have
+ * precisely the same zero metrics as an absent glyph. */
+typedef struct {
+    XFontStruct metrics;
+    unsigned char defined[65536 / 8];
+} BdfFont;
+
+int
+BrowserBdfFontHasGlyph(const XFontStruct *metrics, unsigned int code)
+{
+    const BdfFont *font = (const BdfFont *)metrics;
+    return code < 65536 && (font->defined[code / 8] & (1u << (code % 8))) != 0;
+}
+
 /* Fixed terminal cells report the ink bearings while retaining their advance. */
 static int
 ReadInkRow(BdfGlyph *glyph, const char *line, int row)
@@ -78,7 +92,7 @@ SetGlyphTable(XFontStruct *font, const BdfGlyph *glyphs, int count)
     }
     unsigned cols = font->max_char_or_byte2 - font->min_char_or_byte2 + 1;
     unsigned slots = (font->max_byte1 - font->min_byte1 + 1) * cols;
-    unsigned char seen[8192] = {0}; /* One bit per core X11 character code. */
+    unsigned char *seen = ((BdfFont *)font)->defined;
     font->per_char = calloc(slots, sizeof(*font->per_char));
     if (!font->per_char) return 0;
     int haveBounds = 0, direction = 0;
@@ -151,7 +165,7 @@ ReadMetrics(Display *display, const char *path, BrowserBdfBitmaps **bitmaps)
 {
     FILE *file = fopen(path, "r");
     if (!file) return NULL;
-    XFontStruct *font = calloc(1, sizeof(*font));
+    XFontStruct *font = calloc(1, sizeof(BdfFont));
     BdfGlyph *glyphs = NULL, glyph = { .code = -1 };
     char *line = NULL;
     size_t capacity = 0;

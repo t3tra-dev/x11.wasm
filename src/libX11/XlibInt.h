@@ -1027,6 +1027,7 @@ void BrowserLoadBdfFont(Display *display, const char *name, X11WasmResource *fon
 void BrowserFreeBdfBitmaps(struct BrowserBdfBitmaps *bitmaps);
 int BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long pixel,
         int x, int y, const unsigned char *text, int count, int twoByte, int draw);
+int BrowserBdfFontHasGlyph(const XFontStruct *metrics, unsigned int code);
 XFontStruct *BrowserCopyFontMetrics(const XFontStruct *source, Font fid);
 int BrowserFontPatternMatches(
     const char *pattern,
@@ -1489,7 +1490,7 @@ int BrowserQueueCirculateNotify(
 int BrowserQueueCirculateRequest(
     X11WasmResource *resourcePtr,
     int place);
-int BrowserQueueCopyExposureEvents(
+int BrowserFinishCopyExposure(
     Display *display,
     X11WasmResource *sourcePtr,
     X11WasmResource *targetPtr,

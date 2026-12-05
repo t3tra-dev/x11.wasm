@@ -301,7 +301,7 @@ int XCopyArea(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
     (void)X11WasmJsCopyArea(BrowserJsXId(s), BrowserJsXId(t), sx, sy, w, h,
 	    dx, dy);
     BrowserMarkResourceDamage(targetPtr, dx, dy, w, h);
-    (void)BrowserQueueCopyExposureEvents(d, sourcePtr, targetPtr, t, g, sx, sy,
+    (void)BrowserFinishCopyExposure(d, sourcePtr, targetPtr, t, g, sx, sy,
 	    w, h, dx, dy, X11_WASM_XREQ_COPY_AREA);
     return XNoOp(d);
 }
@@ -342,7 +342,7 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
 	    (g != NULL) ? g->background : 0xffffff, p,
 	    sourceIsClipMask);
     BrowserMarkResourceDamage(targetPtr, dx, dy, w, h);
-    (void)BrowserQueueCopyExposureEvents(d, sourcePtr, targetPtr, t, g, sx, sy,
+    (void)BrowserFinishCopyExposure(d, sourcePtr, targetPtr, t, g, sx, sy,
 	    w, h, dx, dy, X11_WASM_XREQ_COPY_PLANE);
     return XNoOp(d);
 }
@@ -3599,6 +3599,17 @@ XCreateFontCursor(
     return cursor;
 }
 
+static int
+BrowserCursorGlyphDefined(X11WasmResource *font, unsigned int code)
+{
+    if (font->bdfMetrics)
+        return BrowserBdfFontHasGlyph(font->bdfMetrics, code);
+    if (BrowserCursorFontResource(font))
+        return code < XC_num_glyphs;
+    /* BrowserAllocFontStruct exposes byte values 0 through 255. */
+    return code <= 255;
+}
+
 Cursor
 XCreateGlyphCursor(
     Display *display,
@@ -3618,7 +3629,7 @@ XCreateGlyphCursor(
     if (sourcePtr == NULL) {
 	return None;
     }
-    if (sourceChar >= XC_num_glyphs) {
+    if (!BrowserCursorGlyphDefined(sourcePtr, sourceChar)) {
 	(void)BrowserReportXError(display, BadValue, (XID)sourceChar,
 		X11_WASM_XREQ_CREATE_GLYPH_CURSOR, 0);
 	return None;
@@ -3629,7 +3640,7 @@ XCreateGlyphCursor(
 	if (maskPtr == NULL) {
 	    return None;
 	}
-	if (maskChar >= XC_num_glyphs) {
+	if (!BrowserCursorGlyphDefined(maskPtr, maskChar)) {
 	    (void)BrowserReportXError(display, BadValue, (XID)maskChar,
 		    X11_WASM_XREQ_CREATE_GLYPH_CURSOR, 0);
 	    return None;

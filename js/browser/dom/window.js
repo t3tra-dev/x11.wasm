@@ -1408,13 +1408,16 @@ applyRootPointerState() {
      * @param {number} y
      * @param {number} width
      * @param {number} height
+     * @param {boolean} [useGCClip]
      * @returns {number}
      */
-    clearWindowArea(id, x, y, width, height) {
+    clearWindowArea(id, x, y, width, height, useGCClip = false) {
       const context = this.getContext(id);
       const resource = this.resources.get(id);
       if (context && resource) {
-        this.clearResourceArea(context, resource, x, y, width, height);
+        const clear = () => this.clearResourceArea(context, resource, x, y, width, height);
+        if (useGCClip) this.withCurrentClip(context, clear);
+        else clear();
       }
       return 0;
     }

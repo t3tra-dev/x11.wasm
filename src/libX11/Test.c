@@ -13510,7 +13510,7 @@ X11WasmTestXErrorHandler(void)
     invalidGlyphFontCursorResult = XCreateGlyphCursor(&x11wasm_browserDisplay.display,
 	    (Font)invalidWindow, None, XC_left_ptr, 0, NULL, NULL);
     invalidGlyphValueCursorResult = XCreateGlyphCursor(&x11wasm_browserDisplay.display,
-	    validFont, None, XC_num_glyphs, 0, NULL, NULL);
+	    validFont, None, 256, 0, NULL, NULL);
     cursorResultSum = XDefineCursor(&x11wasm_browserDisplay.display, invalidWindow,
 	    validCursor);
     cursorResultSum += XDefineCursor(&x11wasm_browserDisplay.display,

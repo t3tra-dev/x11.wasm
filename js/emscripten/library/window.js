@@ -183,6 +183,11 @@
     return X11WasmBridge.call("clearWindowArea", [id, x, y, width, height]) | 0;
   },
 
+  X11WasmJsClearCopyArea__deps: ["$X11WasmBridge"],
+  X11WasmJsClearCopyArea: function (id, x, y, width, height) {
+    return X11WasmBridge.call("clearWindowArea", [id, x, y, width, height, true]) | 0;
+  },
+
   X11WasmJsCopyArea__deps: ["$X11WasmBridge"],
   X11WasmJsCopyArea: function (
     source,

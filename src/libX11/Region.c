@@ -194,7 +194,7 @@ BrowserCopyTargetRectangle(
 }
 
 int
-BrowserQueueCopyExposureEvents(
+BrowserFinishCopyExposure(
     Display *display,
     X11WasmResource *sourcePtr,
     X11WasmResource *targetPtr,
@@ -216,12 +216,13 @@ BrowserQueueCopyExposureEvents(
     int i;
     int copied = 0;
 
-    if ((gc == NULL) || !gc->graphics_exposures) {
-	return 0;
-    }
+    int sendEvents = gc && gc->graphics_exposures;
+    int windowTarget = targetPtr && targetPtr->type == X11_WASM_RESOURCE_WINDOW;
+    if (!sendEvents && !windowTarget)
+        return 0;
     if (!BrowserCopyTargetRectangle(targetPtr, width, height, destX, destY,
 	    &targetRect)) {
-	return BrowserQueueNoExposeEvent(display, drawable, requestCode);
+	return sendEvents && BrowserQueueNoExposeEvent(display, drawable, requestCode);
     }
     if ((sourcePtr != NULL)
 	    && ((sourcePtr->type != X11_WASM_RESOURCE_WINDOW)
@@ -238,11 +239,15 @@ BrowserQueueCopyExposureEvents(
 	BrowserAppendRectangle(&exposedRects, &exposedCount, &targetRect);
     }
     if (exposedCount == 0) {
-	return BrowserQueueNoExposeEvent(display, drawable, requestCode);
+	return sendEvents && BrowserQueueNoExposeEvent(display, drawable, requestCode);
     }
     for (i = 0; i < exposedCount; i++) {
-	(void)BrowserQueueGraphicsExposeEvent(display, drawable, &exposedRects[i],
-		exposedCount - i - 1, requestCode);
+        XRectangle *rect = &exposedRects[i];
+        if (windowTarget)
+            X11WasmJsClearCopyArea(BrowserJsXId(drawable), rect->x, rect->y,
+                    rect->width, rect->height);
+        if (sendEvents)
+            BrowserQueueGraphicsExposeEvent(display, drawable, rect, exposedCount - i - 1, requestCode);
     }
     ckfree(exposedRects);
     return exposedCount;
