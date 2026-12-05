@@ -1996,6 +1996,7 @@ void BrowserSyncSynchronizeState(
 void BrowserSyncTransientStacking(void);
 void BrowserSyncWindowAttributes(
     X11WasmResource *resourcePtr);
+void BrowserRefreshColormap(Colormap map);
 void BrowserSyncWindowColormap(
     X11WasmResource *resourcePtr);
 void BrowserSyncWindowEventMask(
@@ -2242,12 +2243,8 @@ int BrowserValidateInputOnlyCreateWindow(
     unsigned int borderWidth,
     unsigned long valueMask,
     unsigned char requestCode);
-int BrowserValidateInputOutputCreateWindow(
-    Display **displayPtr,
-    X11WasmResource *parentPtr,
-    int depth,
-    Visual *visual,
-    unsigned char requestCode);
+int BrowserCheckParentPixmapDepth(Display **display, X11WasmResource *parent, unsigned depth,
+        unsigned long mask, const XSetWindowAttributes *attributes, unsigned char request);
 int BrowserValidatePolygonShape(
     Display **displayPtr,
     int shape,
@@ -2263,6 +2260,7 @@ int BrowserValidateScreenSaverPreferBlanking(
 int BrowserResolveWindowColormap(
     Display **displayPtr,
     X11WasmResource *parentPtr,
+    Visual *visual,
     Colormap requested,
     Colormap *resolved,
     unsigned char requestCode);

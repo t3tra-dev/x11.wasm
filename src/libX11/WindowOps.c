@@ -2425,14 +2425,19 @@ XCreateWindow(
 		    X11_WASM_XREQ_CREATE_WINDOW)) {
 	return None;
     }
-    if ((windowClass == InputOutput)
-	    && !BrowserValidateInputOutputCreateWindow(&display, parentPtr,
-		    depth, visual, X11_WASM_XREQ_CREATE_WINDOW)) {
-	return None;
+    windowDepth = windowClass == InputOnly ? 0 :
+            (depth == CopyFromParent ? parentPtr->depth : (unsigned)depth);
+    int visualDepth = 0;
+    visual = BrowserFindVisual(ScreenOfDisplay(display, parentPtr->screen),
+            visual ? visual->visualid : parentPtr->visual->visualid, &visualDepth);
+    if (!visual || (windowClass == InputOutput && (parentPtr->c_class == InputOnly ||
+            windowDepth != (unsigned)visualDepth ||
+            (windowDepth != parentPtr->depth && !(valueMask & (CWBorderPixel | CWBorderPixmap)))))) {
+        (void)BrowserBadMatchOrError(&display, parent, X11_WASM_XREQ_CREATE_WINDOW);
+        return None;
     }
-    windowDepth = (unsigned int)((depth == CopyFromParent)
-	    ? ((windowClass == InputOnly) ? 0U : parentPtr->depth)
-	    : depth);
+    if (!BrowserCheckParentPixmapDepth(&display, parentPtr, windowDepth, valueMask,
+            attributes, X11_WASM_XREQ_CREATE_WINDOW)) return None;
     if (!BrowserValidateWindowAttributeValues(&display, windowDepth, parentPtr->screen,
 	    valueMask, attributes, X11_WASM_XREQ_CREATE_WINDOW)) {
 	return None;
@@ -2440,7 +2445,7 @@ XCreateWindow(
     if (windowClass == InputOutput) {
 	Colormap requested = ((valueMask & CWColormap) && attributes)
 		? attributes->colormap : CopyFromParent;
-	if (!BrowserResolveWindowColormap(&display, parentPtr, requested,
+	if (!BrowserResolveWindowColormap(&display, parentPtr, visual, requested,
 		&colormap, X11_WASM_XREQ_CREATE_WINDOW)) {
 	    return None;
 	}
@@ -2453,6 +2458,7 @@ XCreateWindow(
     resourcePtr->height = height;
     resourcePtr->borderWidth = borderWidth;
     resourcePtr->depth = windowDepth;
+    resourcePtr->visual = visual;
     resourcePtr->c_class = windowClass;
     resourcePtr->atts.colormap = colormap;
     if (valueMask & CWEventMask) {
@@ -3005,8 +3011,7 @@ XGetWindowAttributes(
     attributes->height = (int)resourcePtr->height;
     attributes->border_width = (int)resourcePtr->borderWidth;
     attributes->depth = (int)resourcePtr->depth;
-    attributes->visual = (resourcePtr->c_class == InputOnly)
-	    ? NULL : DefaultVisual(display, DefaultScreen(display));
+    attributes->visual = resourcePtr->visual;
     attributes->root = RootWindow(display, DefaultScreen(display));
     attributes->c_class = resourcePtr->c_class;
     attributes->bit_gravity = resourcePtr->atts.bit_gravity;
@@ -5293,8 +5298,7 @@ BrowserReadDrawableImage(Display *display, X11WasmResource *resourcePtr, int x, 
     imageDepth = (format == XYPixmap)
 	    ? BrowserXYPixmapDepthForPlaneMask(drawableDepth, planeMask)
 	    : drawableDepth;
-    imagePtr = XCreateImage(display, resourcePtr->type == X11_WASM_RESOURCE_WINDOW
-	    ? DefaultVisual(display, DefaultScreen(display)) : NULL,
+    imagePtr = XCreateImage(display, resourcePtr->visual,
 	    imageDepth, format, 0, NULL, width, height, 32, 0);
     if (imagePtr != NULL) {
 	dataLength = BrowserImageStorageLength(imagePtr);

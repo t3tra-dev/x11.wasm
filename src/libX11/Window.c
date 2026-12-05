@@ -797,39 +797,15 @@ BrowserValidateInputOnlyCreateWindow(
 }
 
 int
-BrowserValidateInputOutputCreateWindow(
-    Display **displayPtr,
-    X11WasmResource *parentPtr,
-    int depth,
-    Visual *visual,
-    unsigned char requestCode)
+BrowserCheckParentPixmapDepth(Display **display, X11WasmResource *parent, unsigned depth,
+        unsigned long mask, const XSetWindowAttributes *attributes, unsigned char request)
 {
-    Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
-    Visual *defaultVisual;
-    int defaultDepth;
-
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
-	if (displayPtr != NULL) {
-	    *displayPtr = display;
-	}
-    }
-    if ((parentPtr == NULL) || (parentPtr->c_class != InputOutput)) {
-	return BrowserBadMatchOrError(displayPtr,
-		(parentPtr != NULL) ? (XID)parentPtr->id : None, requestCode);
-    }
-    defaultVisual = DefaultVisual(display, DefaultScreen(display));
-    defaultDepth = DefaultDepth(display, DefaultScreen(display));
-    if ((depth != CopyFromParent) && (depth != defaultDepth)) {
-	return BrowserBadMatchOrError(displayPtr, (XID)parentPtr->id,
-		requestCode);
-    }
-    if ((visual != (Visual *)CopyFromParent)
-	    && ((visual == NULL) || (defaultVisual == NULL)
-	    || (visual->visualid != defaultVisual->visualid))) {
-	return BrowserBadMatchOrError(displayPtr, (XID)parentPtr->id,
-		requestCode);
-    }
+    if (!parent || parent->depth == depth || !attributes) return 1;
+    if (((mask & CWBackPixmap) && !(mask & CWBackPixel) &&
+                attributes->background_pixmap == ParentRelative) ||
+            ((mask & CWBorderPixmap) && !(mask & CWBorderPixel) &&
+                attributes->border_pixmap == CopyFromParent))
+        return BrowserBadMatchOrError(display, parent->id, request);
     return 1;
 }
 
@@ -868,12 +844,13 @@ int
 BrowserResolveWindowColormap(
     Display **displayPtr,
     X11WasmResource *parentPtr,
+    Visual *visual,
     Colormap requested,
     Colormap *resolved,
     unsigned char requestCode)
 {
     if (requested == CopyFromParent) {
-	if ((parentPtr == NULL) || (parentPtr->atts.colormap == None)) {
+	if (!parentPtr || parentPtr->atts.colormap == None || parentPtr->visual != visual) {
 	    return BrowserBadMatchOrError(displayPtr,
 		    parentPtr ? parentPtr->id : None, requestCode);
 	}
@@ -882,6 +859,15 @@ BrowserResolveWindowColormap(
 	if (!BrowserColormapOrError(displayPtr, requested, requestCode, 0)) {
 	    return 0;
 	}
+        X11WasmResource *map = BrowserColormapResource(requested);
+        Visual *mapVisual = map ? map->visual : NULL;
+        if (!map) {
+            Display *d = *displayPtr;
+            for (int i = 0; i < ScreenCount(d); i++)
+                if (DefaultColormap(d, i) == requested) mapVisual = DefaultVisual(d, i);
+        }
+        if (mapVisual != visual)
+            return BrowserBadMatchOrError(displayPtr, requested, requestCode);
 	*resolved = requested;
     }
     return 1;
@@ -1458,16 +1444,43 @@ BrowserSyncWindowEventMask(
 	    (unsigned long)resourcePtr->atts.do_not_propagate_mask);
 }
 
-void
-BrowserSyncWindowColormap(
-    X11WasmResource *resourcePtr)
+/* Drawing retains X pixel values. Presentation resolves an 8-bit window's
+ * indices through its current colormap, including pixels drawn before a store. */
+static void
+BrowserReadPalette(Colormap map, unsigned int palette[256])
 {
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)) {
-	return;
+    for (unsigned i = 0; i < 256; i++) {
+        XColor color = {0};
+        BrowserLookupColorEntry(map, i, &color);
+        palette[i] = ((unsigned)(color.red >> 8) << 16) |
+                ((unsigned)(color.green >> 8) << 8) | (color.blue >> 8);
     }
-    (void)X11WasmJsSetWindowColormap(BrowserJsXId(resourcePtr->id),
-	    BrowserJsXId(resourcePtr->atts.colormap));
+}
+
+void
+BrowserSyncWindowColormap(X11WasmResource *window)
+{
+    if (!window || window->type != X11_WASM_RESOURCE_WINDOW) return;
+    unsigned int colors[256];
+    if (window->depth == 8) BrowserReadPalette(window->atts.colormap, colors);
+    X11WasmJsSetWindowColormap(BrowserJsXId(window->id), BrowserJsXId(window->atts.colormap),
+            window->depth == 8 ? colors : NULL);
+}
+
+void
+BrowserRefreshColormap(Colormap map)
+{
+    unsigned int colors[256];
+    int loaded = 0;
+    for (X11WasmResource *r = x11wasm_browserDisplay.resourceList; r; r = r->nextPtr) {
+        if (r->type != X11_WASM_RESOURCE_WINDOW || r->depth != 8 || r->atts.colormap != map)
+            continue;
+        if (!loaded) {
+            BrowserReadPalette(map, colors);
+            loaded = 1;
+        }
+        X11WasmJsSetWindowColormap(BrowserJsXId(r->id), BrowserJsXId(map), colors);
+    }
 }
 
 void

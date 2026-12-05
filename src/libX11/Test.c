@@ -7446,7 +7446,7 @@ X11WasmTestXlibApis(void)
     allocatedStandardColormap = NULL;
     pixmapFormats = XListPixmapFormats(&x11wasm_browserDisplay.display,
 	    &pixmapFormatCount);
-    if ((pixmapFormats == NULL) || (pixmapFormatCount != 2)
+    if ((pixmapFormats == NULL) || (pixmapFormatCount != 3)
 	    || (pixmapFormats[0].depth != 1)
 	    || (pixmapFormats[0].bits_per_pixel != 1)
 	    || (pixmapFormats[0].scanline_pad != 32)
@@ -7459,9 +7459,9 @@ X11WasmTestXlibApis(void)
     XFree(pixmapFormats);
     pixmapFormats = NULL;
     depthList = XListDepths(&x11wasm_browserDisplay.display, screen, &depthCount);
-    if ((depthList == NULL) || (depthCount != 2)
+    if ((depthList == NULL) || (depthCount != 3)
 	    || (depthList[0] != DefaultDepth(&x11wasm_browserDisplay.display, screen))
-	    || (depthList[1] != 1)) {
+	    || (depthList[1] != 1) || (depthList[2] != 8)) {
 	goto cleanup;
     }
     XFree(depthList);
@@ -7473,7 +7473,7 @@ X11WasmTestXlibApis(void)
     }
     visualInfoList = XGetVisualInfo(&x11wasm_browserDisplay.display, VisualNoMask,
 	    NULL, &visualInfoCount);
-    if ((visualInfoList == NULL) || (visualInfoCount != 1)
+    if ((visualInfoList == NULL) || (visualInfoCount != 4)
 	    || (visualInfoList[0].visual
 		    != DefaultVisual(&x11wasm_browserDisplay.display, screen))
 	    || (visualInfoList[0].visualid
@@ -8383,7 +8383,7 @@ X11WasmTestXlibApis(void)
 	    || (inputOnlyAttributesReturn.c_class != InputOnly)
 	    || (inputOnlyAttributesReturn.depth != 0)
 	    || (inputOnlyAttributesReturn.border_width != 0)
-	    || (inputOnlyAttributesReturn.visual != NULL)
+	    || (inputOnlyAttributesReturn.visual != DefaultVisual(&x11wasm_browserDisplay.display, screen))
 	    || (inputOnlyAttributesReturn.colormap != None)
 	    || (inputOnlyAttributesReturn.your_event_mask
 		    != (ButtonPressMask | KeyPressMask))
@@ -11213,7 +11213,7 @@ X11WasmTestDisplayModelLimits(void)
     }
 
     pixmapFormats = XListPixmapFormats(display, &pixmapFormatCount);
-    if ((pixmapFormats == NULL) || (pixmapFormatCount != 2)
+    if ((pixmapFormats == NULL) || (pixmapFormatCount != 3)
 	    || (pixmapFormats[0].depth != 1)
 	    || (pixmapFormats[0].bits_per_pixel != 1)
 	    || (pixmapFormats[0].scanline_pad != 32)
@@ -11225,8 +11225,8 @@ X11WasmTestDisplayModelLimits(void)
     }
 
     depthList = XListDepths(display, screen, &depthCount);
-    if ((depthList == NULL) || (depthCount != 2) || (depthList[0] != 24)
-            || (depthList[1] != 1)) {
+    if ((depthList == NULL) || (depthCount != 3) || (depthList[0] != 24)
+            || (depthList[1] != 1) || (depthList[2] != 8)) {
 	result = 30;
 	goto cleanup;
     }
@@ -11239,7 +11239,7 @@ X11WasmTestDisplayModelLimits(void)
     }
 
     visualList = XGetVisualInfo(display, VisualNoMask, NULL, &visualCount);
-    if ((visualList == NULL) || (visualCount != 1)
+    if ((visualList == NULL) || (visualCount != 4)
 	    || (visualList[0].visual != defaultVisual)
 	    || (visualList[0].visualid != defaultVisual->visualid)
 	    || (visualList[0].screen != 0) || (visualList[0].depth != 24)
@@ -11269,7 +11269,7 @@ X11WasmTestDisplayModelLimits(void)
 
     visualList = XGetVisualInfo(
 	    display, VisualScreenMask, &visualTemplate, &visualCount);
-    if ((visualList == NULL) || (visualCount != 1)) {
+    if ((visualList == NULL) || (visualCount != 4)) {
 	result = 42;
 	goto cleanup;
     }

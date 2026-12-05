@@ -218,7 +218,7 @@ static void ImageRequest(X11WasmWire *w, const unsigned char *p, size_t n)
             if (reply) {
                 reply[1] = r->depth;
                 PUT32(8,
-                      r->type == X11_WASM_RESOURCE_WINDOW ? DefaultVisual(d, 0)->visualid : None);
+                      r->visual ? r->visual->visualid : None);
             }
             return;
         }
@@ -238,7 +238,7 @@ static void ImageRequest(X11WasmWire *w, const unsigned char *p, size_t n)
         if (reply) {
             reply[1] = r->depth;
             PUT32(8,
-                  r && r->type == X11_WASM_RESOURCE_WINDOW ? DefaultVisual(d, 0)->visualid : None);
+                  r && r->visual ? r->visual->visualid : None);
             if (len)
                 memcpy(reply + 32, image->data, len);
         }
@@ -253,16 +253,16 @@ static void ImageRequest(X11WasmWire *w, const unsigned char *p, size_t n)
         WireError(w, BadValue, left);
         return;
     }
-    if ((depth != 1 && depth != 24) || (p[1] == XYBitmap && depth != 1)) {
+    if ((depth != 1 && depth != 8 && depth != 24) || (p[1] == XYBitmap && depth != 1)) {
         WireError(w, BadMatch, 0);
         return;
     }
-    size_t bits = width * (p[1] == ZPixmap && depth == 24 ? 32u : 1u) + left;
+    size_t bits = width * (p[1] == ZPixmap ? BrowserImageBitsPerPixel(depth) : 1u) + left;
     size_t stride = ((bits + 31) / 32) * 4;
     size_t lines = (size_t)height * (p[1] == XYPixmap ? depth : 1);
     if (!stride || !lines || !WireTail(w, n, 24, lines, stride))
         return;
-    XImage *image = XCreateImage(d, DefaultVisual(d, 0), depth, p[1], left, (char *)p + 24, width,
+    XImage *image = XCreateImage(d, NULL, depth, p[1], left, (char *)p + 24, width,
                                  height, 32, stride);
     if (!image) {
         WireError(w, BadMatch, 0);

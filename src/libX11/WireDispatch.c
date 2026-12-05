@@ -206,9 +206,11 @@ static void WindowRequest(X11WasmWire *w, const unsigned char *p, size_t n)
         if (!create)
             XChangeWindowAttributes(d, id, mask, &a);
         else {
-            Visual *visual = DefaultVisual(d, 0);
-            if (U32(24) && U32(24) != visual->visualid) {
-                WireError(w, BadMatch, 0);
+            X11WasmResource *parent = BrowserWindowResourceOrError(&d, U32(8), X_CreateWindow);
+            if (!parent) return;
+            Visual *visual = BrowserFindVisual(ScreenOfDisplay(d, parent->screen), U32(24), NULL);
+            if (U32(24) && !visual) {
+                WireError(w, BadMatch, U32(24));
                 return;
             }
             if (!WireNewID(w, id))

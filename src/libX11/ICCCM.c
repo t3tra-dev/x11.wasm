@@ -4226,25 +4226,8 @@ int XSetWindowBackground(Display *display, Window window, unsigned long pixel)
 }
 int XSetWindowBackgroundPixmap(Display *display, Window window, Pixmap pixmap)
 {
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-
-    if (resourcePtr != NULL) {
-	if (resourcePtr->c_class == InputOnly) {
-	    (void)BrowserBadMatchOrError(&display, (XID)window,
-		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-	    return Success;
-	}
-	if (BrowserValidateWindowPixmapAttribute(&display, resourcePtr->depth, resourcePtr->screen,
-		pixmap,
-		X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES, 1)) {
-	    resourcePtr->atts.background_pixmap = pixmap;
-	    resourcePtr->hasBackgroundPixel = 0;
-	    BrowserSyncWindowStyle(resourcePtr);
-	    BrowserSyncInheritedChildStyles(resourcePtr);
-	}
-    }
-    return Success;
+    XSetWindowAttributes attributes = { .background_pixmap = pixmap };
+    return XChangeWindowAttributes(display, window, CWBackPixmap, &attributes);
 }
 int XSetWindowBorder(Display *display, Window window, unsigned long pixel)
 {
@@ -4267,25 +4250,8 @@ int XSetWindowBorder(Display *display, Window window, unsigned long pixel)
 }
 int XSetWindowBorderPixmap(Display *display, Window window, Pixmap pixmap)
 {
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-
-    if (resourcePtr != NULL) {
-	if (resourcePtr->c_class == InputOnly) {
-	    (void)BrowserBadMatchOrError(&display, (XID)window,
-		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-	    return Success;
-	}
-	if (BrowserValidateWindowPixmapAttribute(&display, resourcePtr->depth, resourcePtr->screen,
-		pixmap,
-		X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES, 0)) {
-	    resourcePtr->atts.border_pixmap = pixmap;
-	    resourcePtr->hasBorderPixel = 0;
-	    BrowserSyncWindowStyle(resourcePtr);
-	    BrowserSyncInheritedChildStyles(resourcePtr);
-	}
-    }
-    return Success;
+    XSetWindowAttributes attributes = { .border_pixmap = pixmap };
+    return XChangeWindowAttributes(display, window, CWBorderPixmap, &attributes);
 }
 int XSetWindowBorderWidth(Display *display, Window window, unsigned int width)
 {
@@ -4316,10 +4282,12 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES) || atts == NULL) {
 	return Success;
     }
+    if (!BrowserCheckParentPixmapDepth(&display, BrowserWindowParentResource(r), r->depth,
+            mask, atts, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) return Success;
     if ((mask & CWColormap) && atts) {
 	oldColormap = r->atts.colormap;
 	if (!BrowserResolveWindowColormap(&display, BrowserWindowParentResource(r),
-		atts->colormap, &colormap, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
+		r->visual, atts->colormap, &colormap, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
 	    return Success;
 	}
     }
