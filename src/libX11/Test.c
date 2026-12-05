@@ -611,7 +611,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     int motionEventCount = -1;
     Time firstMotionTime = 1000;
     Time secondMotionTime = 1010;
-    Time outsideChildMotionTime = 1015;
+    Time borderMotionTime = 1015;
     Time thirdMotionTime = 1020;
     int pointerThreshold = -1;
     int minKeycode = -1;
@@ -885,7 +885,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	return 101;
     }
     motionWindow = XCreateSimpleWindow(display, x11wasm_browserDisplay.rootWindow,
-	    10, 20, 50, 40, 0, 0, 0);
+	    10, 20, 50, 40, 2, 0, 0);
     if (motionWindow == None) {
 	return 110;
     }
@@ -894,7 +894,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
 		    0, 0, 21, 23, secondMotionTime)
 	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
-		    0, 0, 9, 25, outsideChildMotionTime)
+		    0, 0, 10, 25, borderMotionTime)
 	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
 		    0, 0, 31, 33, thirdMotionTime)) {
 	(void)XDestroyWindow(display, motionWindow);
@@ -906,8 +906,8 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     if ((motionEvents == NULL) || (motionEventCount != 3)
 	    || (motionEvents[0].time != secondMotionTime)
 	    || (motionEvents[0].x != 21) || (motionEvents[0].y != 23)
-	    || (motionEvents[1].time != outsideChildMotionTime)
-	    || (motionEvents[1].x != 9) || (motionEvents[1].y != 25)
+	    || (motionEvents[1].time != borderMotionTime)
+	    || (motionEvents[1].x != 10) || (motionEvents[1].y != 25)
 	    || (motionEvents[2].time != thirdMotionTime)
 	    || (motionEvents[2].x != 31) || (motionEvents[2].y != 33)) {
 	if (motionEvents != NULL) {
@@ -920,12 +920,14 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     motionEvents = NULL;
     motionEventCount = -1;
     motionEvents = XGetMotionEvents(display, motionWindow, secondMotionTime,
-	    thirdMotionTime, &motionEventCount);
-    if ((motionEvents == NULL) || (motionEventCount != 2)
+	    CurrentTime, &motionEventCount);
+    if ((motionEvents == NULL) || (motionEventCount != 3)
 	    || (motionEvents[0].time != secondMotionTime)
-	    || (motionEvents[0].x != 11) || (motionEvents[0].y != 3)
-	    || (motionEvents[1].time != thirdMotionTime)
-	    || (motionEvents[1].x != 21) || (motionEvents[1].y != 13)) {
+	    || (motionEvents[0].x != 9) || (motionEvents[0].y != 1)
+	    || (motionEvents[1].time != borderMotionTime)
+	    || (motionEvents[1].x != -2) || (motionEvents[1].y != 3)
+	    || (motionEvents[2].time != thirdMotionTime)
+	    || (motionEvents[2].x != 19) || (motionEvents[2].y != 11)) {
 	if (motionEvents != NULL) {
 	    XFree(motionEvents);
 	}

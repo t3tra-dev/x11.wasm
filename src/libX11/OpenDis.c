@@ -245,7 +245,10 @@ BrowserResolveKeyEventWindow(
 
     BrowserInitDisplay();
     if (BrowserWindowCanReceiveEvents(focusWindow)) {
-	target = focusWindow;
+	/* A key originates in the pointer window when focus contains it. */
+	Window pointer = BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
+		x11wasm_browserDisplay.pointerY, NULL, NULL);
+	target = BrowserWindowInTree(pointer, focusWindow) ? pointer : focusWindow;
     } else if (BrowserWindowCanReceiveEvents((Window)window)) {
 	target = (Window)window;
     } else {

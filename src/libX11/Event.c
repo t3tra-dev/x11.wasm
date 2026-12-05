@@ -2799,7 +2799,7 @@ BrowserMotionEventInRange(
     Time start,
     Time stop)
 {
-    return (time >= start) && (time <= stop);
+    return (int32_t)(time - start) >= 0 && (int32_t)(stop - time) >= 0;
 }
 
 static int
@@ -2819,8 +2819,9 @@ BrowserMotionRecordMatchesWindow(
     }
     BrowserWindowCoordinatesFromRoot((Window)resourcePtr->id, recordPtr->rootX,
 	    recordPtr->rootY, &x, &y);
-    if ((x < 0) || (y < 0) || ((unsigned int)x >= resourcePtr->width)
-	    || ((unsigned int)y >= resourcePtr->height)) {
+    int border = (int)resourcePtr->borderWidth;
+    if (x < -border || y < -border || x >= (int)resourcePtr->width + border
+            || y >= (int)resourcePtr->height + border) {
 	return 0;
     }
     if (xPtr != NULL) {
@@ -2859,9 +2860,12 @@ XGetMotionEvents(
     if (resourcePtr == NULL) {
 	return NULL;
     }
+    Time now = x11wasm_eventTime;
+    if (start == CurrentTime) start = now;
+    if (stop == CurrentTime || (int32_t)(stop - now) > 0) stop = now;
     if ((BrowserClientForDisplay(display) == NULL)
 	    || (x11wasm_browserDisplay.motionHistoryCount == 0)
-	    || (start > stop)) {
+	    || (int32_t)(start - stop) > 0 || (int32_t)(start - now) > 0) {
 	(void)XNoOp(display);
 	return NULL;
     }
