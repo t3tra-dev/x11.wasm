@@ -2,9 +2,7 @@
 #define XTS_DIRECT_WMTEXT_H
 
 #include "visual.h"
-#ifdef T_XSetICValues
 #include "fonts.h"
-#endif
 #include <locale.h>
 #include <X11/Xresource.h>
 
@@ -12,14 +10,17 @@
 #define XT_X_RELEASE 6
 #endif
 
-/* XT_LOCALE and XT_LOCALE_MODIFIERS match xts5/tetexec.cfg.in. The
- * browser has its own fixed font, so select that for XT_FONTSET. */
+/* XT_LOCALE, XT_LOCALE_MODIFIERS and XT_FONTSET from xts5/tetexec.cfg.in. */
+static char *const fontsets[] = {
+    "-vsw-*-*-r-normal--*-120-75-75-*-*-*-*",
+    "-vsw-*-*-r-normal--*-180-75-75-*-*-*-*",
+};
 static int localeIndex, fontsetIndex, modifierIndex;
 static char *previousCtype;
 
 void localestartup(void)
 {
-    startup();
+    fontstartup();
     previousCtype = strdup(setlocale(LC_CTYPE, NULL));
 }
 
@@ -29,7 +30,7 @@ void localecleanup(void)
         setlocale(LC_CTYPE, previousCtype);
         free(previousCtype);
     }
-    cleanup();
+    fontcleanup();
 }
 
 void resetlocale(void) { localeIndex = 0; }
@@ -50,13 +51,12 @@ Bool locale_set(char *name)
 }
 
 void resetfontset(void) { fontsetIndex = 0; }
-int nfontset(void) { return 1; }
+int nfontset(void) { return (int)(sizeof(fontsets) / sizeof(fontsets[0])); }
 int nextfontset(char **name)
 {
     if (fontsetIndex >= nfontset())
         return 0;
-    fontsetIndex++;
-    *name = "fixed";
+    *name = fontsets[fontsetIndex++];
     return 1;
 }
 
@@ -70,6 +70,34 @@ int nextlclmod(char **modifier)
     *modifier = "@im=none";
     return 1;
 }
+
+#if defined(T_XmbDrawString) || defined(T_XwcDrawString) || \
+    defined(T_XmbDrawImageString) || defined(T_XwcDrawImageString) || \
+    defined(T_XmbDrawText) || defined(T_XwcDrawText)
+#include "drawing.h"
+#include <unistd.h>
+extern const char *TestName;
+
+int linklocale(char *locale)
+{
+    char source[128], link[128];
+    snprintf(source, sizeof(source), "/xts/%s/a%d.%s.dat", TestName, tet_thistest, locale);
+    snprintf(link, sizeof(link), "/xts/%s/a%d.dat", TestName, tet_thistest);
+    return access(source, R_OK) == 0 && symlink(source, link) == 0;
+}
+
+void unlinklocales(void)
+{
+    char link[128];
+    snprintf(link, sizeof(link), "/xts/%s/a%d.dat", TestName, tet_thistest);
+    unlink(link);
+}
+#endif
+
+#ifdef T_XSetWMProperties
+/* Declared in the two unselected tet_exec child helpers emitted by mc. */
+int xtest_putenv(char *);
+#endif
 
 #ifdef T_XIconifyWindow
 /* The TP counts the ClientMessage itself. Run with the XTS

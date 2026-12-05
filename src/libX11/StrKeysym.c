@@ -2859,7 +2859,7 @@ BrowserUtf8DecodeOne(
     return 0xfffdU;
 }
 
-static int
+int
 BrowserUtf8DecodeOneCounted(
     const unsigned char *bytes,
     int length,

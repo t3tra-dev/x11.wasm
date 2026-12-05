@@ -3132,8 +3132,8 @@ X11WasmDrawTextInContext(
 }
 
 /* ImageText always uses GXcopy and FillSolid. Clip and plane masks still apply. */
-static GC
-ImageTextStyle(GC gc, X11WasmGC *effective)
+GC
+BrowserImageTextStyle(GC gc, X11WasmGC *effective)
 {
     if (!gc) return NULL;
     *effective = *(X11WasmGC *)gc;
@@ -3181,7 +3181,7 @@ BrowserDrawUtf8ImageString(
     }
     width = BrowserFontResourceTextWidth(fontPtr, charWidth, utf8, length);
     X11WasmGC effective;
-    GC style = ImageTextStyle(gc, &effective);
+    GC style = BrowserImageTextStyle(gc, &effective);
     BrowserApplyGCStyle(style);
     BrowserApplyGCClip(gc, drawable);
     BrowserPaintStyledRectangle(resourcePtr, gc, style, gc ? gc->background : 0,
@@ -3208,7 +3208,7 @@ DrawCoreString(Display *display, Drawable drawable, GC gc, int x, int y,
         if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
             return Success;
         X11WasmGC effective;
-        GC style = image ? ImageTextStyle(gc, &effective) : gc;
+        GC style = image ? BrowserImageTextStyle(gc, &effective) : gc;
         BrowserApplyGCStyle(style);
         BrowserApplyGCClip(gc, drawable);
         if (image) {

@@ -242,10 +242,11 @@ def main():
         generated.write_text(program)
         assets = []
         for number in selected:
-            image = upstream / group / test / f"a{number}.dat"
-            if image.is_file():
-                assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
-        if test == "XSetFontPath" or re.search(r"=\s*font(?:focus)?startup\s*;|\b(?:tp)?fontstartup\s*\(", program):
+            for image_name in (f"a{number}.dat", f"a{number}.C.dat"):
+                image = upstream / group / test / image_name
+                if image.is_file():
+                    assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
+        if test == "XSetFontPath" or re.search(r"=\s*(?:font(?:focus)?|locale)startup\s*;|\b(?:tp)?fontstartup\s*\(", program):
             if not fonts:
                 raise ValueError(f"{name}: missing XTS BDF fonts")
             for asset in [font_dir, *fonts]:

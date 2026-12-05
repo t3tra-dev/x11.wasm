@@ -337,6 +337,149 @@ LookupGlyph(const X11WasmResource *font, unsigned int code)
     return glyph;
 }
 
+static void
+DrawGlyph(const BdfGlyph *glyph, X11WasmResource *target, GC gc, GC style, int x, int y)
+{
+    const XCharStruct *c = &glyph->metrics;
+    if (target && glyph->bitmap) {
+        int width = c->rbearing - c->lbearing;
+        int stride = (width + 7) / 8;
+        for (int row = 0; row < c->ascent + c->descent; row++) {
+            const unsigned char *bits = glyph->bitmap + (size_t)row * stride;
+            int left = 0;
+            while (left < width) {
+                while (left < width && !(bits[left / 8] & (0x80 >> (left % 8)))) left++;
+                int right = left;
+                while (right < width && (bits[right / 8] & (0x80 >> (right % 8)))) right++;
+                if (right > left) {
+                    BrowserPaintStyledRectangle(target, gc, style, BrowserGCPixel(gc),
+                            x + c->lbearing + left, y - c->ascent + row,
+                            right - left, 1);
+                }
+                left = right;
+            }
+        }
+    }
+}
+
+/* Core fonts indexed by fonts.dir are available in the same client-side
+ * font path to fontsets and to the individual XFontStructs they expose. */
+static X11WasmResource *
+FontSetStrike(XFontSet fs)
+{
+    X11WasmResource *font = fs && fs->fontStruct ? X11WasmFindResource(fs->fontStruct->fid) : NULL;
+    return font && font->bdfBitmaps ? font : NULL;
+}
+
+typedef struct {
+    const unsigned char *bytes;
+    const wchar_t *wide;
+    int count;
+    BrowserFontEncoding encoding;
+    Bool singleByte;
+} FontSetText;
+
+static FontSetText
+TextIterator(XFontSet fs, BrowserFontEncoding encoding, const void *text, int count)
+{
+    if (!text) count = 0;
+    else if (count < 0) count = encoding == FontSetWc ? (int)wcslen(text) : (int)strlen(text);
+    Bool singleByte = !strcmp(fs->localeName, "C") || !strcmp(fs->localeName, "POSIX");
+    return (FontSetText){text, text, count, encoding, singleByte};
+}
+
+static unsigned
+NextChar(FontSetText *text)
+{
+    unsigned code;
+    int consumed = 1;
+    if (text->encoding == FontSetWc) {
+        code = *text->wide++;
+        /* Emscripten's libc preserves non-ASCII bytes as wide code units
+         * in the C locale. wctob reverses that locale conversion. */
+        if (text->singleByte && code > 255) {
+            int byte = wctob(code);
+            if (byte != EOF) code = byte;
+        }
+    } else if (text->encoding == FontSetMb && text->singleByte) {
+        code = *text->bytes++;
+    } else {
+        consumed = BrowserUtf8DecodeOneCounted(text->bytes, text->count, &code);
+        text->bytes += consumed;
+    }
+    text->count -= consumed;
+    return code;
+}
+
+Bool
+BrowserBdfExtents(XFontSet fs, BrowserFontEncoding encoding, const void *text, int count,
+        int *width, int *chars, XRectangle *ink, XRectangle *logical, int capacity,
+        XRectangle *inkBuffer, XRectangle *logicalBuffer)
+{
+    const X11WasmResource *font = FontSetStrike(fs);
+    if (!font) return False;
+    FontSetText cursor = TextIterator(fs, encoding, text, count);
+    int x = 0, n = 0, emptyInk = 1, emptyLogical = 1;
+    if (ink) *ink = (XRectangle){0};
+    if (logical) *logical = (XRectangle){0};
+    while (cursor.count > 0) {
+        const BdfGlyph *glyph = LookupGlyph(font, NextChar(&cursor));
+        int advance = glyph ? glyph->metrics.width : 0;
+        if (ink || inkBuffer) {
+            XRectangle extent = {0};
+            if (glyph) BrowserSetRectangleBounds(&extent, x + glyph->ink.lbearing, -glyph->ink.ascent,
+                    x + glyph->ink.rbearing, glyph->ink.descent);
+            if (n < capacity && inkBuffer) inkBuffer[n] = extent;
+            BrowserUnionRectangle(ink, &emptyInk, &extent);
+        }
+        if (logical || logicalBuffer) {
+            XRectangle extent;
+            BrowserSetRectangleBounds(&extent, advance < 0 ? x + advance : x, -fs->fontStruct->ascent,
+                    advance < 0 ? x : x + advance, fs->fontStruct->descent);
+            if (n < capacity && logicalBuffer) logicalBuffer[n] = extent;
+            BrowserUnionRectangle(logical, &emptyLogical, &extent);
+        }
+        x += advance;
+        n++;
+    }
+    if (width) *width = x;
+    if (chars) *chars = n;
+    return True;
+}
+
+Bool
+BrowserBdfDrawFontSet(XFontSet fs, BrowserFontEncoding encoding, const void *text, int count,
+        Display *display, Drawable drawable, GC gc, int x, int y, Bool image)
+{
+    const X11WasmResource *font = FontSetStrike(fs);
+    if (!font) return False;
+    FontSetText cursor = TextIterator(fs, encoding, text, count);
+    if (!cursor.count) return True;
+    unsigned char request = image ? X11_WASM_XREQ_IMAGE_TEXT_8 : X11_WASM_XREQ_POLY_TEXT_8;
+    X11WasmResource *target = BrowserDrawableResourceOrError(&display, drawable, request);
+    if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
+        return True;
+    X11WasmGC effective;
+    GC style = image ? BrowserImageTextStyle(gc, &effective) : gc;
+    BrowserApplyGCStyle(style);
+    BrowserApplyGCClip(gc, drawable);
+    if (image) {
+        int advance;
+        BrowserBdfExtents(fs, encoding, text, count, &advance, NULL, NULL, NULL, 0, NULL, NULL);
+        BrowserPaintStyledRectangle(target, gc, style, gc ? gc->background : 0,
+                advance < 0 ? x + advance : x, y - fs->fontStruct->ascent,
+                abs(advance), fs->fontStruct->ascent + fs->fontStruct->descent);
+    }
+    while (cursor.count > 0) {
+        const BdfGlyph *glyph = LookupGlyph(font, NextChar(&cursor));
+        if (!glyph) continue;
+        DrawGlyph(glyph, target, gc, style, x, y);
+        x += glyph->metrics.width;
+    }
+    BrowserMarkResourceDamage(target, 0, 0, target->width, target->height);
+    return True;
+}
+
 /* Core text uses font encoding indices, including embedded zero bytes. */
 int
 BrowserBdfGlyphRun(const X11WasmResource *font, X11WasmResource *target, GC gc, GC style,
@@ -349,25 +492,7 @@ BrowserBdfGlyphRun(const X11WasmResource *font, X11WasmResource *target, GC gc, 
         const BdfGlyph *glyph = LookupGlyph(font, code);
         if (!glyph) continue;
         const XCharStruct *c = &glyph->metrics;
-        if (target && glyph->bitmap) {
-            int width = c->rbearing - c->lbearing;
-            int stride = (width + 7) / 8;
-            for (int row = 0; row < c->ascent + c->descent; row++) {
-                const unsigned char *bits = glyph->bitmap + (size_t)row * stride;
-                int left = 0;
-                while (left < width) {
-                    while (left < width && !(bits[left / 8] & (0x80 >> (left % 8)))) left++;
-                    int right = left;
-                    while (right < width && (bits[right / 8] & (0x80 >> (right % 8)))) right++;
-                    if (right > left) {
-                        BrowserPaintStyledRectangle(target, gc, style, gc->foreground,
-                                x + advance + c->lbearing + left, y - c->ascent + row,
-                                right - left, 1);
-                    }
-                    left = right;
-                }
-            }
-        }
+        DrawGlyph(glyph, target, gc, style, x + advance, y);
         advance += c->width;
     }
     return advance;

@@ -1041,6 +1041,14 @@ int BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int
         XFontStruct **metrics);
 void BrowserLoadBdfFont(Display *display, const char *name, X11WasmResource *font);
 void BrowserFreeBdfBitmaps(struct BrowserBdfBitmaps *bitmaps);
+typedef enum { FontSetMb, FontSetWc, FontSetUtf8 } BrowserFontEncoding;
+Bool BrowserBdfDrawFontSet(XFontSet fs, BrowserFontEncoding encoding, const void *text,
+        int count, Display *display, Drawable drawable, GC gc, int x, int y, Bool image);
+Bool BrowserBdfExtents(XFontSet fs, BrowserFontEncoding encoding, const void *text, int count,
+        int *width, int *chars, XRectangle *ink, XRectangle *logical, int capacity,
+        XRectangle *inkBuffer, XRectangle *logicalBuffer);
+int BrowserUtf8DecodeOneCounted(const unsigned char *bytes, int length, unsigned int *codepoint);
+GC BrowserImageTextStyle(GC gc, X11WasmGC *effective);
 int BrowserBdfGlyphRun(const X11WasmResource *font, X11WasmResource *target, GC gc, GC style,
         int x, int y, const unsigned char *text, int count, int twoByte);
 int BrowserBdfFontHasGlyph(const XFontStruct *metrics, unsigned int code);

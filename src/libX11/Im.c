@@ -1830,6 +1830,10 @@ XmbTextEscapement(
     _Xconst char *text,
     int bytesText)
 {
+    int advance;
+    if (BrowserBdfExtents(fontSet, FontSetMb, text, bytesText, &advance, NULL,
+            NULL, NULL, 0, NULL, NULL))
+        return advance;
     return Xutf8TextEscapement(fontSet, text, bytesText);
 }
 
@@ -1839,6 +1843,10 @@ XwcTextEscapement(
     _Xconst wchar_t *text,
     int numWchars)
 {
+    int advance;
+    if (BrowserBdfExtents(fontSet, FontSetWc, text, numWchars, &advance, NULL,
+            NULL, NULL, 0, NULL, NULL))
+        return advance;
     char *utf8;
     int utf8Length;
     int width;
@@ -1855,6 +1863,10 @@ Xutf8TextEscapement(
     _Xconst char *text,
     int bytesText)
 {
+    int advance;
+    if (BrowserBdfExtents(fontSet, FontSetUtf8, text, bytesText, &advance, NULL,
+            NULL, NULL, 0, NULL, NULL))
+        return advance;
     return BrowserFontSetTextEscapement(fontSet, text, bytesText);
 }
 
@@ -1866,6 +1878,10 @@ XmbTextExtents(
     XRectangle *overallInkReturn,
     XRectangle *overallLogicalReturn)
 {
+    int advance;
+    if (BrowserBdfExtents(fontSet, FontSetMb, text, bytesText, &advance, NULL,
+            overallInkReturn, overallLogicalReturn, 0, NULL, NULL))
+        return advance;
     return Xutf8TextExtents(fontSet, text, bytesText, overallInkReturn,
 	    overallLogicalReturn);
 }
@@ -1878,6 +1894,10 @@ XwcTextExtents(
     XRectangle *overallInkReturn,
     XRectangle *overallLogicalReturn)
 {
+    int advance;
+    if (BrowserBdfExtents(fontSet, FontSetWc, text, numWchars, &advance, NULL,
+            overallInkReturn, overallLogicalReturn, 0, NULL, NULL))
+        return advance;
     char *utf8;
     int utf8Length;
     int width;
@@ -1897,6 +1917,10 @@ Xutf8TextExtents(
     XRectangle *overallInkReturn,
     XRectangle *overallLogicalReturn)
 {
+    int advance;
+    if (BrowserBdfExtents(fontSet, FontSetUtf8, text, bytesText, &advance, NULL,
+            overallInkReturn, overallLogicalReturn, 0, NULL, NULL))
+        return advance;
     return BrowserFontSetTextExtents(fontSet, text, bytesText,
 	    overallInkReturn, overallLogicalReturn);
 }
@@ -1913,6 +1937,12 @@ XmbTextPerCharExtents(
     XRectangle *overallInkReturn,
     XRectangle *overallLogicalReturn)
 {
+    int required;
+    if (BrowserBdfExtents(fontSet, FontSetMb, text, bytesText, NULL, &required,
+            overallInkReturn, overallLogicalReturn, bufferSize, inkExtentsBuffer, logicalExtentsBuffer)) {
+        if (numChars) *numChars = required;
+        return required <= bufferSize;
+    }
     return Xutf8TextPerCharExtents(fontSet, text, bytesText,
 	    inkExtentsBuffer, logicalExtentsBuffer, bufferSize, numChars,
 	    overallInkReturn, overallLogicalReturn);
@@ -1930,6 +1960,12 @@ XwcTextPerCharExtents(
     XRectangle *overallInkReturn,
     XRectangle *overallLogicalReturn)
 {
+    int required;
+    if (BrowserBdfExtents(fontSet, FontSetWc, text, numWchars, NULL, &required,
+            overallInkReturn, overallLogicalReturn, bufferSize, inkExtentsBuffer, logicalExtentsBuffer)) {
+        if (numChars) *numChars = required;
+        return required <= bufferSize;
+    }
     char *utf8;
     int utf8Length;
     Status status;
@@ -1954,6 +1990,12 @@ Xutf8TextPerCharExtents(
     XRectangle *overallInkReturn,
     XRectangle *overallLogicalReturn)
 {
+    int required;
+    if (BrowserBdfExtents(fontSet, FontSetUtf8, text, bytesText, NULL, &required,
+            overallInkReturn, overallLogicalReturn, bufferSize, inkExtentsBuffer, logicalExtentsBuffer)) {
+        if (numChars) *numChars = required;
+        return required <= bufferSize;
+    }
     return BrowserFontSetTextPerCharExtents(fontSet, text, bytesText,
 	    inkExtentsBuffer, logicalExtentsBuffer, bufferSize, numChars,
 	    overallInkReturn, overallLogicalReturn);
@@ -2011,6 +2053,9 @@ XmbDrawString(
     _Xconst char *text,
     int bytesText)
 {
+    if (BrowserBdfDrawFontSet(fontSet, FontSetMb, text, bytesText,
+            display, drawable, gc, x, y, False))
+        return;
     Xutf8DrawString(display, drawable, fontSet, gc, x, y, text, bytesText);
 }
 
@@ -2025,6 +2070,9 @@ XwcDrawString(
     _Xconst wchar_t *text,
     int numWchars)
 {
+    if (BrowserBdfDrawFontSet(fontSet, FontSetWc, text, numWchars,
+            display, drawable, gc, x, y, False))
+        return;
     char *utf8;
     int utf8Length;
 
@@ -2044,9 +2092,11 @@ Xutf8DrawString(
     _Xconst char *text,
     int bytesText)
 {
+    if (BrowserBdfDrawFontSet(fontSet, FontSetUtf8, text, bytesText,
+            display, drawable, gc, x, y, False))
+        return;
     int length = BrowserTextByteCount(text, bytesText);
 
-    (void)fontSet;
     (void)BrowserDrawUtf8Text(display, drawable, gc, x, y, text, length,
 	    X11_WASM_XREQ_POLY_TEXT_8);
 }
@@ -2062,6 +2112,9 @@ XmbDrawImageString(
     _Xconst char *text,
     int bytesText)
 {
+    if (BrowserBdfDrawFontSet(fontSet, FontSetMb, text, bytesText,
+            display, drawable, gc, x, y, True))
+        return;
     Xutf8DrawImageString(display, drawable, fontSet, gc, x, y, text,
 	    bytesText);
 }
@@ -2077,6 +2130,9 @@ XwcDrawImageString(
     _Xconst wchar_t *text,
     int numWchars)
 {
+    if (BrowserBdfDrawFontSet(fontSet, FontSetWc, text, numWchars,
+            display, drawable, gc, x, y, True))
+        return;
     char *utf8;
     int utf8Length;
 
@@ -2097,76 +2153,58 @@ Xutf8DrawImageString(
     _Xconst char *text,
     int bytesText)
 {
+    if (BrowserBdfDrawFontSet(fontSet, FontSetUtf8, text, bytesText,
+            display, drawable, gc, x, y, True))
+        return;
     int length = BrowserTextByteCount(text, bytesText);
 
     BrowserDrawUtf8ImageText(display, drawable, fontSet, gc, x, y, text,
 	    length);
 }
 
-void
-XmbDrawText(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int x,
-    int y,
-    XmbTextItem *items,
-    int itemCount)
+static void
+DrawByteItems(Display *display, Drawable drawable, GC gc, int x, int y,
+        XmbTextItem *items, int count, Bool utf8)
 {
-    int i;
-
-    if ((items == NULL) || (itemCount <= 0)) {
-	return;
-    }
-    for (i = 0; i < itemCount; i++) {
-	int length = BrowserTextByteCount(items[i].chars, items[i].nchars);
-	XFontSet fontSet = (items[i].font_set != NULL)
-		? items[i].font_set : NULL;
-
-	Xutf8DrawString(display, drawable, fontSet, gc, x, y,
-		items[i].chars, length);
-	x += BrowserFontSetTextEscapement(fontSet, items[i].chars, length)
-		+ items[i].delta;
+    XFontSet font = NULL;
+    for (int i = 0; items && i < count; i++) {
+        if (items[i].font_set) font = items[i].font_set;
+        x += items[i].delta;
+        if (utf8) {
+            Xutf8DrawString(display, drawable, font, gc, x, y, items[i].chars, items[i].nchars);
+            x += Xutf8TextEscapement(font, items[i].chars, items[i].nchars);
+        } else {
+            XmbDrawString(display, drawable, font, gc, x, y, items[i].chars, items[i].nchars);
+            x += XmbTextEscapement(font, items[i].chars, items[i].nchars);
+        }
     }
 }
 
 void
-XwcDrawText(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int x,
-    int y,
-    XwcTextItem *items,
-    int itemCount)
+XmbDrawText(Display *display, Drawable drawable, GC gc, int x, int y,
+        XmbTextItem *items, int count)
 {
-    int i;
+    DrawByteItems(display, drawable, gc, x, y, items, count, False);
+}
 
-    if ((items == NULL) || (itemCount <= 0)) {
-	return;
-    }
-    for (i = 0; i < itemCount; i++) {
-	XFontSet fontSet = (items[i].font_set != NULL)
-		? items[i].font_set : NULL;
-
-	XwcDrawString(display, drawable, fontSet, gc, x, y, items[i].chars,
-		items[i].nchars);
-	x += XwcTextEscapement(fontSet, items[i].chars, items[i].nchars)
-		+ items[i].delta;
+void
+XwcDrawText(Display *display, Drawable drawable, GC gc, int x, int y,
+        XwcTextItem *items, int count)
+{
+    XFontSet font = NULL;
+    for (int i = 0; items && i < count; i++) {
+        if (items[i].font_set) font = items[i].font_set;
+        x += items[i].delta;
+        XwcDrawString(display, drawable, font, gc, x, y, items[i].chars, items[i].nchars);
+        x += XwcTextEscapement(font, items[i].chars, items[i].nchars);
     }
 }
 
 void
-Xutf8DrawText(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int x,
-    int y,
-    XmbTextItem *items,
-    int itemCount)
+Xutf8DrawText(Display *display, Drawable drawable, GC gc, int x, int y,
+        XmbTextItem *items, int count)
 {
-    XmbDrawText(display, drawable, gc, x, y, items, itemCount);
+    DrawByteItems(display, drawable, gc, x, y, items, count, True);
 }
 
 void
