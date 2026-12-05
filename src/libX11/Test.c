@@ -2208,6 +2208,15 @@ X11WasmTestCrossingEventHierarchy(void)
 	result = 15;
 	goto cleanup;
     }
+    if (!BrowserPopEvent(&event, NULL) || event.type != EnterNotify
+	    || event.xcrossing.mode != NotifyGrab || event.xcrossing.window != parent
+	    || event.xcrossing.detail != NotifyVirtual
+	    || !BrowserPopEvent(&event, NULL) || event.type != EnterNotify
+	    || event.xcrossing.mode != NotifyGrab || event.xcrossing.window != child
+	    || event.xcrossing.detail != NotifyAncestor) {
+	result = 32;
+	goto cleanup;
+    }
     if (!BrowserQueuePointerCrossingEvents(0, childRootX + 3,
 	    childRootY + 3, 2003)) {
 	result = 16;

@@ -567,6 +567,7 @@ int BrowserQueuePointerEventFields(
     int y,
     unsigned int time,
     int resetScreenSaver);
+void BrowserQueueGrabCrossing(Window from, Window to, Time time, int mode);
 int BrowserQueuePointerCrossingEvents(
     unsigned int state,
     int rootX,

@@ -957,7 +957,8 @@ BrowserQueueCrossingEventForTarget(
     Time time,
     int detail,
     int subwindowRootX,
-    int subwindowRootY)
+    int subwindowRootY,
+    int mode)
 {
     XEvent event;
     int x = rootX;
@@ -991,12 +992,12 @@ BrowserQueueCrossingEventForTarget(
     event.xcrossing.y = y;
     event.xcrossing.x_root = rootX;
     event.xcrossing.y_root = rootY;
-    event.xcrossing.mode = NotifyNormal;
+    event.xcrossing.mode = mode;
     event.xcrossing.detail = detail;
     event.xcrossing.same_screen = True;
     event.xcrossing.focus = BrowserWindowInTree(target, BrowserGetFocusWindow());
     event.xcrossing.state = state;
-    if (!BrowserPointerGrabAllowsEvent(&event)) {
+    if (mode == NotifyNormal && !BrowserPointerGrabAllowsEvent(&event)) {
 	return 0;
     }
     if (BrowserSelectedEventTarget(target, BrowserEventMask(&event), 0)
@@ -1016,7 +1017,8 @@ BrowserQueueCrossingForResource(
     int oldRootY,
     int rootX,
     int rootY,
-    Time time)
+    Time time,
+    int mode)
 {
     int subwindowRootX = (type == LeaveNotify) ? oldRootX : rootX;
     int subwindowRootY = (type == LeaveNotify) ? oldRootY : rootY;
@@ -1026,7 +1028,7 @@ BrowserQueueCrossingForResource(
     }
     return BrowserQueueCrossingEventForTarget(type, (Window)resourcePtr->id,
 	    state, rootX, rootY, time, detail, subwindowRootX,
-	    subwindowRootY);
+	    subwindowRootY, mode);
 }
 
 static int
@@ -1038,7 +1040,8 @@ BrowserQueuePointerCrossingEventPath(
     int oldRootY,
     int rootX,
     int rootY,
-    Time time)
+    Time time,
+    int mode)
 {
     int upLevels = 0;
     int downLevels = 0;
@@ -1054,54 +1057,64 @@ BrowserQueuePointerCrossingEventPath(
 	X11WasmResource *resourcePtr;
 
 	queued += BrowserQueueCrossingForResource(sourcePtr, LeaveNotify,
-		NotifyAncestor, state, oldRootX, oldRootY, rootX, rootY, time);
+		NotifyAncestor, state, oldRootX, oldRootY, rootX, rootY, time, mode);
 	for (resourcePtr = BrowserWindowParentResource(sourcePtr),
 		i = upLevels - 1;
 		(resourcePtr != NULL) && (i > 0);
 		resourcePtr = BrowserWindowParentResource(resourcePtr), i--) {
 	    queued += BrowserQueueCrossingForResource(resourcePtr, LeaveNotify,
 		    NotifyVirtual, state, oldRootX, oldRootY, rootX, rootY,
-		    time);
+		    time, mode);
 	}
 	queued += BrowserQueueCrossingForResource(destPtr, EnterNotify,
-		NotifyInferior, state, oldRootX, oldRootY, rootX, rootY, time);
+		NotifyInferior, state, oldRootX, oldRootY, rootX, rootY, time, mode);
     } else if (upLevels == 0) {
 	queued += BrowserQueueCrossingForResource(sourcePtr, LeaveNotify,
-		NotifyInferior, state, oldRootX, oldRootY, rootX, rootY, time);
+		NotifyInferior, state, oldRootX, oldRootY, rootX, rootY, time, mode);
 	for (i = downLevels - 1; i > 0; i--) {
 	    X11WasmResource *resourcePtr =
 		    BrowserWindowAncestorResource(destPtr, i);
 
 	    queued += BrowserQueueCrossingForResource(resourcePtr, EnterNotify,
 		    NotifyVirtual, state, oldRootX, oldRootY, rootX, rootY,
-		    time);
+		    time, mode);
 	}
 	queued += BrowserQueueCrossingForResource(destPtr, EnterNotify,
-		NotifyAncestor, state, oldRootX, oldRootY, rootX, rootY, time);
+		NotifyAncestor, state, oldRootX, oldRootY, rootX, rootY, time, mode);
     } else {
 	X11WasmResource *resourcePtr;
 
 	queued += BrowserQueueCrossingForResource(sourcePtr, LeaveNotify,
-		NotifyNonlinear, state, oldRootX, oldRootY, rootX, rootY, time);
+		NotifyNonlinear, state, oldRootX, oldRootY, rootX, rootY, time, mode);
 	for (resourcePtr = BrowserWindowParentResource(sourcePtr),
 		i = upLevels - 1;
 		(resourcePtr != NULL) && (i > 0);
 		resourcePtr = BrowserWindowParentResource(resourcePtr), i--) {
 	    queued += BrowserQueueCrossingForResource(resourcePtr, LeaveNotify,
 		    NotifyNonlinearVirtual, state, oldRootX, oldRootY, rootX,
-		    rootY, time);
+		    rootY, time, mode);
 	}
 	for (i = downLevels - 1; i > 0; i--) {
 	    resourcePtr = BrowserWindowAncestorResource(destPtr, i);
 	    queued += BrowserQueueCrossingForResource(resourcePtr, EnterNotify,
 		    NotifyNonlinearVirtual, state, oldRootX, oldRootY, rootX,
-		    rootY, time);
+		    rootY, time, mode);
 	}
 	queued += BrowserQueueCrossingForResource(destPtr, EnterNotify,
 		NotifyNonlinear, state, oldRootX, oldRootY, rootX, rootY,
-		time);
+		time, mode);
     }
     return queued;
+}
+
+void
+BrowserQueueGrabCrossing(Window from, Window to, Time time, int mode)
+{
+    int x = x11wasm_browserDisplay.pointerX;
+    int y = x11wasm_browserDisplay.pointerY;
+    (void)BrowserQueuePointerCrossingEventPath(BrowserWindowResource(from),
+	    BrowserWindowResource(to), x11wasm_browserDisplay.pointerState,
+	    x, y, x, y, time, mode);
 }
 
 int
@@ -1129,7 +1142,7 @@ BrowserQueuePointerCrossingEvents(
     }
     queued += BrowserQueuePointerCrossingEventPath(
 	    BrowserWindowResource(oldTarget), BrowserWindowResource(nextTarget),
-	    state, oldRootX, oldRootY, rootX, rootY, (Time)time);
+	    state, oldRootX, oldRootY, rootX, rootY, (Time)time, NotifyNormal);
     BrowserUpdatePointerState(nextTarget, rootX, rootY, state);
     return queued;
 }

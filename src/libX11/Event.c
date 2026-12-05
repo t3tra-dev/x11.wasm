@@ -216,6 +216,7 @@ BrowserFreePassiveKeyGrab(
 void
 BrowserDeactivatePointerGrab(void)
 {
+    Window previous = x11wasm_browserDisplay.pointerGrabWindow;
     x11wasm_browserDisplay.pointerGrabClient = NULL;
     x11wasm_browserDisplay.pointerGrabWindow = None;
     x11wasm_browserDisplay.pointerGrabConfineWindow = None;
@@ -227,6 +228,7 @@ BrowserDeactivatePointerGrab(void)
     x11wasm_browserDisplay.pointerGrabPassive = 0;
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
+    BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
 }
 
 static int BrowserQueueFocusEventPath(Window source, Window dest, Time time, int mode);
@@ -1364,6 +1366,24 @@ BrowserRecordFocusChangeTime(
     }
 }
 
+/* Confinement moves the physical pointer first. The subsequent virtual
+ * crossing for the grab keeps the original source window and uses the
+ * resulting pointer coordinates for both sides of the transition. */
+static void
+BrowserEnterPointerGrab(Window grab, Window confine, Time time)
+{
+    Window source = x11wasm_browserDisplay.pointerGrabWindow;
+    if (source == None) source = x11wasm_browserDisplay.pointerWindow;
+    x11wasm_browserDisplay.pointerGrabConfineWindow = confine;
+    int x = x11wasm_browserDisplay.pointerX;
+    int y = x11wasm_browserDisplay.pointerY;
+    BrowserClampPointerToGrabConfine(&x, &y);
+    if (x != x11wasm_browserDisplay.pointerX || y != x11wasm_browserDisplay.pointerY) {
+	(void)BrowserQueuePointerCrossingEvents(x11wasm_browserDisplay.pointerState, x, y, time);
+    }
+    BrowserQueueGrabCrossing(source, grab, time, NotifyGrab);
+}
+
 int
 BrowserActivatePassiveButtonGrab(
     Window eventWindow,
@@ -1381,11 +1401,17 @@ BrowserActivatePassiveButtonGrab(
     if (grabPtr == NULL) {
 	return 0;
     }
+    if (grabPtr->confineTo != None) {
+	BrowserVisibilityRect bounds;
+	X11WasmResource *confine = BrowserWindowResource(grabPtr->confineTo);
+	if (!confine || !BrowserResourceIsVisible(confine)
+		|| !BrowserVisibilityVisibleRect(confine, &bounds)) return 0;
+    }
+    BrowserEnterPointerGrab(grabPtr->window, grabPtr->confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
     x11wasm_browserDisplay.pointerGrabWindow = grabPtr->window;
     x11wasm_browserDisplay.pointerGrabOwnerEvents = grabPtr->ownerEvents;
     x11wasm_browserDisplay.pointerGrabEventMask = grabPtr->eventMask;
-    x11wasm_browserDisplay.pointerGrabConfineWindow = grabPtr->confineTo;
     BrowserSetPointerGrabCursor(grabPtr->cursor);
     x11wasm_browserDisplay.pointerGrabPointerMode = grabPtr->pointerMode;
     x11wasm_browserDisplay.pointerGrabKeyboardMode = grabPtr->keyboardMode;
@@ -1936,20 +1962,16 @@ XGrabPointer(
 	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    BrowserEnterPointerGrab(resolvedGrabWindow, confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = display;
     x11wasm_browserDisplay.pointerGrabWindow = resolvedGrabWindow;
     x11wasm_browserDisplay.pointerGrabOwnerEvents = ownerEvents ? 1 : 0;
     x11wasm_browserDisplay.pointerGrabEventMask = eventMask;
-    x11wasm_browserDisplay.pointerGrabConfineWindow = confineTo;
     BrowserSetPointerGrabCursor(cursor);
     x11wasm_browserDisplay.pointerGrabPointerMode = pointerMode;
     x11wasm_browserDisplay.pointerGrabKeyboardMode = keyboardMode;
     x11wasm_browserDisplay.pointerGrabTime = BrowserRequestEffectiveTime(time);
     x11wasm_browserDisplay.pointerGrabPassive = 0;
-    BrowserClampPointerToGrabConfine(&x11wasm_browserDisplay.pointerX,
-	    &x11wasm_browserDisplay.pointerY);
-    x11wasm_browserDisplay.pointerWindow = BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
-	    x11wasm_browserDisplay.pointerY, NULL, NULL);
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();

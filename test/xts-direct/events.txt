@@ -32,12 +32,11 @@ Xlib13/XGetPointerMapping 3
 Xlib13/XGrabButton 31 32 33 34 35 36 37 38 39
 Xlib13/XGrabKey 10 11 12 13 14 15 16
 Xlib13/XGrabKeyboard 1 2 13 16 18 19 20 21 22 23 24 25
-Xlib13/XGrabPointer 1 2 3 4 5 6 7 16 18 21 22 23 24 25 26 27 28 29 30 31 32 33 34
+Xlib13/XGrabPointer 1 2 3 4 5 6 7 16 17 18 21 22 23 24 25 26 27 28 29 30 31 32 33 34
 Xlib13/XSetInputFocus 1 5 6 7 8 10 11 12 13
 Xlib13/XUngrabKeyboard 3
-Xlib13/XUngrabPointer 2
+Xlib13/XUngrabPointer 2 3
 
 # Measured input gaps in the direct port:
 # Queuing and replay of frozen pointer input: XGrabKeyboard 4 14 15 17,
 # XGrabPointer 8 9 10, XUngrabKeyboard 2, XUngrabPointer 1.
-# Grab/Ungrab crossing event sequences: XGrabPointer 17, XUngrabPointer 3.
