@@ -346,6 +346,26 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
 	    w, h, dx, dy, X11_WASM_XREQ_COPY_PLANE);
     return XNoOp(d);
 }
+typedef void (*PaintShape)(Drawable target, unsigned long pixel, int dx, int dy,
+        void *shape);
+static void BrowserPaintOnTargets(X11WasmResource *, GC, unsigned long,
+        int, int, unsigned int, unsigned int, PaintShape, void *);
+
+typedef struct {
+    int x, y;
+    unsigned int width, height;
+    int angle1, angle2, fill, pieSlice, lineWidth;
+} PaintArc;
+
+static void
+BrowserPaintArcAt(Drawable target, unsigned long pixel, int dx, int dy, void *shape)
+{
+    PaintArc *arc = shape;
+    X11WasmJsDrawArc(BrowserJsXId(target), pixel, arc->x + dx, arc->y + dy,
+            arc->width, arc->height, arc->angle1, arc->angle2, arc->fill,
+            arc->pieSlice, arc->lineWidth);
+}
+
 static int
 BrowserDrawArc(
     Display **displayPtr,
@@ -379,8 +399,9 @@ BrowserDrawArc(
     pad = (int)((lineWidth + 1U) / 2U) + 1;
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsDrawArc(BrowserJsXId(drawable), BrowserGCPixel(gc), x,
-	    y, width, height, angle1, angle2, 0, 0, gc ? gc->line_width : 0);
+    PaintArc arc = {x, y, width, height, angle1, angle2, 0, 0, gc ? gc->line_width : 0};
+    BrowserPaintOnTargets(resourcePtr, gc, BrowserGCPixel(gc), x - pad, y - pad,
+            width + 2 * pad, height + 2 * pad, BrowserPaintArcAt, &arc);
     BrowserMarkResourceDamage(resourcePtr, x - pad, y - pad,
 	    width + (unsigned int)(pad * 2),
 	    height + (unsigned int)(pad * 2));
@@ -552,15 +573,49 @@ BrowserStrokeCap(StrokeRaster *raster, StrokePoint p, StrokePoint direction,
     return BrowserStrokePolygon(raster, corners, 4);
 }
 
+/* The primitive can extend beyond the visible band. Preserve both the
+ * rectangular GC clip and the independently applied bitmap clip mask. */
+static void
+BrowserClipShapeToBand(GC gc, int dx, int dy, int x, int y, int width, int height)
+{
+    X11WasmGCClip *clip = BrowserFindGCClip(gc, 0);
+    if (!clip || !clip->enabled) {
+        X11WasmJsSetClipRect(1, x, y, width, height);
+        return;
+    }
+    XRectangle *rects = clip->rectCount ? ckalloc(clip->rectCount * sizeof(*rects)) : NULL;
+    int count = 0;
+    /* Express the intersections relative to the center of the CARD16
+     * band, so even a band spanning a large drawable fits XRectangle. */
+    int originX = x + width / 2, originY = y + height / 2;
+    for (int i = 0; i < clip->rectCount; ++i) {
+        XRectangle r = clip->rects[i];
+        int64_t left = (int64_t)gc->clip_x_origin + dx + r.x;
+        int64_t top = (int64_t)gc->clip_y_origin + dy + r.y;
+        int64_t right = left + r.width, bottom = top + r.height;
+        if (left < x) left = x;
+        if (top < y) top = y;
+        if (right > x + width) right = x + width;
+        if (bottom > y + height) bottom = y + height;
+        if (left < right && top < bottom) {
+            rects[count++] = (XRectangle){left - originX, top - originY,
+                    right - left, bottom - top};
+        }
+    }
+    X11WasmJsSetClipRects(1, rects, count, originX, originY);
+    if (rects) ckfree(rects);
+}
+
 /* Draw using the caller's active GC style and clip. IncludeInferiors uses
  * the backing surface of the topmost visible InputOutput child at each
  * point, while clip masks and patterns keep the original drawable origin. */
-void
-BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
-        int x, int y, unsigned int width, unsigned int height)
+static void
+BrowserPaintOnTargets(X11WasmResource *resource, GC gc, unsigned long pixel,
+        int x, int y, unsigned int width, unsigned int height, PaintShape paint, void *shape)
 {
     if (!gc || gc->subwindow_mode != IncludeInferiors || !resource->firstChildPtr) {
-        X11WasmJsDrawRectangle(BrowserJsXId(resource->id), pixel, x, y, width, height, 1);
+        if (paint) paint(resource->id, pixel, 0, 0, shape);
+        else X11WasmJsDrawRectangle(BrowserJsXId(resource->id), pixel, x, y, width, height, 1);
         return;
     }
     int left = x < 0 ? 0 : x, top = y < 0 ? 0 : y;
@@ -582,7 +637,12 @@ BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixe
             if (target) {
                 BrowserApplyGCStyleAt(gc, tx - col, ty - row);
                 BrowserApplyGCClipAt(gc, target->id, tx - col, ty - row);
-                X11WasmJsDrawRectangle(BrowserJsXId(target->id), pixel, tx, ty, run, band, 1);
+                if (paint) {
+                    BrowserClipShapeToBand(gc, tx - col, ty - row, tx, ty, run, band);
+                    paint(target->id, pixel, tx - col, ty - row, shape);
+                } else {
+                    X11WasmJsDrawRectangle(BrowserJsXId(target->id), pixel, tx, ty, run, band, 1);
+                }
                 if (target != resource) BrowserMarkResourceDamage(target, tx, ty, run, band);
             }
             col += run;
@@ -591,6 +651,13 @@ BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixe
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, resource->id);
+}
+
+void
+BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
+        int x, int y, unsigned int width, unsigned int height)
+{
+    BrowserPaintOnTargets(resource, gc, pixel, x, y, width, height, NULL, NULL);
 }
 
 static int
@@ -1140,9 +1207,9 @@ BrowserFillArc(
     pieSlice = (gc == NULL) || (gc->arc_mode == ArcPieSlice);
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsDrawArc(BrowserJsXId(drawable), BrowserGCPixel(gc), x,
-	    y, width, height, angle1, angle2, 1, pieSlice,
-	    BrowserGCLineWidth(gc));
+    PaintArc arc = {x, y, width, height, angle1, angle2, 1, pieSlice, 0};
+    BrowserPaintOnTargets(resourcePtr, gc, BrowserGCPixel(gc), x, y, width, height,
+            BrowserPaintArcAt, &arc);
     BrowserMarkResourceDamage(resourcePtr, x, y, width, height);
     return 1;
 }
@@ -1179,6 +1246,28 @@ int XFillArcs(Display *d, Drawable dr, GC g, XArc *a, int n)
     }
     return XNoOp(d);
 }
+typedef struct {
+    int *coords;
+    int count, fillRule;
+    int originX, originY;
+} PaintPolygon;
+
+static void
+BrowserPaintPolygonAt(Drawable target, unsigned long pixel, int dx, int dy, void *shape)
+{
+    PaintPolygon *polygon = shape;
+    if (dx != polygon->originX || dy != polygon->originY) {
+        for (int i = 0; i < polygon->count; i++) {
+            polygon->coords[2 * i] += dx - polygon->originX;
+            polygon->coords[2 * i + 1] += dy - polygon->originY;
+        }
+        polygon->originX = dx;
+        polygon->originY = dy;
+    }
+    X11WasmJsFillPolygon(BrowserJsXId(target), pixel, polygon->coords,
+            polygon->count, polygon->fillRule);
+}
+
 static int
 BrowserFillPolygon(
     Display **displayPtr,
@@ -1238,8 +1327,10 @@ BrowserFillPolygon(
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsFillPolygon(BrowserJsXId(drawable), BrowserGCPixel(gc),
-	    coords, count, fillRule);
+    PaintPolygon polygon = {coords, count, fillRule, 0, 0};
+    BrowserPaintOnTargets(resourcePtr, gc, BrowserGCPixel(gc), minX, minY,
+            (unsigned int)(maxX - minX + 1), (unsigned int)(maxY - minY + 1),
+            BrowserPaintPolygonAt, &polygon);
     BrowserMarkResourceDamage(resourcePtr, minX, minY,
 	    (unsigned int)(maxX - minX + 1), (unsigned int)(maxY - minY + 1));
     ckfree(coords);
