@@ -1373,31 +1373,70 @@ BrowserResourceIsVisible(
     return 0;
 }
 
-X11WasmResource *
-BrowserFindTopVisibleChildAt(
-    X11WasmResource *parentPtr,
-    int x,
-    int y)
+/* Limit a rectangle starting at (x,y) to a region with the same visible
+ * drawable. Each stacking or border boundary can split the rectangle. */
+static void
+BrowserLimitRun(int *size, int distance)
 {
-    X11WasmResource *childPtr;
+    if (size && distance < *size) *size = distance;
+}
 
-    if (!parentPtr || x < 0 || y < 0 || (unsigned)x >= parentPtr->width ||
-            (unsigned)y >= parentPtr->height) {
-	return NULL;
-    }
-    for (childPtr = parentPtr->lastChildPtr; childPtr != NULL;
-	    childPtr = childPtr->prevSiblingPtr) {
-	if ((childPtr->type != X11_WASM_RESOURCE_WINDOW)
-		|| !BrowserResourceIsVisible(childPtr)) {
-	    continue;
-	}
-	if ((x >= childPtr->x) && (y >= childPtr->y)
-		&& (x < (childPtr->x + (int)(childPtr->width + 2 * childPtr->borderWidth)))
-		&& (y < (childPtr->y + (int)(childPtr->height + 2 * childPtr->borderWidth)))) {
-	    return childPtr;
-	}
+static X11WasmResource *
+BrowserTopChildAt(X11WasmResource *parent, int x, int y, int includeInputOnly,
+        int *width, int *height)
+{
+    if (!parent || x < 0 || y < 0 || (unsigned)x >= parent->width ||
+            (unsigned)y >= parent->height) return NULL;
+    for (X11WasmResource *child = parent->lastChildPtr; child; child = child->prevSiblingPtr) {
+        if (child->type != X11_WASM_RESOURCE_WINDOW ||
+                (!includeInputOnly && child->c_class == InputOnly) || !BrowserResourceIsVisible(child))
+            continue;
+        int right = child->x + (int)(child->width + 2 * child->borderWidth);
+        int bottom = child->y + (int)(child->height + 2 * child->borderWidth);
+        if (x >= right || y >= bottom) continue;
+        if (x < child->x || y < child->y) {
+            if (x < child->x) BrowserLimitRun(width, child->x - x);
+            if (y < child->y) BrowserLimitRun(height, child->y - y);
+            continue;
+        }
+        BrowserLimitRun(width, right - x);
+        BrowserLimitRun(height, bottom - y);
+        return child;
     }
     return NULL;
+}
+
+X11WasmResource *
+BrowserFindTopVisibleChildAt(X11WasmResource *parent, int x, int y)
+{
+    return BrowserTopChildAt(parent, x, y, True, NULL, NULL);
+}
+
+X11WasmResource *
+BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y, int *width, int *height)
+{
+    X11WasmResource *child;
+    while ((child = BrowserTopChildAt(window, *x, *y, False, width, height)) != NULL) {
+        *x -= child->x + (int)child->borderWidth;
+        *y -= child->y + (int)child->borderWidth;
+        if (child->depth != window->depth) return NULL;
+        if (*x < 0 || *y < 0) {
+            if (*x < 0) BrowserLimitRun(width, -*x);
+            if (*y < 0) BrowserLimitRun(height, -*y);
+            return NULL;
+        }
+        if ((unsigned)*x >= child->width || (unsigned)*y >= child->height) return NULL;
+        BrowserLimitRun(width, (int)child->width - *x);
+        BrowserLimitRun(height, (int)child->height - *y);
+        window = child;
+    }
+    return window;
+}
+
+X11WasmResource *
+BrowserPointDrawable(X11WasmResource *window, int *x, int *y)
+{
+    return BrowserDrawableRectangle(window, x, y, NULL, NULL);
 }
 
 Window

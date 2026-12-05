@@ -405,6 +405,15 @@ test("Xlib GC clip rectangles and empty regions constrain drawing", async ({
   expect(samples.windowId).toBeGreaterThan(0);
 });
 
+test("XDrawPoints applies the parent clip and raster operation to the visible inferior", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const module = /** @type {Window & { Module?: { _X11WasmTestInferiorPointClipping?: () => number } }} */ (window).Module;
+    return module?._X11WasmTestInferiorPointClipping?.();
+  });
+  expect(result).toBe(1);
+});
+
 test("Xlib GC subwindow_mode clips visible child windows", async ({ page }) => {
   await waitForX11Runtime(page);
 

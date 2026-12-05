@@ -296,8 +296,8 @@ BrowserSubtractInferiorClipRects(
 	    continue;
 	}
 	BrowserSetRectangleBounds(&childRect, childPtr->x, childPtr->y,
-		childPtr->x + (int)childPtr->width,
-		childPtr->y + (int)childPtr->height);
+		childPtr->x + (int)(childPtr->width + 2 * childPtr->borderWidth),
+		childPtr->y + (int)(childPtr->height + 2 * childPtr->borderWidth));
 	if (BrowserRectangleIsEmpty(&childRect)) {
 	    continue;
 	}
@@ -321,8 +321,17 @@ BrowserApplyGCClip(
     GC gc,
     Drawable drawable)
 {
+    BrowserApplyGCClipAt(gc, drawable, 0, 0);
+}
+
+void
+BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY)
+{
     X11WasmGCClip *clipPtr = BrowserFindGCClip(gc, 0);
     X11WasmResource *resourcePtr = X11WasmFindResource(drawable);
+
+    int originX = (gc ? gc->clip_x_origin : 0) + offsetX;
+    int originY = (gc ? gc->clip_y_origin : 0) + offsetY;
 
     if (BrowserDrawableClipsInferiors(gc, resourcePtr)) {
 	XRectangle *clipRects = NULL;
@@ -340,21 +349,19 @@ BrowserApplyGCClip(
 	}
 	BrowserSubtractInferiorClipRects(resourcePtr, &clipRects,
 		&clipRectCount);
-	(void)X11WasmJsSetClipRects(1, clipRects, clipRectCount, 0, 0);
+	(void)X11WasmJsSetClipRects(1, clipRects, clipRectCount, offsetX, offsetY);
 	if (clipRects != NULL) {
 	    ckfree(clipRects);
 	}
     } else if ((clipPtr != NULL) && clipPtr->enabled) {
 	(void)X11WasmJsSetClipRects(1, clipPtr->rects, clipPtr->rectCount,
-		(gc != NULL) ? gc->clip_x_origin : 0,
-		(gc != NULL) ? gc->clip_y_origin : 0);
+		originX, originY);
     } else {
 	(void)X11WasmJsSetClipRect(0, 0, 0, 0, 0);
     }
     X11WasmResource *mask = gc ? ((X11WasmGC *)gc)->clipMask : NULL;
     if (mask) {
-	(void)X11WasmJsSetClipMask(1, BrowserJsXId(mask->id),
-		gc->clip_x_origin, gc->clip_y_origin);
+        (void)X11WasmJsSetClipMask(1, BrowserJsXId(mask->id), originX, originY);
     } else {
 	(void)X11WasmJsSetClipMask(0, 0, 0, 0);
     }
@@ -363,6 +370,12 @@ BrowserApplyGCClip(
 void
 BrowserApplyGCStyle(
     GC gc)
+{
+    BrowserApplyGCStyleAt(gc, 0, 0);
+}
+
+void
+BrowserApplyGCStyleAt(GC gc, int offsetX, int offsetY)
 {
     const unsigned char *dashPattern = NULL;
     int dashCount = 0;
@@ -396,7 +409,7 @@ BrowserApplyGCStyle(
 	    dashPattern, dashCount, gc->fill_style,
             state->stipple ? BrowserJsXId(state->stipple->id) : None,
             state->tile ? BrowserJsXId(state->tile->id) : None,
-            tileOriginX, tileOriginY, gc->background, fontPixelSize,
+            tileOriginX + offsetX, tileOriginY + offsetY, gc->background, fontPixelSize,
             fontFamily, gc->plane_mask);
 }
 
