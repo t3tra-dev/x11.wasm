@@ -68,6 +68,9 @@ ClassBit(XID id, int type)
         break;
     case XI_DeviceFocusIn:
     case XI_DeviceFocusOut:
+        /* Both XI1 event classes select DeviceFocusChange. Queries expose
+         * both classes, and delivery retains the original event type. */
+        return EVENT_BIT(XI_DeviceFocusIn) | EVENT_BIT(XI_DeviceFocusOut);
     case XI_DeviceStateNotify:
     case XI_DeviceMappingNotify:
     case XI_ChangeDeviceNotify:
