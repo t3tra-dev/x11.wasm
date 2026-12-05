@@ -17,6 +17,7 @@ Window BrowserXIDeviceRawFocus(XID id);
 void BrowserXIDeviceRevertFocus(Window window);
 void BrowserXIDeviceSnapshot(XID id, XDeviceStateNotifyEvent *event);
 unsigned int BrowserXIDeviceModifiers(XID id);
+unsigned int BrowserXIDeviceKeyModifiers(XID id, unsigned int keycode);
 unsigned int BrowserXIDeviceButton(XID id, unsigned int physical);
 unsigned int BrowserXIDeviceButtonState(XID id);
 void BrowserXIDeviceReset(void);

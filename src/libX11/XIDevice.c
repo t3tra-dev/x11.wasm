@@ -59,6 +59,7 @@ Require(Display *d, XDevice *dev, int minor, int pointer)
 void
 BrowserXIDeviceReset(void)
 {
+    BrowserXIResetInput();
     coreAxes[0] = 0;
     coreAxes[1] = 1;
     BrowserXIResetDeviceMaps();
@@ -78,7 +79,10 @@ int
 BrowserXIDeviceKeyDown(XID id, unsigned int key)
 {
     DeviceState *s = State(id);
-    return s && key <= 255 && (s->keys[key >> 3] & (1u << (key & 7)));
+    if (!s || key > X11_WASM_MAX_KEYCODE) return 0;
+    const unsigned char *keys = id == BrowserXiCoreKeyboard
+            ? (const unsigned char *)x11wasm_browserDisplay.keymap : s->keys;
+    return (keys[key >> 3] & (1u << (key & 7))) != 0;
 }
 
 void
