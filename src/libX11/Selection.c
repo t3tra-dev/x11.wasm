@@ -677,6 +677,7 @@ BrowserSendEventTarget(
     long *mask)
 {
     X11WasmResource *resourcePtr;
+    Window propagationLimit = None;
 
     BrowserInitDisplay();
     if (window == PointerWindow) {
@@ -689,10 +690,12 @@ BrowserSendEventTarget(
 	window = BrowserWindowCanReceiveEvents(pointerWindow)
 		? pointerWindow : x11wasm_browserDisplay.rootWindow;
     } else if (window == InputFocus) {
-	Window focusWindow = x11wasm_browserDisplay.focusWindow;
-
-	window = BrowserWindowCanReceiveEvents(focusWindow)
-		? focusWindow : x11wasm_browserDisplay.rootWindow;
+	Window focus = x11wasm_browserDisplay.focusWindow;
+	Window pointer = x11wasm_browserDisplay.pointerWindow;
+	if (focus == None) return None;
+	if (focus == PointerRoot) focus = x11wasm_browserDisplay.rootWindow;
+	window = BrowserWindowInTree(pointer, focus) ? pointer : focus;
+	propagationLimit = focus;
     } else {
 	window = BrowserResolveEventWindow(window);
     }
@@ -701,7 +704,7 @@ BrowserSendEventTarget(
     for (; resourcePtr; resourcePtr = resourcePtr->parentPtr) {
         if (BrowserResourceWantsEvent(resourcePtr, *mask)) return resourcePtr->id;
         *mask &= ~resourcePtr->atts.do_not_propagate_mask;
-        if (!propagate || !*mask) break;
+        if (!propagate || !*mask || resourcePtr->id == propagationLimit) break;
     }
     return None;
 }
@@ -1454,41 +1457,18 @@ BrowserClampPointerToGrabConfine(
     int *rootXPtr,
     int *rootYPtr)
 {
-    X11WasmResource *resourcePtr;
-    int left = 0;
-    int top = 0;
-    long right;
-    long bottom;
-    long rootX;
-    long rootY;
+    Window confine = x11wasm_browserDisplay.pointerGrabConfineWindow;
+    if (!rootXPtr || !rootYPtr || confine == None) return;
 
-    if ((rootXPtr == NULL) || (rootYPtr == NULL)
-	    || (x11wasm_browserDisplay.pointerGrabConfineWindow == None)) {
+    BrowserVisibilityRect bounds;
+    if (!BrowserVisibilityVisibleRect(BrowserWindowResource(confine), &bounds)) {
+	BrowserDeactivatePointerGrab();
 	return;
     }
-    resourcePtr = BrowserWindowResource(x11wasm_browserDisplay.pointerGrabConfineWindow);
-    if ((resourcePtr == NULL) || !BrowserResourceIsVisible(resourcePtr)) {
-	return;
-    }
-    BrowserWindowRootOffset((Window)resourcePtr->id, &left, &top);
-    right = (long)left + ((resourcePtr->width > 0)
-	    ? (long)resourcePtr->width - 1L : 0L);
-    bottom = (long)top + ((resourcePtr->height > 0)
-	    ? (long)resourcePtr->height - 1L : 0L);
-    rootX = *rootXPtr;
-    rootY = *rootYPtr;
-    if (rootX < left) {
-	rootX = left;
-    } else if (rootX > right) {
-	rootX = right;
-    }
-    if (rootY < top) {
-	rootY = top;
-    } else if (rootY > bottom) {
-	rootY = bottom;
-    }
-    *rootXPtr = (int)rootX;
-    *rootYPtr = (int)rootY;
+    if (*rootXPtr < bounds.x1) *rootXPtr = bounds.x1;
+    if (*rootXPtr >= bounds.x2) *rootXPtr = bounds.x2 - 1;
+    if (*rootYPtr < bounds.y1) *rootYPtr = bounds.y1;
+    if (*rootYPtr >= bounds.y2) *rootYPtr = bounds.y2 - 1;
 }
 
 void

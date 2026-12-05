@@ -213,7 +213,7 @@ BrowserFreePassiveKeyGrab(
     }
 }
 
-static void
+void
 BrowserDeactivatePointerGrab(void)
 {
     x11wasm_browserDisplay.pointerGrabClient = NULL;
@@ -229,9 +229,15 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabState();
 }
 
+static int BrowserQueueFocusEventPath(Window source, Window dest, Time time, int mode);
+
 static void
 BrowserDeactivateKeyboardGrab(void)
 {
+    if (x11wasm_browserDisplay.keyboardGrabClient) {
+	(void)BrowserQueueFocusEventPath(x11wasm_browserDisplay.keyboardGrabWindow,
+		x11wasm_browserDisplay.focusWindow, CurrentTime, NotifyUngrab);
+    }
     x11wasm_browserDisplay.keyboardGrabClient = NULL;
     x11wasm_browserDisplay.keyboardGrabWindow = None;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = 0;
@@ -795,7 +801,8 @@ BrowserQueueFocusEventForWindow(
     Window window,
     int type,
     int detail,
-    Time time)
+    Time time,
+    int mode)
 {
     XEvent event;
 
@@ -805,7 +812,7 @@ BrowserQueueFocusEventForWindow(
     BrowserSetCommonEventFields(&event, type, window, time);
     event.xfocus.serial = ++LastKnownRequestProcessed(&x11wasm_browserDisplay.display);
     BrowserSyncRequestState(&x11wasm_browserDisplay.display);
-    event.xfocus.mode = NotifyNormal;
+    event.xfocus.mode = mode;
     event.xfocus.detail = detail;
     if (BrowserSelectedEventTarget(window, BrowserEventMask(&event), 0)
 	    == None) {
@@ -821,7 +828,7 @@ BrowserQueueRawFocusEvent(
     Time time)
 {
     return BrowserQueueFocusEventForWindow(window, type, NotifyNonlinear,
-	    time);
+	    time, NotifyNormal);
 }
 
 static int
@@ -829,20 +836,72 @@ BrowserQueueFocusForResource(
     X11WasmResource *resourcePtr,
     int type,
     int detail,
-    Time time)
+    Time time,
+    int mode)
 {
     if (resourcePtr == NULL) {
 	return 0;
     }
     return BrowserQueueFocusEventForWindow((Window)resourcePtr->id, type,
-	    detail, time);
+	    detail, time, mode);
+}
+
+/* Walk the focus branch towards the root on loss, towards the leaf on
+ * acquisition. The stop window is excluded from the branch. */
+static int
+BrowserQueueFocusBranch(Window leaf, Window stop, int type, int leafDetail,
+	int ancestorDetail, Time time, int mode)
+{
+    X11WasmResource *node = BrowserWindowResource(leaf);
+    int depth = 0;
+    int queued = 0;
+    for (X11WasmResource *p = node; p && p->id != stop; p = BrowserWindowParentResource(p)) {
+	depth++;
+    }
+    for (int i = 0; i < depth; i++) {
+	int level = type == FocusOut ? i : depth - 1 - i;
+	X11WasmResource *p = BrowserWindowAncestorResource(node, level);
+	queued += BrowserQueueFocusForResource(p, type,
+		level ? ancestorDetail : leafDetail, time, mode);
+    }
+    return queued;
+}
+
+/* None and PointerRoot have distinct events on the screen root, including
+ * the pointer's ancestor path when PointerRoot gains or loses focus. */
+static int
+BrowserQueueSpecialFocusEndpoint(Window focus, int type, Time time, int mode)
+{
+    Window root = x11wasm_browserDisplay.rootWindow;
+    Window pointer = x11wasm_browserDisplay.pointerWindow;
+    int queued = 0;
+
+    if (focus == None || focus == PointerRoot) {
+	int detail = focus == None ? NotifyDetailNone : NotifyPointerRoot;
+	if (type == FocusIn) queued += BrowserQueueFocusEventForWindow(root, type, detail, time, mode);
+	if (focus == PointerRoot) {
+	    queued += BrowserQueueFocusBranch(pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
+	}
+	if (type == FocusOut) queued += BrowserQueueFocusEventForWindow(root, type, detail, time, mode);
+    } else {
+	int pointerInferior = pointer != focus && BrowserWindowInTree(pointer, focus);
+	if (type == FocusOut && pointerInferior) {
+	    queued += BrowserQueueFocusBranch(pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
+	}
+	queued += BrowserQueueFocusBranch(focus, None, type, NotifyNonlinear, NotifyNonlinearVirtual, time, mode);
+	if (type == FocusIn && pointerInferior) {
+	    queued += BrowserQueueFocusBranch(pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
+	}
+    }
+    return queued;
 }
 
 static int
 BrowserQueueFocusEventPath(
     Window source,
     Window dest,
-    Time time)
+    Time time,
+    int mode)
 {
     X11WasmResource *sourcePtr = BrowserWindowResource(source);
     X11WasmResource *destPtr = BrowserWindowResource(dest);
@@ -854,11 +913,15 @@ BrowserQueueFocusEventPath(
     if (source == dest) {
 	return 0;
     }
+    if (source == None || source == PointerRoot || dest == None || dest == PointerRoot) {
+	queued = BrowserQueueSpecialFocusEndpoint(source, FocusOut, time, mode);
+	return queued + BrowserQueueSpecialFocusEndpoint(dest, FocusIn, time, mode);
+    }
     if ((sourcePtr == NULL) || (destPtr == NULL)) {
 	queued += BrowserQueueFocusEventForWindow(source, FocusOut,
-		NotifyNonlinear, time);
+		NotifyNonlinear, time, mode);
 	queued += BrowserQueueFocusEventForWindow(dest, FocusIn,
-		NotifyNonlinear, time);
+		NotifyNonlinear, time, mode);
 	return queued;
     }
 
@@ -868,47 +931,47 @@ BrowserQueueFocusEventPath(
 	X11WasmResource *resourcePtr;
 
 	queued += BrowserQueueFocusForResource(sourcePtr, FocusOut,
-		NotifyAncestor, time);
+		NotifyAncestor, time, mode);
 	for (resourcePtr = BrowserWindowParentResource(sourcePtr),
 		i = upLevels - 1;
 		(resourcePtr != NULL) && (i > 0);
 		resourcePtr = BrowserWindowParentResource(resourcePtr), i--) {
 	    queued += BrowserQueueFocusForResource(resourcePtr, FocusOut,
-		    NotifyVirtual, time);
+		    NotifyVirtual, time, mode);
 	}
 	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
-		NotifyInferior, time);
+		NotifyInferior, time, mode);
     } else if (upLevels == 0) {
 	queued += BrowserQueueFocusForResource(sourcePtr, FocusOut,
-		NotifyInferior, time);
+		NotifyInferior, time, mode);
 	for (i = downLevels - 1; i > 0; i--) {
 	    X11WasmResource *resourcePtr =
 		    BrowserWindowAncestorResource(destPtr, i);
 
 	    queued += BrowserQueueFocusForResource(resourcePtr, FocusIn,
-		    NotifyVirtual, time);
+		    NotifyVirtual, time, mode);
 	}
 	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
-		NotifyAncestor, time);
+		NotifyAncestor, time, mode);
     } else {
 	X11WasmResource *resourcePtr;
 
 	queued += BrowserQueueFocusForResource(sourcePtr, FocusOut,
-		NotifyNonlinear, time);
+		NotifyNonlinear, time, mode);
 	for (resourcePtr = BrowserWindowParentResource(sourcePtr),
 		i = upLevels - 1;
 		(resourcePtr != NULL) && (i > 0);
 		resourcePtr = BrowserWindowParentResource(resourcePtr), i--) {
 	    queued += BrowserQueueFocusForResource(resourcePtr, FocusOut,
-		    NotifyNonlinearVirtual, time);
+		    NotifyNonlinearVirtual, time, mode);
 	}
 	for (i = downLevels - 1; i > 0; i--) {
 	    resourcePtr = BrowserWindowAncestorResource(destPtr, i);
 	    queued += BrowserQueueFocusForResource(resourcePtr, FocusIn,
-		    NotifyNonlinearVirtual, time);
+		    NotifyNonlinearVirtual, time, mode);
 	}
 	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
-		NotifyNonlinear, time);
+		NotifyNonlinear, time, mode);
     }
     return queued;
 }
@@ -960,7 +1023,7 @@ BrowserRevertInputFocusForUnviewableWindow(
 	return;
     }
 
-    oldFocusWindow = BrowserGetFocusWindow();
+    oldFocusWindow = x11wasm_browserDisplay.focusWindow;
     newFocus = x11wasm_browserDisplay.focusWindow;
     newRevertTo = x11wasm_browserDisplay.focusRevertTo;
     if (x11wasm_browserDisplay.focusRevertTo == RevertToParent) {
@@ -977,9 +1040,9 @@ BrowserRevertInputFocusForUnviewableWindow(
     newFocusWindow = BrowserGetFocusWindow();
     (void)X11WasmJsSetInputFocus(newFocusWindow != None,
 	    (unsigned int)newFocusWindow);
-    if (oldFocusWindow != newFocusWindow) {
-	(void)BrowserQueueFocusEventPath(oldFocusWindow, newFocusWindow,
-		CurrentTime);
+    if (oldFocusWindow != newFocus) {
+	(void)BrowserQueueFocusEventPath(oldFocusWindow, newFocus,
+		CurrentTime, x11wasm_browserDisplay.keyboardGrabClient ? NotifyWhileGrabbed : NotifyNormal);
     }
 }
 
@@ -1350,6 +1413,7 @@ BrowserActivatePassiveKeyGrab(
     if (grabPtr == NULL) {
 	return 0;
     }
+    (void)BrowserQueueFocusEventPath(x11wasm_browserDisplay.focusWindow, grabPtr->window, time, NotifyGrab);
     x11wasm_browserDisplay.keyboardGrabClient = grabPtr->client;
     x11wasm_browserDisplay.keyboardGrabWindow = grabPtr->window;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = grabPtr->ownerEvents;
@@ -1474,7 +1538,7 @@ XSetInputFocus(
 	    X11_WASM_XREQ_SET_INPUT_FOCUS)) {
 	return Success;
     }
-    oldFocusWindow = BrowserGetFocusWindow();
+    oldFocusWindow = x11wasm_browserDisplay.focusWindow;
     if (focus == None) {
 	newFocus = None;
     } else if (focus == PointerRoot) {
@@ -1502,9 +1566,9 @@ XSetInputFocus(
     newFocusWindow = BrowserGetFocusWindow();
     (void)X11WasmJsSetInputFocus(newFocusWindow != None,
 	    (unsigned int)newFocusWindow);
-    if (oldFocusWindow != newFocusWindow) {
-	(void)BrowserQueueFocusEventPath(oldFocusWindow, newFocusWindow,
-		effectiveTime);
+    if (oldFocusWindow != newFocus) {
+	(void)BrowserQueueFocusEventPath(oldFocusWindow, newFocus,
+		effectiveTime, x11wasm_browserDisplay.keyboardGrabClient ? NotifyWhileGrabbed : NotifyNormal);
     }
     (void)display;
     return Success;
@@ -1759,16 +1823,16 @@ XGrabKeyboard(
 		(XID)(!BrowserGrabModeIsValid(pointerMode)
 			? pointerMode : keyboardMode),
 		X11_WASM_XREQ_GRAB_KEYBOARD, 0);
-	return BadValue;
+	return GrabSuccess;
     }
     if (!BrowserValidateBool(&display, ownerEvents,
 	    X11_WASM_XREQ_GRAB_KEYBOARD)) {
-	return BadValue;
+	return GrabSuccess;
     }
     resourcePtr = BrowserWindowResourceOrError(&display, window,
 	    X11_WASM_XREQ_GRAB_KEYBOARD);
     if (resourcePtr == NULL) {
-	return GrabNotViewable;
+	return GrabSuccess;
     }
     if (!BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.keyboardGrabTime)) {
 	return GrabInvalidTime;
@@ -1779,7 +1843,7 @@ XGrabKeyboard(
     resolvedWindow = BrowserResolveEventWindow(window);
     if ((x11wasm_browserDisplay.keyboardGrabWindow != None)
 	    && BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
-	    && (x11wasm_browserDisplay.keyboardGrabClient != display || x11wasm_browserDisplay.keyboardGrabWindow != resolvedWindow)) {
+	    && x11wasm_browserDisplay.keyboardGrabClient != display) {
 	return AlreadyGrabbed;
     }
     if (x11wasm_browserDisplay.pointerGrabClient != NULL
@@ -1787,6 +1851,9 @@ XGrabKeyboard(
 	    && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    Window previous = x11wasm_browserDisplay.keyboardGrabClient
+	    ? x11wasm_browserDisplay.keyboardGrabWindow : x11wasm_browserDisplay.focusWindow;
+    (void)BrowserQueueFocusEventPath(previous, resolvedWindow, time, NotifyGrab);
     x11wasm_browserDisplay.keyboardGrabClient = display;
     x11wasm_browserDisplay.keyboardGrabWindow = resolvedWindow;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = ownerEvents ? 1 : 0;
@@ -1822,44 +1889,46 @@ XGrabPointer(
 		(XID)(!BrowserGrabModeIsValid(pointerMode)
 			? pointerMode : keyboardMode),
 		X11_WASM_XREQ_GRAB_POINTER, 0);
-	return BadValue;
+	return GrabSuccess;
     }
     if (!BrowserValidateBool(&display, ownerEvents,
 	    X11_WASM_XREQ_GRAB_POINTER)) {
-	return BadValue;
+	return GrabSuccess;
     }
     if (!BrowserPointerGrabEventMaskIsValid(eventMask)) {
 	(void)BrowserReportXError(display, BadValue, (XID)eventMask,
 		X11_WASM_XREQ_GRAB_POINTER, 0);
-	return BadValue;
+	return GrabSuccess;
     }
     grabPtr = BrowserWindowResourceOrError(&display, grabWindow,
 	    X11_WASM_XREQ_GRAB_POINTER);
     if (grabPtr == NULL) {
-	return GrabNotViewable;
+	return GrabSuccess;
     }
     if (confineTo != None) {
 	confinePtr = BrowserWindowResourceOrError(&display, confineTo,
 		X11_WASM_XREQ_GRAB_POINTER);
 	if (confinePtr == NULL) {
-	    return GrabNotViewable;
+	    return GrabSuccess;
 	}
     }
     if ((cursor != None) && (BrowserCursorResourceOrError(&display, cursor,
 	    X11_WASM_XREQ_GRAB_POINTER) == NULL)) {
-	return BadCursor;
+	return GrabSuccess;
     }
     if (!BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.pointerGrabTime)) {
 	return GrabInvalidTime;
     }
+    BrowserVisibilityRect bounds;
     if (!BrowserResourceIsVisible(grabPtr)
-	    || ((confinePtr != NULL) && !BrowserResourceIsVisible(confinePtr))) {
+	    || (confinePtr && (!BrowserResourceIsVisible(confinePtr)
+		    || !BrowserVisibilityVisibleRect(confinePtr, &bounds)))) {
 	return GrabNotViewable;
     }
     resolvedGrabWindow = BrowserResolveEventWindow(grabWindow);
     if ((x11wasm_browserDisplay.pointerGrabWindow != None)
 	    && BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.pointerGrabWindow)
-	    && (x11wasm_browserDisplay.pointerGrabClient != display || x11wasm_browserDisplay.pointerGrabWindow != resolvedGrabWindow)) {
+	    && x11wasm_browserDisplay.pointerGrabClient != display) {
 	return AlreadyGrabbed;
     }
     if (x11wasm_browserDisplay.keyboardGrabClient != NULL
