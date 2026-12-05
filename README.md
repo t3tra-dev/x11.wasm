@@ -127,11 +127,14 @@ independent Wasm clients.
 
 ### Direct XTS tests
 
-`make test-xts` builds selected upstream Xlib, X/Open and core X protocol
-test purposes against `libx11wasm.a`. Xlib and X/Open use the bundled X11
-headers. Xproto uses the upstream request encoder, reply decoder and verdicts
-over the archive's in-memory wire connections. Each selected Xproto purpose
-exercises both byte orders.
+`make test-xts` builds upstream Xlib, X/Open, Xproto, X Input (XI and
+XIproto), and SHAPE test purposes against `libx11wasm.a`. The C tests use
+the bundled X11 headers. The protocol tests use the upstream Xst request
+encoders, reply decoders, and verdicts over the archive's in-memory wire
+connections. Each selected protocol purpose runs in both byte orders, with
+a fresh Wasm instance for each Xst child. Xproto also uses the R5 Xst client
+for checks that require BIG-REQUESTS to be disabled. The R6 client enables
+it during connection setup.
 
 The build requires the XTS source tree, a host C compiler and `patch` for
 the XTS source generator, Emscripten, Ninja, Python 3 and Playwright Chromium.
@@ -156,20 +159,38 @@ explicit TET PASS succeeds.
 the verdicts. The full run also writes `inventory.json` with the selected
 variants and the remaining purposes for every upstream chapter. An unselected
 purpose has no verdict in that run. The denominator includes upstream
-UNTESTED and NOTINUSE purposes. The direct browser tests create two screen
-roots, including a screen with an indexed default visual, and disable the
-browser wheel extension to test core X11 event-mask validation. The browser
-regressions also exercise the default wheel-enabled configuration. XI, XIproto and SHAPE require the corresponding X
-extensions. The Xt chapters require the separate Intrinsics library.
+UNTESTED and NOTINUSE purposes. The direct tests use two browser screens
+with independent roots. One screen uses an indexed default visual, and Xcms
+runs with a PseudoColor primary screen as well. The XTS configuration uses
+core X11 event masks. The browser regressions cover the default wheel-enabled
+configuration. Xt chapters require the separate Intrinsics library.
 
-At XTS revision `6cf94400`, the manifests select 2,606 runs across 586
-programs including function and macro variants. The counts below group these
-runs by upstream test purpose.
+At XTS revision `6cf94400`, the manifests select 3,889 runs across 778
+program variants. The table counts each upstream purpose once per source
+program, including purposes exercised in both byte orders or as both a
+function and a macro.
 
-- 2,441 of 3,653 distinct Xlib3–17 and X/Open purposes, across 422 of 542
-  source programs.
-- 122 of 389 Xproto purposes, across 121 of 122 source programs. Each purpose
-  counts once across byte orders.
+| Suite | Selected purposes | Upstream purposes |
+| --- | ---: | ---: |
+| Xlib3–17 and X/Open | 3,055 | 3,653 |
+| Xproto | 389 | 389 |
+| XI | 284 | 316 |
+| XIproto | 106 | 108 |
+| SHAPE | 11 | 11 |
+
+The full XI and XIproto chapters contain three failing upstream test inputs.
+The XI and XIproto manifests identify them. The other 31 omitted purposes
+return UNTESTED, NOTINUSE, or UNSUPPORTED. Some core Xlib purposes require a
+concurrent POSIX child or client-side request buffering. The direct ABI
+executes requests immediately.
+
+To include every upstream XI and XIproto purpose, build the full chapters
+and point Playwright at that output.
+
+```sh
+python3 tools/build-xts-direct.py --xts-src /path/to/xts --xi-suite XI --xi-suite XIproto --output build/xi-all
+XTS_DIRECT_OUTPUT=build/xi-all npx playwright test -c test/xts-direct/playwright.config.cjs
+```
 
 ## Waiting for X events
 
