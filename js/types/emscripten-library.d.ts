@@ -207,6 +207,7 @@ interface X11WasmBackend {
     height: number,
     depth: number,
   ): number;
+  renamePixmap(from: number, to: number): number;
   mapWindow(id: number): number;
   unmapWindow(id: number): number;
   configureWindow(

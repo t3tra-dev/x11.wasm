@@ -334,12 +334,13 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
     }
     BrowserApplyGCStyle(g);
     BrowserApplyGCClip(g, t);
+    int sourceIsClipMask = g && ((X11WasmGC *)g)->clipMask == sourcePtr;
     BrowserStorePixmapCopy(d, s, sourcePtr, targetPtr, g, sx, sy, w, h, dx,
-	    dy, 1, p, (g != NULL) && (g->clip_mask == s));
+	    dy, 1, p, sourceIsClipMask);
     (void)X11WasmJsCopyPlane(BrowserJsXId(s), BrowserJsXId(t), sx, sy,
 	    w, h, dx, dy, (g != NULL) ? g->foreground : 0,
 	    (g != NULL) ? g->background : 0xffffff, p,
-	    (g != NULL) && (g->clip_mask == s));
+	    sourceIsClipMask);
     BrowserMarkResourceDamage(targetPtr, dx, dy, w, h);
     (void)BrowserQueueCopyExposureEvents(d, sourcePtr, targetPtr, t, g, sx, sy,
 	    w, h, dx, dy, X11_WASM_XREQ_COPY_PLANE);
