@@ -1,0 +1,154 @@
+#include "harness.h"
+#include <stdarg.h>
+#include <emscripten.h>
+
+Display *Dsp;
+Window Win, ErrdefWindow;
+Drawable ErrdefDrawable;
+GC ErrdefGC;
+Colormap ErrdefColormap;
+Pixmap ErrdefPixmap;
+Atom ErrdefAtom;
+Cursor ErrdefCursor;
+Font ErrdefFont;
+int tet_thistest;
+static char pixmap_depths[] = "1 24";
+struct config config = {
+    .display = ":0", .alt_screen = -1, .good_colorname = "red",
+    .bad_colorname = "nosuchcolor", .screen_count = 1,
+    .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths
+};
+
+static int result = TET_NORESULT;
+static int deleted;
+static XErrorEvent last_error;
+
+void tet_result(int code)
+{
+    /* A later PASS cannot hide a failure or an unmet prerequisite. */
+    if (result == TET_NORESULT || code == TET_FAIL ||
+            (result == TET_PASS && code != TET_PASS))
+        result = code;
+}
+
+void report(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputc('\n', stderr);
+}
+
+void tet_infoline(const char *message) { puts(message); }
+void trace(const char *format, ...) { (void)format; }
+void check(const char *format, ...) { (void)format; }
+void debug(int level, const char *format, ...) { (void)level; (void)format; }
+void report_assertion(const char *message) { (void)message; }
+void report_strategy(const char *message) { (void)message; }
+void report_purpose(int number) {
+    if (number != tet_thistest) tet_result(TET_UNRESOLVED);
+}
+void pfcount(int pass, int fail) { (void)pass; if (fail) tet_result(TET_FAIL); }
+int isdeleted(void) { return deleted; }
+
+static void diagnostic(int code, const char *format, va_list args)
+{
+    vfprintf(stderr, format, args);
+    fputc('\n', stderr);
+    tet_result(code);
+}
+
+void delete(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    diagnostic(TET_UNRESOLVED, format, args);
+    va_end(args);
+    deleted = 1;
+}
+
+void untested(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    diagnostic(TET_UNTESTED, format, args);
+    va_end(args);
+}
+
+void unsupported(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    diagnostic(TET_UNSUPPORTED, format, args);
+    va_end(args);
+}
+
+int unexp_err(Display *display, XErrorEvent *event)
+{
+    (void)display;
+    report("unexpected X error %u (request %u, resource %#lx)", event->error_code,
+           event->request_code, event->resourceid);
+    tet_result(TET_FAIL);
+    return 0;
+}
+
+int error_status(Display *display, XErrorEvent *event)
+{
+    (void)display;
+    last_error = *event;
+    return 0;
+}
+
+void reseterr(void) { memset(&last_error, 0, sizeof(last_error)); }
+
+void _startcall(Display *display)
+{
+    (void)display;
+    reseterr();
+    XSetErrorHandler(error_status);
+}
+
+void startcall(Display *display) { XSync(display, True); _startcall(display); }
+void _endcall(Display *display) { (void)display; XSetErrorHandler(unexp_err); }
+void endcall(Display *display) { XSync(display, False); _endcall(display); }
+int geterr(void) { return last_error.error_code; }
+int getbadvalue(void) { return (int)last_error.resourceid; }
+
+void startup(void)
+{
+    Dsp = XOpenDisplay(config.display);
+    if (!Dsp) {
+        delete("XOpenDisplay failed");
+        return;
+    }
+    XSetErrorHandler(unexp_err);
+    Win = ErrdefWindow = ErrdefDrawable = DefaultRootWindow(Dsp);
+    ErrdefPixmap = XCreatePixmap(Dsp, Win, 8, 8, DefaultDepth(Dsp, DefaultScreen(Dsp)));
+    ErrdefGC = DefaultGC(Dsp, DefaultScreen(Dsp));
+    ErrdefColormap = DefaultColormap(Dsp, DefaultScreen(Dsp));
+    ErrdefAtom = XInternAtom(Dsp, "XT_ERRDEFATOM", False);
+}
+
+void rmstartup(void) { startup(); XrmInitialize(); }
+void cleanup(void) { if (Dsp) XCloseDisplay(Dsp); Dsp = NULL; }
+void tpstartup(void)
+{
+    XSetErrorHandler(unexp_err);
+    if (Dsp) { XResetScreenSaver(Dsp); XSync(Dsp, True); }
+}
+void tpcleanup(void) { if (Dsp) XSync(Dsp, True); }
+
+EMSCRIPTEN_KEEPALIVE int xts_run(int purpose)
+{
+    tet_thistest = purpose;
+    if (tet_startup) tet_startup();
+    if (!deleted && result == TET_NORESULT) {
+        struct tet_testlist *entry = tet_testlist;
+        while (entry->testfunc && entry->icref != purpose) ++entry;
+        if (entry->testfunc) entry->testfunc();
+        else delete("missing XTS purpose %d", purpose);
+    }
+    if (tet_cleanup) tet_cleanup();
+    return result;
+}

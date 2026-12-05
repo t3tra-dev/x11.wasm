@@ -1,0 +1,133 @@
+"""Build selected upstream XTS test purposes against libx11wasm.a."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+HARNESS = ROOT / "test/xts-direct"
+
+
+def run(args, **kwargs):
+    subprocess.run([str(arg) for arg in args], check=True, **kwargs)
+
+
+def read_plan(manifests):
+    plan = []
+    seen = set()
+    for manifest in manifests:
+        for line in manifest.read_text().splitlines():
+            words = line.partition("#")[0].split()
+            if not words:
+                continue
+            name = words[0]
+            purposes = list(map(int, words[1:]))
+            if (not re.fullmatch(r"(?:Xlib\d+|Xopen)/\w+", name) or name in seen
+                    or not purposes or min(purposes) < 1 or len(set(purposes)) != len(purposes)):
+                raise ValueError(f"{manifest}: invalid or duplicate entry {line}")
+            seen.add(name)
+            plan.append(dict(name=name, purposes=purposes, category=manifest.stem,
+                             script=name.replace("/", "-") + ".js"))
+    if not plan:
+        raise ValueError("No XTS cases selected")
+    return plan
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--xts-src", type=Path, required=True)
+    parser.add_argument("--category", action="append")
+    parser.add_argument("--cases-dir", type=Path, default=HARNESS)
+    parser.add_argument("--library-dir", type=Path, default=ROOT / "build/emscripten")
+    parser.add_argument("--output", type=Path, default=ROOT / "build/xts-direct")
+    parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
+    args = parser.parse_args()
+    xts, lib, cases, out = (p.resolve() for p in
+                            (args.xts_src, args.library_dir, args.cases_dir, args.output))
+    out.mkdir(exist_ok=True, parents=True)
+    plan_file = out / "plan.json"
+    plan_file.unlink(missing_ok=True)
+    manifests = ([cases / (cat + ".txt") for cat in args.category] if args.category
+                 else sorted(cases.glob("*.txt")))
+    plan = read_plan(manifests)
+    mc = out / "mc"
+    upstream = xts / "xts5"
+    run([os.environ.get("HOST_CC", "cc"), "-std=gnu11", "-w", f'-DBUILD_TET_ROOT="{xts}"',
+         *sorted((upstream / "src/bin/mc").glob("*.c")), "-o", mc])
+    env = dict(os.environ, EM_CACHE=str(lib / "em-cache"))
+    env.setdefault("BINARYEN_CORES", "1")
+    flags = ["-std=gnu11", "-O1", "-Wno-deprecated-non-prototype",
+             "-Wno-implicit-int", "-DXT_X_RELEASE=6", "-DTET_LITE",
+             "-I", cases.parents[1] / "include", "-I", cases, "-I", HARNESS,
+             "-I", xts / "include", "-I", upstream / "include"]
+    common = []
+    for source in [HARNESS / "harness.c", HARNESS / "fixtures.c"]:
+        obj = out / (source.stem + ".o")
+        run(["emcc", *flags, "-c", source, "-o", obj], env=env)
+        common.append(obj)
+    helpers = {"checkevent.c", "lookupname.c", "notmember.c"}
+    for manifest in manifests:
+        extra = manifest.with_suffix(".sources")
+        if extra.exists():
+            helpers.update(extra.read_text().split())
+    objects = []
+    for name in sorted(helpers):
+        obj = out / (Path(name).stem + ".o")
+        run(["emcc", *flags, "-D_PIX_VAL_", "-c", upstream / "src/lib" / name,
+             "-o", obj], env=env)
+        objects.append(obj)
+    archive = out / "xts-helpers.a"
+    archive.unlink(missing_ok=True)
+    run(["emar", "rcs", archive, *objects], env=env)
+    preamble = (upstream / "lib/mc/mcinclude.mc").read_text().strip()
+
+    def build(entry):
+        name = entry["name"]
+        group, program_name = name.split("/")
+        test = program_name.removesuffix("_m")
+        directory = out / group / program_name
+        directory.mkdir(exist_ok=True, parents=True)
+        source = upstream / group / test / (test + ".m")
+        if not source.is_file():
+            source = upstream / group / (test + ".m")
+        generated = directory / (test + ".c")
+        selected = entry["purposes"]
+        variant = ["-m"] if test != program_name else []
+        run([mc, *variant, "-a", ",".join(map(str, selected)), "-o", generated, source], cwd=directory)
+        program = generated.read_text()
+        refs = re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)
+        if sorted(map(int, refs)) != sorted(selected):
+            raise ValueError(f"{name}: generated purposes {refs}, expected {selected}")
+        if program.count(preamble) != 1:
+            raise ValueError(f"{name}: unrecognized XTS header preamble")
+        program = program.replace(preamble, '#include "harness.h"')
+        category_header = entry["category"] + ".h"
+        if (cases / category_header).exists():
+            program, n = re.subn(r"(?m)^#define T_\w+[^\n]*",
+                                 lambda m: m[0] + f'\n#include "{category_header}"', program, count=1)
+            if n != 1:
+                raise ValueError(f"{name}: missing test declaration")
+        generated.write_text(program)
+        assets = []
+        for number in selected:
+            image = upstream / group / test / f"a{number}.dat"
+            if image.is_file():
+                assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
+        run(["emcc", *flags, generated, *common, archive, lib / "libx11wasm.a",
+             "--pre-js", lib / "js/browser/dom.js", "--js-library", lib / "js/emscripten/library.js",
+             "-sMODULARIZE", "-sEXPORT_NAME=createDirectXts", "-sENVIRONMENT=web",
+             "-sASYNCIFY", "-sALLOW_MEMORY_GROWTH", "-sEXPORTED_RUNTIME_METHODS=ccall",
+             *assets, "-o", out / entry["script"]], env=env)
+        print(name, flush=True)
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        list(pool.map(build, plan))
+    plan_file.write_text(json.dumps(plan, indent=2) + "\n")
+    print(f"Built {len(plan)} XTS programs, {sum(len(e['purposes']) for e in plan)} purposes")
+
+
+if __name__ == "__main__":
+    main()

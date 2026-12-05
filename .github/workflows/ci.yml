@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Browser and protocol, XTS]
+        suite: [Browser and protocol, Direct XTS, XTS]
     steps:
       - uses: actions/checkout@v7
       - uses: emscripten-core/setup-emsdk@v16
@@ -31,17 +31,38 @@ jobs:
       - run: npx playwright install --with-deps chromium
 
       - name: Build and test the browser backend and buffered clients
-        if: matrix.suite != 'XTS'
+        if: matrix.suite == 'Browser and protocol'
         run: |
           npm install --global typescript@6.0.3
           node --test tests/support/*.test.cjs
           make test
           make test-protocol
 
-      - name: Build the upstream X Test Suite
-        if: matrix.suite == 'XTS'
+      - name: Check out the upstream X Test Suite
+        if: matrix.suite != 'Browser and protocol'
         env:
           XTS_REVISION: 6cf94400a09abecd6b86e4eb6441741acecd51f6
+        run: |
+          git init -q build/xts-src
+          git -C build/xts-src fetch --depth=1 https://gitlab.freedesktop.org/xorg/test/xts.git "$XTS_REVISION"
+          git -C build/xts-src checkout --detach FETCH_HEAD
+
+      - name: Run direct XTS against the Wasm Xlib archive
+        if: matrix.suite == 'Direct XTS'
+        run: make test-xts-direct XTS_SRC="$PWD/build/xts-src"
+
+      - name: Upload direct XTS results
+        if: always() && matrix.suite == 'Direct XTS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: xts-direct-results
+          path: |
+            build/xts-direct/plan.json
+            build/xts-direct/results.json
+            build/xts-direct/traces/
+
+      - name: Build the upstream X Test Suite
+        if: matrix.suite == 'XTS'
         run: |
           sudo apt-get update
           sudo apt-get install -y meson xfonts-utils x11-utils x11-xserver-utils \
@@ -56,9 +77,6 @@ jobs:
             --disable-loadable-xcursor --disable-static --disable-specs && make -j"$(nproc)" && make install)
           export PKG_CONFIG_PATH="$RUNNER_TEMP/xts-xlib/lib/pkgconfig"
           export LDFLAGS="-Wl,-rpath,$RUNNER_TEMP/xts-xlib/lib"
-          git init -q build/xts-src
-          git -C build/xts-src fetch --depth=1 https://gitlab.freedesktop.org/xorg/test/xts.git "$XTS_REVISION"
-          git -C build/xts-src checkout --detach FETCH_HEAD
           meson setup build/xts-host build/xts-src -Dmanpages=disabled
           xvfb-run -a ninja -C build/xts-host
           ldd build/xts-host/xts5/Xlib12/XSync | grep -F "$RUNNER_TEMP/xts-xlib/lib/libX11.so"
@@ -81,7 +99,7 @@ jobs:
             build/xts/**/stdout.log
 
       - name: Upload failed browser traces
-        if: failure() && matrix.suite != 'XTS'
+        if: failure() && matrix.suite == 'Browser and protocol'
         uses: actions/upload-artifact@v7
         with:
           name: browser-traces
