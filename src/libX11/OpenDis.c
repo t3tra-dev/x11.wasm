@@ -229,7 +229,7 @@ BrowserInitDisplay(void)
     state->indexedVisuals[0] = (Visual){ .visualid = 0x11, .c_class = PseudoColor,
             .bits_per_rgb = 8, .map_entries = 256 };
     state->indexedVisuals[1] = (Visual){ .visualid = 0x12, .c_class = GrayScale,
-            .bits_per_rgb = 8, .map_entries = 256 };
+            .bits_per_rgb = 16, .map_entries = 256 };
     state->indexedVisuals[2] = (Visual){ .visualid = 0x13, .c_class = DirectColor,
             .red_mask = 0xe0, .green_mask = 0x1c, .blue_mask = 0x03,
             .bits_per_rgb = 8, .map_entries = 8 };

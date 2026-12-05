@@ -1418,6 +1418,7 @@ XAllocNamedColor(
     if (!XAllocColor(display, colormap, &screenColor)) {
 	return False;
     }
+    exactColor.pixel = screenColor.pixel;
     if (screenDefReturn != NULL) *screenDefReturn = screenColor;
     if (exactDefReturn != NULL) *exactDefReturn = exactColor;
     return True;
