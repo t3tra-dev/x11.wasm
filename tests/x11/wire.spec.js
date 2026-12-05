@@ -369,6 +369,19 @@ for (const littleEndian of [true, false]) {
         for (const subset of [0, mask1, mask2, mask1 | mask2]) allocated.add(base | subset);
       }
 
+      const pixel = cellReply.getUint32(32, le);
+      const store = request(89, 20); // StoreColors
+      store.setUint32(4, cmap, le);
+      store.setUint32(8, pixel, le);
+      [0x1111, 0x7777, 0xeeee].forEach((channel, i) => store.setUint16(12 + 2 * i, channel, le));
+      store.setUint8(18, 0xff); // All three channels, with the five unused bits set.
+      send(store);
+      const query = request(91, 12); // QueryColors
+      query.setUint32(4, cmap, le);
+      query.setUint32(8, pixel, le);
+      send(query);
+      const color = read();
+
       function namedError(name) {
         const text = new TextEncoder().encode(name);
         const named = request(85, 12 + ((text.length + 3) & ~3)); // AllocNamedColor
@@ -387,11 +400,12 @@ for (const littleEndian of [true, false]) {
         basesValid: bases[0] !== bases[1] && bases.every(pixel => !(pixel & union)),
         cells: [cellReply.getUint8(0), cellReply.getUint32(4, le), cellReply.getUint16(8, le),
           cellReply.getUint16(10, le), allocated.size, Math.max(...allocated)],
+        rgb: [32, 34, 36].map(off => color.getUint16(off, le)),
         errors,
       };
     }, littleEndian);
     expect(result).toEqual({ planes: [1, 2, 2], masksValid: true, basesValid: true,
-      cells: [1, 66, 64, 2, 256, 255], errors: [[0, 11, 85], [0, 15, 85]] });
+      cells: [1, 66, 64, 2, 256, 255], rgb: [0x1111, 0x7777, 0xeeee], errors: [[0, 11, 85], [0, 15, 85]] });
   });
 }
 
