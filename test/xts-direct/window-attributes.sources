@@ -1,0 +1,14 @@
+badcmap.c
+badpixm.c
+buildtree.c
+checkarea.c
+checktile.c
+crechild.c
+dset.c
+dumpimage.c
+makecolmap.c
+outfile.c
+pattern.c
+regid.c
+savimage.c
+stackorder.c

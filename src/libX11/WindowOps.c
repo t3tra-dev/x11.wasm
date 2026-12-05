@@ -2463,6 +2463,10 @@ XCreateWindow(
     (void)X11WasmJsCreateWindow(BrowserJsXId(resourcePtr->id),
 	    BrowserJsXId(parent), x, y, width, height, resourcePtr->depth,
 	    resourcePtr->atts.event_mask, resourcePtr->c_class);
+    if (borderWidth != 0) {
+	(void)X11WasmJsConfigureWindow(BrowserJsXId(resourcePtr->id), x, y,
+		width, height, borderWidth, CWBorderWidth);
+    }
     BrowserSyncWindowEventMask(resourcePtr);
     BrowserSyncWindowColormap(resourcePtr);
     BrowserSyncWindowAttributes(resourcePtr);
@@ -5186,6 +5190,15 @@ BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image
     X11WasmResource *pixmap = tile ? X11WasmFindResource(tile) : NULL;
     XImage *pattern = pixmap ? XGetImage(display, tile, 0, 0,
             pixmap->width, pixmap->height, AllPlanes, ZPixmap) : NULL;
+    /* The border tile and the background tile share the same origin. */
+    long long offsetX = 0, offsetY = 0;
+    if (pattern) {
+        for (X11WasmResource *p = window; p->parentPtr && !p->hasBackgroundPixel &&
+                p->atts.background_pixmap == ParentRelative; p = p->parentPtr) {
+            offsetX += (long long)p->x + p->borderWidth;
+            offsetY += (long long)p->y + p->borderWidth;
+        }
+    }
     for (int row = 0; row < image->height; row++) {
         int py = y + row;
         for (int col = 0; col < image->width; col++) {
@@ -5193,8 +5206,8 @@ BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image
             if (px >= 0 && px < (int)window->width && py >= 0 && py < (int)window->height)
                 continue;
             if (pattern) {
-                int tx = (px % pattern->width + pattern->width) % pattern->width;
-                int ty = (py % pattern->height + pattern->height) % pattern->height;
+                int tx = ((px + offsetX) % pattern->width + pattern->width) % pattern->width;
+                int ty = ((py + offsetY) % pattern->height + pattern->height) % pattern->height;
                 pixel = BrowserImageGetPixel(pattern, tx, ty);
             }
             BrowserImagePutPixel(image, col, row, pixel);

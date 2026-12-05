@@ -1196,7 +1196,6 @@ BrowserRestackWindow(
     X11WasmResource *siblingPtr = NULL;
     X11WasmResource *parentPtr;
     int mode = Above;
-    int restack = 1;
 
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
@@ -1219,70 +1218,28 @@ BrowserRestackWindow(
 	}
     }
 
-    switch (mode) {
-    case Below:
+    if ((mode == TopIf) || (mode == BottomIf) || (mode == Opposite)) {
+	if ((mode != BottomIf) && BrowserWindowIsObscuredBySibling(resourcePtr, siblingPtr)) {
+	    mode = Above;
+	} else if ((mode != TopIf) && BrowserWindowObscuresSibling(resourcePtr, siblingPtr)) {
+	    mode = Below;
+	} else {
+	    return;
+	}
+	/* In conditional modes the sibling only decides whether to restack. */
+	siblingPtr = NULL;
+    }
+
+    if (mode == Below) {
 	if (siblingPtr != NULL) {
 	    BrowserLinkChildBefore(resourcePtr, parentPtr, siblingPtr);
 	} else {
 	    BrowserLinkChildAtBottom(resourcePtr, (Window)parentPtr->id);
 	}
-	break;
-    case BottomIf:
-	if (BrowserWindowObscuresSibling(resourcePtr, siblingPtr)) {
-	    if (siblingPtr != NULL) {
-		BrowserLinkChildBefore(resourcePtr, parentPtr, siblingPtr);
-	    } else {
-		BrowserLinkChildAtBottom(resourcePtr, (Window)parentPtr->id);
-	    }
-	} else {
-	    restack = 0;
-	}
-	break;
-    case Opposite:
-	if (BrowserWindowIsObscuredBySibling(resourcePtr, siblingPtr)) {
-	    if (siblingPtr != NULL) {
-		BrowserLinkChildAfter(resourcePtr, parentPtr, siblingPtr);
-	    } else {
-		BrowserLinkChildAtTop(resourcePtr, (Window)parentPtr->id);
-	    }
-	} else if (BrowserWindowObscuresSibling(resourcePtr, siblingPtr)) {
-	    if (siblingPtr != NULL) {
-		BrowserLinkChildBefore(resourcePtr, parentPtr, siblingPtr);
-	    } else {
-		BrowserLinkChildAtBottom(resourcePtr, (Window)parentPtr->id);
-	    }
-	} else {
-	    restack = 0;
-	}
-	break;
-    case Above:
-	if (siblingPtr != NULL) {
-	    BrowserLinkChildAfter(resourcePtr, parentPtr, siblingPtr);
-	} else {
-	    BrowserLinkChildAtTop(resourcePtr, (Window)parentPtr->id);
-	}
-	break;
-    case TopIf:
-	if (BrowserWindowIsObscuredBySibling(resourcePtr, siblingPtr)) {
-	    if (siblingPtr != NULL) {
-		BrowserLinkChildAfter(resourcePtr, parentPtr, siblingPtr);
-	    } else {
-		BrowserLinkChildAtTop(resourcePtr, (Window)parentPtr->id);
-	    }
-	} else {
-	    restack = 0;
-	}
-	break;
-    default:
-	if (siblingPtr != NULL) {
-	    BrowserLinkChildAfter(resourcePtr, parentPtr, siblingPtr);
-	} else {
-	    BrowserLinkChildAtTop(resourcePtr, (Window)parentPtr->id);
-	}
-	break;
-    }
-    if (!restack) {
-	return;
+    } else if (siblingPtr != NULL) {
+	BrowserLinkChildAfter(resourcePtr, parentPtr, siblingPtr);
+    } else {
+	BrowserLinkChildAtTop(resourcePtr, (Window)parentPtr->id);
     }
     (void)X11WasmJsRestackWindow(BrowserJsXId(resourcePtr->id),
 	    BrowserJsXId(resourcePtr->prevSiblingPtr != NULL

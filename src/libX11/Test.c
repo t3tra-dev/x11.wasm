@@ -3590,13 +3590,13 @@ X11WasmTestConfigureStackingApis(void)
 	    != Success) {
 	goto cleanup;
     }
-    if (!BrowserTestPopConfigureEvent(bottom, middle)) {
+    if (!BrowserTestPopConfigureEvent(bottom, far)) {
 	goto cleanup;
     }
     expected[0] = middle;
-    expected[1] = bottom;
-    expected[2] = top;
-    expected[3] = far;
+    expected[1] = top;
+    expected[2] = far;
+    expected[3] = bottom;
     if (!BrowserTestQueryTreeOrder(display, parent, expected, 4)) {
 	goto cleanup;
     }
