@@ -1393,7 +1393,9 @@ typedef void (*XConnectionWatchProc)(
     XPointer*			/* watch_data */ /* open sets, close uses */
 );
 
-#ifndef X11WASM_XLIBWASM_INCLUDES_XUTIL
+/* When Xutil.h is the entry point, it includes the Wasm declarations
+ * after defining XClassHint, XrmQuark and the other utility types. */
+#ifndef _X11_XUTIL_H_
 #include <X11/XlibWasm.h>  /* IWYU pragma: export */
 #endif
 
