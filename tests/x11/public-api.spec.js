@@ -69,7 +69,7 @@ test("JavaScript clients use independent canvases on two X screens", async ({ pa
     pixels: [[18, 52, 86, 255], [205, 171, 137, 255]], separate: true });
 });
 
-test("QueryPointer locates browser input on its X screen", async ({ page }) => {
+test("QueryPointer and MotionNotify preserve the physical screen across grabs", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createX11Server } = await import(new URL("/index.js", location.href).href);
@@ -91,23 +91,46 @@ test("QueryPointer locates browser input on its X screen", async ({ page }) => {
       if (read().getUint8(0) !== 1) throw new Error("X11 setup failed");
       const ids = roots.map(root => Number(root.dataset.x11WasmXid));
       const rect = roots[1].getBoundingClientRect();
-      roots[1].dispatchEvent(new PointerEvent("pointermove", {
-        bubbles: true, clientX: rect.left + 41, clientY: rect.top + 32,
+      const move = (x, y) => roots[1].dispatchEvent(new PointerEvent("pointermove", {
+        bubbles: true, clientX: rect.left + x, clientY: rect.top + y,
       }));
-      return ids.map(id => {
-        const request = new DataView(new ArrayBuffer(8));
-        request.setUint8(0, 38); // QueryPointer
-        request.setUint16(2, 2, true);
-        request.setUint32(4, id, true);
-        client.write(new Uint8Array(request.buffer));
+      const request = (opcode, length, id) => {
+        const packet = new DataView(new ArrayBuffer(length));
+        packet.setUint8(0, opcode);
+        packet.setUint16(2, length / 4, true);
+        packet.setUint32(4, id, true);
+        return packet;
+      };
+      move(41, 32);
+      const queries = ids.map(id => {
+        const packet = request(38, 8, id); // QueryPointer
+        client.write(new Uint8Array(packet.buffer));
         const reply = read();
         return [reply.getUint8(0), reply.getUint8(1), reply.getUint32(8, true) === ids[1],
           reply.getInt16(16, true), reply.getInt16(18, true)];
       });
+      const events = ids.map((id, index) => {
+        const grab = request(26, 24, id); // GrabPointer, owner_events = False
+        grab.setUint16(8, 1 << 6, true); // PointerMotionMask
+        grab.setUint8(10, 1); // Both devices remain asynchronous.
+        grab.setUint8(11, 1);
+        client.write(new Uint8Array(grab.buffer));
+        if (read().getUint8(1) !== 0) throw new Error("GrabPointer failed");
+        move(42 + index, 33);
+        const event = read();
+        return [event.getUint8(0), event.getUint32(8, true) === ids[1],
+          event.getUint32(12, true) === id, event.getUint8(30),
+          event.getInt16(20, true), event.getInt16(22, true),
+          event.getInt16(24, true), event.getInt16(26, true)];
+      });
+      return { queries, events };
     } finally {
       client.close();
       displays.forEach(display => display.close());
     }
   });
-  expect(result).toEqual([[1, 0, true, 41, 32], [1, 1, true, 41, 32]]);
+  expect(result).toEqual({
+    queries: [[1, 0, true, 41, 32], [1, 1, true, 41, 32]],
+    events: [[6, true, true, 0, 42, 33, 0, 0], [6, true, true, 1, 43, 33, 43, 33]],
+  });
 });
