@@ -182,13 +182,38 @@ _Noreturn void xts_case_exit(int status)
     longjmp(case_end, status == EXIT_SUCCESS ? 1 : 2);
 }
 
+/* A purpose may call testfunc more than once in the same byte order. Each
+ * tet_fork child needs the parent's globals from before any child ran. Replay
+ * real exit statuses and TET verdicts when the browser restarts the parent. */
+static int child_index;
+static int ran_child;
+
+EM_JS(int, read_child_result, (int index, int *status, int *verdict), {
+    const record = Module['x11XtsChildren'][index];
+    if (!record) return 0;
+    HEAP32[status >> 2] = record.status;
+    HEAP32[verdict >> 2] = record.verdict;
+    return 1;
+});
+
+EM_JS(void, record_child_result, (int status, int verdict), {
+    Module['x11XtsChildren'].push({ status, verdict });
+});
+
 int xts_byte_order_case(void (*child)(void), void (*parent)(void), int wait, int mask)
 {
     if (parent || wait || mask != 0xff || in_case) return EXIT_FAILURE;
+    int status, verdict;
+    if (read_child_result(child_index++, &status, &verdict)) {
+        if (verdict >= 0) tet_result(verdict);
+        return status;
+    }
+    if (ran_child) xts_next_child_instance();
+    ran_child = 1;
     CL inherited[MAX_CLIENTS];
     memcpy(inherited, Xst_clients, sizeof(inherited));
     in_case = 1;
-    int status = EXIT_FAILURE;
+    status = EXIT_FAILURE;
     switch (setjmp(case_end)) {
     case 0: child(); break;
     case 1: status = EXIT_SUCCESS; break;
@@ -200,5 +225,6 @@ int xts_byte_order_case(void (*child)(void), void (*parent)(void), int wait, int
             Destroy_Client(i);
     }
     memcpy(Xst_clients, inherited, sizeof(inherited));
+    record_child_result(status, xts_current_verdict());
     return status;
 }

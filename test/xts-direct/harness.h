@@ -71,4 +71,8 @@ int checkevent(XEvent *, XEvent *);
 int notmember(int *, int, long *);
 int notmaskmember(unsigned long *, int, unsigned long *);
 #define xt_strdup strdup
+/* The browser resumes the Xst parent in a fresh instance for its next child. */
+void xts_next_child_instance(void);
+int xts_current_verdict(void);
+
 #endif

@@ -1,5 +1,6 @@
 #include "harness.h"
 #include <stdarg.h>
+#include <setjmp.h>
 #include <X11/cursorfont.h>
 #include <emscripten.h>
 
@@ -219,8 +220,24 @@ void tpstartup(void)
 }
 void tpcleanup(void) { if (Dsp) XSync(Dsp, True); }
 
+static jmp_buf parent_restart;
+
+void xts_next_child_instance(void)
+{
+    longjmp(parent_restart, 1);
+}
+
+int xts_current_verdict(void)
+{
+    return received_result ? result : -1;
+}
+
 EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount, int byteOrder)
 {
+    if (byteOrder && setjmp(parent_restart)) {
+        if (tet_cleanup) tet_cleanup();
+        return -1; /* Ask the browser to restart the parent with the recorded child results. */
+    }
     config.screen_count = screenCount;
     if (byteOrder == 1) config.debug_byte_sex = "NATIVE";
     if (byteOrder == 2) config.debug_byte_sex = "REVERSE";

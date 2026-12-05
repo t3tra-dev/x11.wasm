@@ -49,17 +49,32 @@ for (const { category, name, script, purposes } of plan) {
       // Xst normally forks its tester, inheriting pristine globals in each byte order.
       const byteOrders = /^(?:Xproto|XIproto)\//.test(name) ? [1, 2] : [0];
       for (const byteOrder of byteOrders) {
-        messages.length = 0;
-        await page.goto(xtsOrigin);
-        await page.addScriptTag({ url: "/" + script });
-        const result = await page.evaluate(async ({ purpose, primaryVisual, byteOrder }) => {
-          const screens = [
-            { root: document.getElementById("root"), defaultVisual: primaryVisual },
-            { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
-          ];
-          const module = await createDirectXts({ x11WasmScreens: screens, x11WasmImplicitWmState: false, x11WasmBrowserWheelEvents: false });
-          return module.ccall("xts_run", "number", ["number", "number", "number"], [purpose, screens.length, byteOrder], { async: true });
-        }, { purpose, byteOrder, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
+        const children = [];
+        let result;
+        do {
+          const completed = children.length;
+          messages.length = 0;
+          await page.goto(xtsOrigin);
+          await page.addScriptTag({ url: "/" + script });
+          const outcome = await page.evaluate(async ({ purpose, primaryVisual, byteOrder, children }) => {
+            const screens = [
+              { root: document.getElementById("root"), defaultVisual: primaryVisual },
+              { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
+            ];
+            const module = await createDirectXts({
+              x11WasmScreens: screens, x11WasmImplicitWmState: false,
+              x11WasmBrowserWheelEvents: false, x11XtsChildren: children,
+            });
+            const result = await module.ccall("xts_run", "number", ["number", "number", "number"],
+              [purpose, screens.length, byteOrder], { async: true });
+            return { result, children };
+          }, { purpose, byteOrder, children, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
+          result = outcome.result;
+          if (result === -1) {
+            expect(outcome.children).toHaveLength(completed + 1);
+            children.push(outcome.children[completed]);
+          }
+        } while (result === -1);
         expect(result, messages.join("\n")).toBe(0); // TET_PASS
       }
     });
