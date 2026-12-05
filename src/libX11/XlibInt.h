@@ -908,12 +908,6 @@ int BrowserDrawUtf8Text(
     const char *utf8,
     int length,
     unsigned char requestCode);
-int BrowserDrawableDepthsMatchOrError(
-    Display **displayPtr,
-    X11WasmResource *sourcePtr,
-    X11WasmResource *targetPtr,
-    Drawable target,
-    unsigned char requestCode);
 int BrowserDrawableGCDepthMatchesOrError(
     Display **displayPtr,
     X11WasmResource *resourcePtr,

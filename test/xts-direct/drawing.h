@@ -24,6 +24,7 @@ static int checkclear(Display *display, Drawable drawable)
 }
 Pixmap badpixm(Display *);
 Pixmap maketile(Display *, Drawable);
+Colormap makecolmap(Display *, Visual *, int);
 void pattern(Display *, Drawable);
 int checkpattern(Display *, Drawable, struct area *);
 

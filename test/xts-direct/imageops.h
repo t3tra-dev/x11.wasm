@@ -4,7 +4,6 @@
 #include "drawing.h"
 
 Pixmap maketile(Display *, Drawable);
-Colormap makecolmap(Display *, Visual *, int);
 Pixmap badpixm(Display *);
 Font badfont(Display *);
 Window crechild(Display *, Window, struct area *);

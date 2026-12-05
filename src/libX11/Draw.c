@@ -283,9 +283,9 @@ int XCopyArea(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
     if (targetPtr == NULL) {
 	return Success;
     }
-    if (!BrowserDrawableDepthsMatchOrError(&d, sourcePtr, targetPtr, t,
-	    X11_WASM_XREQ_COPY_AREA)) {
-	return Success;
+    if (sourcePtr->screen != targetPtr->screen || sourcePtr->depth != targetPtr->depth) {
+        (void)BrowserBadMatchOrError(&d, t, X11_WASM_XREQ_COPY_AREA);
+        return Success;
     }
     if (!BrowserDrawableGCDepthMatchesOrError(&d, targetPtr, t, g,
 	    X11_WASM_XREQ_COPY_AREA)) {
@@ -322,6 +322,10 @@ int XCopyPlane(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
 	    X11_WASM_XREQ_COPY_PLANE);
     if (targetPtr == NULL) {
 	return Success;
+    }
+    if (sourcePtr->screen != targetPtr->screen) {
+        (void)BrowserBadMatchOrError(&d, t, X11_WASM_XREQ_COPY_PLANE);
+        return Success;
     }
     if (!BrowserDrawableGCDepthMatchesOrError(&d, targetPtr, t, g,
 	    X11_WASM_XREQ_COPY_PLANE)) {

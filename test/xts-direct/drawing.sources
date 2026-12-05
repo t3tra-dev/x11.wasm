@@ -7,3 +7,4 @@ checktile.c
 badpixm.c
 crechild.c
 pattern.c
+makecolmap.c

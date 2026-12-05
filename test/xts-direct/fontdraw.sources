@@ -7,3 +7,4 @@ pattern.c
 regid.c
 savimage.c
 setline.c
+makecolmap.c

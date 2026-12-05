@@ -397,30 +397,6 @@ BrowserDrawableResourceOrError(
     return resourcePtr;
 }
 
-int
-BrowserDrawableDepthsMatchOrError(
-    Display **displayPtr,
-    X11WasmResource *sourcePtr,
-    X11WasmResource *targetPtr,
-    Drawable target,
-    unsigned char requestCode)
-{
-    Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
-
-    if ((sourcePtr == NULL) || (targetPtr == NULL)
-	    || (sourcePtr->depth == targetPtr->depth)) {
-	return 1;
-    }
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
-	if (displayPtr != NULL) {
-	    *displayPtr = display;
-	}
-    }
-    (void)BrowserReportXError(display, BadMatch, (XID)target, requestCode, 0);
-    return 0;
-}
-
 X11WasmResource *
 BrowserPixmapResourceOrError(
     Display **displayPtr,
