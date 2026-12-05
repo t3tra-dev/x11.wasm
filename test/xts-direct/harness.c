@@ -24,7 +24,7 @@ struct config config = {
     .visual_classes = visual_classes, .pixmap_depths = pixmap_depths,
     .white_pixel = 0xffffff, .black_pixel = 0, .server_vendor = "x11.wasm",
     .extensions = True, .displaymotionbuffersize = 64, .vendor_release = 1, .protocol_version = 11, .protocol_revision = 0,
-    .does_backing_store = 0, .does_save_unders = 0, .width_mm = 271, .height_mm = 203
+    .does_backing_store = 2, .does_save_unders = 0, .width_mm = 271, .height_mm = 203
 };
 
 static int result = TET_NORESULT;

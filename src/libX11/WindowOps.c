@@ -2520,6 +2520,8 @@ XCreateWindow(
     BrowserSyncWindowShapeTree(resourcePtr);
     Window id = (Window)resourcePtr->id;
     (void)BrowserQueueCreateNotify(resourcePtr);
+    resourcePtr->hasDrawableCanvas = X11WasmJsHasDrawableCanvas(BrowserJsXId(id));
+    BrowserUpdateWindowBacking(resourcePtr);
     (void)BrowserCompleteRequest(display, 0);
     return id;
 }
@@ -2924,7 +2926,7 @@ BrowserConfigureWindow(
     if (valueMask & (CWSibling | CWStackMode)) {
 	BrowserRestackWindow(resourcePtr, valueMask, changes);
     }
-    (void)X11WasmJsConfigureWindow(BrowserJsXId(window), resourcePtr->x,
+    int canvasStatus = X11WasmJsConfigureWindow(BrowserJsXId(window), resourcePtr->x,
 	    resourcePtr->y, resourcePtr->width, resourcePtr->height,
 	    resourcePtr->borderWidth, valueMask);
     if (geometryChanged || (oldSiblingPtr != resourcePtr->prevSiblingPtr)) {
@@ -2933,6 +2935,20 @@ BrowserConfigureWindow(
 	(void)BrowserQueueConfigureNotify(resourcePtr, above);
     }
     if (sizeChanged) {
+        Region saved = resourcePtr->backingValid;
+        if (saved) {
+            int gravity = resourcePtr->atts.bit_gravity;
+            if (gravity == ForgetGravity || canvasStatus < 0) {
+                XDestroyRegion(saved);
+                resourcePtr->backingValid = NULL;
+            } else {
+                int dx = gravity == StaticGravity ? oldOriginX - resourcePtr->x - (int)resourcePtr->borderWidth :
+                        BrowserWinGravityHorizontalOffset(gravity, (int)resourcePtr->width - (int)oldWidth);
+                int dy = gravity == StaticGravity ? oldOriginY - resourcePtr->y - (int)resourcePtr->borderWidth :
+                        BrowserWinGravityVerticalOffset(gravity, (int)resourcePtr->height - (int)oldHeight);
+                XOffsetRegion(saved, dx, dy);
+            }
+        }
 	BrowserApplyChildWinGravity(resourcePtr, oldWidth, oldHeight,
 		resourcePtr->x + (int)resourcePtr->borderWidth - oldOriginX,
 		resourcePtr->y + (int)resourcePtr->borderWidth - oldOriginY);
@@ -2943,7 +2959,7 @@ BrowserConfigureWindow(
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
 	    (Window)resourcePtr->id);
     BrowserFreeVisibilitySnapshot(&visibilitySnapshot);
-    if (sizeChanged && (resourcePtr->c_class != InputOnly)) {
+    if (sizeChanged && !resourcePtr->backingValid && resourcePtr->c_class != InputOnly) {
 	(void)BrowserQueueExpose(resourcePtr, 0, 0, resourcePtr->width,
 		resourcePtr->height);
     }

@@ -225,11 +225,19 @@ BrowserDrawableHasVisibleInferiors(
 	    childPtr = childPtr->nextSiblingPtr) {
 	if ((childPtr->type == X11_WASM_RESOURCE_WINDOW)
 		&& (childPtr->c_class != InputOnly)
-		&& BrowserResourceIsVisible(childPtr)) {
+		&& (BrowserMaintainsBacking(resourcePtr) ? childPtr->mapped : BrowserResourceIsVisible(childPtr))) {
 	    return 1;
 	}
     }
     return 0;
+}
+
+int
+BrowserMaintainsBacking(X11WasmResource *window)
+{
+    return window && window->hasDrawableCanvas &&
+            (window->atts.backing_store == Always || (window->atts.backing_store == WhenMapped &&
+                    BrowserResourceIsVisible(window)));
 }
 
 static int
@@ -336,8 +344,9 @@ Region
 BrowserCopyWindowShape(X11WasmResource *window, GC gc)
 {
     if (!window || window->type != X11_WASM_RESOURCE_WINDOW ||
-            !BrowserHasWindowShape(window, False)) return NULL;
-    Region region = BrowserInheritedShape(window, ShapeClip);
+            (!BrowserMaintainsBacking(window) && !BrowserHasWindowShape(window, False))) return NULL;
+    Region region = BrowserMaintainsBacking(window) ? BrowserEffectiveShape(window, ShapeClip) :
+            BrowserInheritedShape(window, ShapeClip);
     if (!gc || gc->subwindow_mode == ClipByChildren) {
         for (X11WasmResource *child = window->firstChildPtr; child; child = child->nextSiblingPtr)
             BrowserSubtractWindow(region, child, window);
@@ -365,7 +374,8 @@ BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY)
     int subtractChildren = BrowserDrawableClipsInferiors(gc, resourcePtr);
     if (resourcePtr && resourcePtr->type == X11_WASM_RESOURCE_WINDOW &&
             (subtractChildren || BrowserHasWindowShape(resourcePtr, False))) {
-        Region available = BrowserInheritedShape(resourcePtr, ShapeClip);
+        Region available = BrowserMaintainsBacking(resourcePtr) ? BrowserEffectiveShape(resourcePtr, ShapeClip) :
+                BrowserInheritedShape(resourcePtr, ShapeClip);
         if (subtractChildren) {
             for (X11WasmResource *child = resourcePtr->firstChildPtr; child;
                     child = child->nextSiblingPtr)
@@ -1642,6 +1652,33 @@ BrowserSendExposeRegion(X11WasmResource *window, Region region)
     return queued;
 }
 
+/* Sibling windows cover the presentation but do not overwrite the canvas.
+ * The window's own clip and mapped children still restrict client drawing. */
+void
+BrowserUpdateWindowBacking(X11WasmResource *window)
+{
+    Region old = window->backingValid;
+    if (!BrowserMaintainsBacking(window)) {
+        XDestroyRegion(old);
+        window->backingValid = NULL;
+        return;
+    }
+    /* An unmapped window can acquire Always before its first MapWindow.
+     * Its background must already be available to CopyArea in that state. */
+    if (!old && !BrowserResourceIsVisible(window)) {
+        X11WasmJsClearArea(BrowserJsXId(window->id), 0, 0, window->width, window->height);
+    }
+    Region area = BrowserEffectiveShape(window, ShapeClip);
+    for (X11WasmResource *child = window->firstChildPtr; child; child = child->nextSiblingPtr)
+        BrowserSubtractWindow(area, child, window);
+    window->backingValid = area;
+    if (BrowserResourceWantsEvent(window, ExposureMask)) {
+        if (old) XSubtractRegion(area, old, old);
+        BrowserSendExposeRegion(window, old ? old : area);
+    }
+    XDestroyRegion(old);
+}
+
 int
 BrowserQueueExpose(
     X11WasmResource *resourcePtr,
@@ -1655,18 +1692,18 @@ BrowserQueueExpose(
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 	    || (resourcePtr->c_class == InputOnly)
-	    || !BrowserResourceIsVisible(resourcePtr)
+	    || (!BrowserResourceIsVisible(resourcePtr) && !BrowserMaintainsBacking(resourcePtr))
 	    || !BrowserResourceWantsEvent(resourcePtr, ExposureMask)) {
 	return 0;
     }
-    if (BrowserHasWindowShape(resourcePtr, False)) {
-        Region clip = BrowserInheritedShape(resourcePtr, ShapeClip);
+    if (BrowserHasWindowShape(resourcePtr, False) || resourcePtr->backingValid) {
+        Region clip = resourcePtr->backingValid ? resourcePtr->backingValid : BrowserInheritedShape(resourcePtr, ShapeClip);
         Region requested = XCreateRegion();
         XRectangle rect = {x, y, width, height};
         XUnionRectWithRegion(&rect, requested, requested);
         XIntersectRegion(requested, clip, requested);
         int queued = BrowserSendExposeRegion(resourcePtr, requested);
-        XDestroyRegion(clip);
+        if (!resourcePtr->backingValid) XDestroyRegion(clip);
         XDestroyRegion(requested);
         return queued;
     }
@@ -2323,8 +2360,8 @@ BrowserQueueNewlyVisibleExposeForWindow(
     X11WasmResource *resourcePtr,
     BrowserVisibilitySnapshot *snapshotPtr)
 {
-    if (resourcePtr->c_class == InputOnly || !BrowserResourceWantsEvent(resourcePtr, ExposureMask))
-        return;
+    if (resourcePtr->backingValid || resourcePtr->c_class == InputOnly ||
+            !BrowserResourceWantsEvent(resourcePtr, ExposureMask)) return;
     Region exposed = BrowserVisibleRegion(resourcePtr, ShapeClip, True);
     BrowserVisibilitySnapshotEntry *old = BrowserFindVisibilitySnapshotEntry(snapshotPtr, resourcePtr->id);
     if (old) XSubtractRegion(exposed, old->visible, exposed);
@@ -2380,6 +2417,7 @@ BrowserRefreshVisibilityTree(
 	(void)BrowserQueueVisibilityNotify(resourcePtr, state);
 	resourcePtr->visibilityState = state;
     }
+    BrowserUpdateWindowBacking(resourcePtr);
     for (childPtr = resourcePtr->firstChildPtr; childPtr != NULL;
 	    childPtr = childPtr->nextSiblingPtr) {
 	if (childPtr->type == X11_WASM_RESOURCE_WINDOW) {

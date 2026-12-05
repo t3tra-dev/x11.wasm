@@ -60,6 +60,8 @@ typedef struct X11WasmResource {
     XRectangle damage;
     unsigned long damageSerial;
     Region clientShape[3];
+    Region backingValid; /* Drawable pixels covered by the elected backing store. */
+    int hasDrawableCanvas;
     struct BrowserShapeSelection *shapeSelections;
     XSetWindowAttributes atts;
     int hasBackgroundPixel;
@@ -247,6 +249,7 @@ extern int X11WasmJsScreenHeight(int screen);
 extern int X11WasmJsInit(int width, int height, unsigned int rootXid);
 extern int X11WasmJsGetRootWidth(void);
 extern int X11WasmJsGetRootHeight(void);
+extern int X11WasmJsHasDrawableCanvas(unsigned int drawable);
 extern int X11WasmJsCreateWindow(unsigned int window, unsigned int parent,
 	int x, int y, unsigned int width, unsigned int height,
 	unsigned int depth, unsigned long eventMask, unsigned int clazz);
@@ -434,6 +437,7 @@ X11WasmJsGetRootWidth(void)
 static inline int
 X11WasmJsGetRootHeight(void)
 { return 0; }
+static inline int X11WasmJsHasDrawableCanvas(unsigned int drawable) { (void)drawable; return 0; }
 static inline int
 X11WasmJsCreateWindow(unsigned int window, unsigned int parent, int x, int y,
 	unsigned int width, unsigned int height, unsigned int depth,

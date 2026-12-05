@@ -1186,7 +1186,9 @@ applyRootPointerState() {
       const staticResize = sizeChanged && resource.bitGravity === STATIC_GRAVITY;
       // A prior move carries the old pixels with it. Commit that geometry
       // before pinning the old pixels to the screen for this resize request.
-      if (staticResize && resource.geometryDirty) this.flushResourceGeometry(resource);
+      const backingResize = sizeChanged && resource.backingStore !== 0;
+      if ((staticResize || backingResize) && resource.geometryDirty) this.flushResourceGeometry(resource);
+      if (backingResize) resource.resizeContentsLost = false;
 
       if (mask & CW_X) {
         resource.pendingX = x;
@@ -1201,10 +1203,10 @@ applyRootPointerState() {
       }
       this.markGeometryDirty(resource);
       if (sizeChanged) {
-        if (staticResize) this.flushResourceGeometry(resource);
+        if ((staticResize || backingResize) && resource.geometryDirty) this.flushResourceGeometry(resource);
         this.markDirty(resource, 0, 0, nextWidth, nextHeight);
       }
-      return 0;
+      return backingResize && resource.resizeContentsLost ? -1 : 0;
     },
 
     /**

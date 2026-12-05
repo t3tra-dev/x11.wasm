@@ -172,6 +172,7 @@ BrowserInitScreens(X11WasmDisplayState *state)
         Screen *screen = &screens[i];
         if (i != 0) screen->default_gc = XCreateGC(&state->display, screen->root, 0, NULL);
         X11WasmJsInitScreen(i, screen->width, screen->height, screen->root, screen->root_depth);
+        screen->backing_store = X11WasmJsHasDrawableCanvas(screen->root) ? Always : NotUseful;
         BrowserResizeScreen(i, X11WasmJsScreenWidth(i), X11WasmJsScreenHeight(i), 0);
         BrowserSyncWindowColormap(BrowserWindowResource(screen->root));
     }

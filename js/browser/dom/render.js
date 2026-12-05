@@ -1148,6 +1148,7 @@ scheduleFlush() {
       const snapshot = this.createCanvas(oldWidth, oldHeight);
       const snapshotContext = snapshot.getContext("2d");
       if (!snapshotContext) {
+        resource.resizeContentsLost = true;
         canvas.width = newWidth;
         canvas.height = newHeight;
         resource.context = canvas.getContext("2d");
@@ -1164,6 +1165,8 @@ scheduleFlush() {
       if (context) {
         this.fillResourceBackground(context, resource, 0, 0, newWidth, newHeight);
         context.drawImage(snapshot, offset.x, offset.y);
+      } else {
+        resource.resizeContentsLost = true;
       }
     },
 
@@ -1549,6 +1552,12 @@ syncTransientStacking() {
         return String(error.message);
       }
       return String(error);
+    },
+
+    /** @param {number} id */
+    hasDrawableCanvas(id) {
+      const context = this.resources.get(id)?.context;
+      return context && !context.isContextLost?.() ? 1 : 0;
     },
 
     /**

@@ -1,5 +1,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include <emscripten.h>
 #include <X11Wasm/Browser.h>
 #include <string.h>
@@ -245,4 +246,95 @@ X11WasmTestRedrawGrayWindow(Window window)
             if (XGetPixel(image, x, y) != 7) ok = 0;
     XDestroyImage(image);
     return ok;
+}
+
+/* Check the precise exposed pixels while a canvas is hidden, resized or clipped. */
+static int
+ExposureMatches(Display *display, Window window, int x, int y, int width, int height)
+{
+    Region actual = XCreateRegion();
+    Region expected = XCreateRegion();
+    XRectangle wanted = {x, y, width, height};
+    if (width && height) XUnionRectWithRegion(&wanted, expected, expected);
+    XEvent event;
+    unsigned long pixels = 0;
+    while (XCheckTypedWindowEvent(display, window, Expose, &event)) {
+        XRectangle part = {event.xexpose.x, event.xexpose.y, event.xexpose.width, event.xexpose.height};
+        XUnionRectWithRegion(&part, actual, actual);
+        pixels += (unsigned long)part.width * part.height;
+    }
+    int ok = XEqualRegion(actual, expected) && pixels == (unsigned long)width * height;
+    XDestroyRegion(actual);
+    XDestroyRegion(expected);
+    return ok;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestBackingStore(void)
+{
+    Display *display = XOpenDisplay(NULL);
+    Window root = DefaultRootWindow(display);
+    Window parent = XCreateSimpleWindow(display, root, 0, 0, 16, 16, 0, 0, 0);
+    XMapWindow(display, parent);
+    XSetWindowAttributes attrs = {.backing_store = Always, .bit_gravity = NorthWestGravity,
+            .background_pixel = 0, .event_mask = ExposureMask};
+    Window window = XCreateWindow(display, parent, 12, 0, 8, 8, 0, CopyFromParent, InputOutput,
+            CopyFromParent, CWBackingStore | CWBitGravity | CWBackPixel | CWEventMask, &attrs);
+    GC gc = XCreateGC(display, window, 0, NULL);
+    XSetForeground(display, gc, 0xd03627);
+    XFillRectangle(display, window, gc, 0, 0, 8, 8);
+    if (!ExposureMatches(display, window, 0, 0, 8, 8)) return __LINE__;
+
+    /* The right half of the window falls outside its parent. Copy the backing
+     * pixels while unmapped, and later move them inside for XGetImage. */
+    Pixmap copy = XCreatePixmap(display, root, 8, 8, DefaultDepth(display, DefaultScreen(display)));
+    XCopyArea(display, window, copy, gc, 0, 0, 8, 8, 0, 0);
+    XImage *image = XGetImage(display, copy, 7, 7, 1, 1, AllPlanes, ZPixmap);
+    if (!image || XGetPixel(image, 0, 0) != 0xd03627) return __LINE__;
+    XDestroyImage(image);
+    XMapWindow(display, window);
+    XMoveWindow(display, window, 1, 1);
+    if (!ExposureMatches(display, window, 0, 0, 0, 0)) return __LINE__;
+
+    /* Client drawing is clipped by mapped children. Removing the child makes
+     * only its old rectangle drawable again. */
+    Window child = XCreateSimpleWindow(display, window, 2, 3, 2, 3, 0, 0, 0);
+    XMapWindow(display, child);
+    XFillRectangle(display, window, gc, 0, 0, 8, 8);
+    XUnmapWindow(display, child);
+    if (!ExposureMatches(display, window, 2, 3, 2, 3)) return __LINE__;
+
+    XUnmapWindow(display, window);
+    XResizeWindow(display, window, 10, 8);
+    if (!ExposureMatches(display, window, 8, 0, 2, 8)) return __LINE__;
+    XMapWindow(display, window);
+    if (!ExposureMatches(display, window, 0, 0, 0, 0)) return __LINE__;
+    image = XGetImage(display, window, 7, 7, 1, 1, AllPlanes, ZPixmap);
+    if (!image || XGetPixel(image, 0, 0) != 0xd03627) return __LINE__;
+    XDestroyImage(image);
+    attrs.bit_gravity = ForgetGravity;
+    XChangeWindowAttributes(display, window, CWBitGravity, &attrs);
+    XResizeWindow(display, window, 6, 8);
+    if (!ExposureMatches(display, window, 0, 0, 6, 8)) return __LINE__;
+
+    XRectangle left = {0, 0, 4, 8};
+    XShapeCombineRectangles(display, window, ShapeClip, 0, 0, &left, 1, ShapeSet, Unsorted);
+    if (!ExposureMatches(display, window, 0, 0, 0, 0)) return __LINE__;
+    XShapeCombineMask(display, window, ShapeClip, 0, 0, None, ShapeSet);
+    if (!ExposureMatches(display, window, 4, 0, 2, 8)) return __LINE__;
+
+    attrs.backing_store = WhenMapped;
+    XChangeWindowAttributes(display, window, CWBackingStore, &attrs);
+    XUnmapWindow(display, window);
+    XFillRectangle(display, window, gc, 0, 0, 6, 8);
+    XMapWindow(display, window);
+    if (!ExposureMatches(display, window, 0, 0, 6, 8)) return __LINE__;
+    image = XGetImage(display, window, 1, 1, 1, 1, AllPlanes, ZPixmap);
+    if (!image || XGetPixel(image, 0, 0) != 0) return __LINE__;
+    XDestroyImage(image);
+    XFreeGC(display, gc);
+    XFreePixmap(display, copy);
+    XDestroyWindow(display, parent);
+    XCloseDisplay(display);
+    return 0;
 }

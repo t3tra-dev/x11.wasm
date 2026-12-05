@@ -4309,6 +4309,7 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	BrowserSyncWindowAttributes(r);
     }
     BrowserSyncWindowStyle(r);
+    if (mask & CWBackingStore) BrowserUpdateWindowBacking(r);
     if (mask & (CWBackPixmap | CWBackPixel | CWBorderPixmap | CWBorderPixel
 	    | CWCursor)) {
 	BrowserSyncInheritedChildStyles(r);

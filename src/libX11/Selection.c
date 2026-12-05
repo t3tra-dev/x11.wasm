@@ -1369,9 +1369,11 @@ BrowserTopChildAt(X11WasmResource *parent, int x, int y, int includeInputOnly,
     if (!BrowserShapeRun(parent->clientShape[ShapeClip], x, y, width, height) ||
             !BrowserShapeRun(parent->clientShape[ShapeBounding], x, y, width, height))
         return NULL;
+    int drawingToBacking = !includeInputOnly && BrowserMaintainsBacking(parent);
     for (X11WasmResource *child = parent->lastChildPtr; child; child = child->prevSiblingPtr) {
         if (child->type != X11_WASM_RESOURCE_WINDOW ||
-                (!includeInputOnly && child->c_class == InputOnly) || !BrowserResourceIsVisible(child))
+                (!includeInputOnly && child->c_class == InputOnly) ||
+                !(drawingToBacking ? child->mapped : BrowserResourceIsVisible(child)))
             continue;
         int right = child->x + (int)(child->width + 2 * child->borderWidth);
         int bottom = child->y + (int)(child->height + 2 * child->borderWidth);
@@ -1403,7 +1405,7 @@ X11WasmResource *
 BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y, int *width, int *height)
 {
     X11WasmResource *child;
-    if (window->hasPresentedShape) {
+    if (window->hasPresentedShape && !BrowserMaintainsBacking(window)) {
         int px = *x, py = *y;
         for (X11WasmResource *p = window; p->parentPtr; ) {
             px += p->x + (int)p->borderWidth;

@@ -1424,6 +1424,8 @@ void BrowserNotifyProperty(
 void BrowserCaptureVisibilitySnapshot(
     X11WasmResource *resourcePtr,
     BrowserVisibilitySnapshot *snapshotPtr);
+int BrowserMaintainsBacking(X11WasmResource *window);
+void BrowserUpdateWindowBacking(X11WasmResource *window);
 void BrowserWindowShapeChanged(X11WasmResource *window, int kind);
 void BrowserSyncWindowShapeTree(X11WasmResource *window);
 void BrowserFreeVisibilitySnapshot(

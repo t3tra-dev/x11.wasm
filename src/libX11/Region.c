@@ -260,7 +260,7 @@ BrowserFinishCopyExposure(
     }
     if ((sourcePtr != NULL)
 	    && ((sourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-		    || BrowserResourceIsVisible(sourcePtr))
+		    || BrowserResourceIsVisible(sourcePtr) || BrowserMaintainsBacking(sourcePtr))
 	    && BrowserCopyDestinationRectangle(sourcePtr, targetPtr, srcX, srcY,
 		    width, height, destX, destY, &copiedRect)) {
 	copied = BrowserIntersectRectangles(&targetRect, &copiedRect,

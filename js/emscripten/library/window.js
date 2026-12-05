@@ -72,6 +72,12 @@
     return X11WasmBridge.call("getRootHeight", []) | 0;
   },
 
+  X11WasmJsHasDrawableCanvas__deps: ["$X11WasmBridge"],
+  X11WasmJsHasDrawableCanvas: function (drawable) {
+    // Backends without a drawable surface can leave backing-store unsupported.
+    return X11WasmBridge.getBackend()?.hasDrawableCanvas?.(drawable) ? 1 : 0;
+  },
+
   X11WasmJsCreateWindow__deps: ["$X11WasmBridge"],
   X11WasmJsCreateWindow: function (
     id,

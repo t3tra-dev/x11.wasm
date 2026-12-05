@@ -1866,3 +1866,13 @@ test("GrayScale preserves sub-byte lookup precision across full and partial redr
   expect(samples.before.every((v, i) => i % 4 === 3 ? v === 255 : v === red[Math.floor(i / 4)])).toBe(true);
   expect(samples.border).toBe("rgb(81, 81, 81)");
 });
+
+test("backing store exposes only lost pixels across subwindows and bit-gravity resizes", async ({ page }) => {
+  await page.goto("/");
+  const line = await page.evaluate(async () => {
+    const { default: createModule } = await import(new URL("/x11.mjs", location.href).href);
+    const module = await createModule({ noInitialRun: true, x11WasmRoot: document.body });
+    return module._X11WasmTestBackingStore();
+  });
+  expect(line).toBe(0);
+});

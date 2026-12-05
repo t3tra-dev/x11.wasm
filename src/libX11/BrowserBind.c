@@ -1948,6 +1948,7 @@ X11WasmDeleteResource(
             if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW) {
                 BrowserForgetSavedWindow(resourcePtr->id);
             }
+	    XDestroyRegion(resourcePtr->backingValid);
 	    BrowserFreeWindowShapes(resourcePtr);
 	    BrowserFreeSubscriptions(resourcePtr);
 	    BrowserFreePropertyList(resourcePtr);

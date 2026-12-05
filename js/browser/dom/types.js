@@ -117,6 +117,7 @@
  * @property {boolean} saveUnder
  * @property {number} bitGravity
  * @property {number} winGravity
+ * @property {boolean} [resizeContentsLost]
  * @property {number} backingStore
  * @property {number} backingPlanes
  * @property {number} backingPixel
