@@ -2433,7 +2433,7 @@ XCreateWindow(
     windowDepth = (unsigned int)((depth == CopyFromParent)
 	    ? ((windowClass == InputOnly) ? 0U : parentPtr->depth)
 	    : depth);
-    if (!BrowserValidateWindowAttributeValues(&display, windowDepth,
+    if (!BrowserValidateWindowAttributeValues(&display, windowDepth, parentPtr->screen,
 	    valueMask, attributes, X11_WASM_XREQ_CREATE_WINDOW)) {
 	return None;
     }
@@ -3967,7 +3967,7 @@ XCreateGC(
 	return NULL;
     }
     if (!BrowserValidateGCValueReferences(&display, valueMask, values,
-	    resourcePtr->depth, X11_WASM_XREQ_CREATE_GC)) {
+	    resourcePtr->depth, resourcePtr->screen, X11_WASM_XREQ_CREATE_GC)) {
 	return NULL;
     }
     X11WasmGC *state = ckalloc(sizeof(*state));
@@ -3975,7 +3975,7 @@ XCreateGC(
     gc = &state->values;
     BrowserApplyGCValues(gc, valueMask, values);
     gcontext = (GContext)X11WasmAllocXId(display);
-    BrowserRegisterGC(display, gc, gcontext, resourcePtr->depth);
+    BrowserRegisterGC(display, gc, gcontext, resourcePtr);
     (void)XNoOp(display);
     return gc;
 }
@@ -4021,7 +4021,7 @@ XChangeGC(
 	return Success;
     }
     if (!BrowserValidateGCValueReferences(&display, mask, values,
-	    BrowserGCDepth(gc), X11_WASM_XREQ_CHANGE_GC)) {
+	    BrowserGCDepth(gc), BrowserGCScreen(gc), X11_WASM_XREQ_CHANGE_GC)) {
 	return Success;
     }
     BrowserApplyGCValues(gc, mask, values);

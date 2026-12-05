@@ -4235,7 +4235,7 @@ int XSetWindowBackgroundPixmap(Display *display, Window window, Pixmap pixmap)
 		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
 	    return Success;
 	}
-	if (BrowserValidateWindowPixmapAttribute(&display, resourcePtr->depth,
+	if (BrowserValidateWindowPixmapAttribute(&display, resourcePtr->depth, resourcePtr->screen,
 		pixmap,
 		X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES, 1)) {
 	    resourcePtr->atts.background_pixmap = pixmap;
@@ -4276,7 +4276,7 @@ int XSetWindowBorderPixmap(Display *display, Window window, Pixmap pixmap)
 		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
 	    return Success;
 	}
-	if (BrowserValidateWindowPixmapAttribute(&display, resourcePtr->depth,
+	if (BrowserValidateWindowPixmapAttribute(&display, resourcePtr->depth, resourcePtr->screen,
 		pixmap,
 		X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES, 0)) {
 	    resourcePtr->atts.border_pixmap = pixmap;
@@ -4312,7 +4312,7 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
 	return Success;
     }
-    if (!BrowserValidateWindowAttributeValues(&display, r->depth, mask, atts,
+    if (!BrowserValidateWindowAttributeValues(&display, r->depth, r->screen, mask, atts,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES) || atts == NULL) {
 	return Success;
     }
