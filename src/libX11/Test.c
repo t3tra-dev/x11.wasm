@@ -7505,6 +7505,7 @@ X11WasmTestXlibApis(void)
     }
 
     BrowserClearEventQueue();
+    (void)XInstallColormap(&x11wasm_browserDisplay.display, secondColormap);
     (void)XSelectInput(&x11wasm_browserDisplay.display, window, ColormapChangeMask);
     if (XSetWindowColormap(&x11wasm_browserDisplay.display, window, secondColormap)
 	    != Success) {
@@ -7529,7 +7530,7 @@ X11WasmTestXlibApis(void)
 	    || (colormapEvent.xcolormap.window != window)
 	    || (colormapEvent.xcolormap.colormap != firstColormap)
 	    || (colormapEvent.xcolormap.new != True)
-	    || (colormapEvent.xcolormap.state != ColormapInstalled)) {
+	    || (colormapEvent.xcolormap.state != ColormapUninstalled)) {
 	goto cleanup;
     }
     memset(&colormapEvent, 0, sizeof(colormapEvent));
@@ -7539,6 +7540,7 @@ X11WasmTestXlibApis(void)
 		    &colormapEvent)) {
 	goto cleanup;
     }
+    (void)XUninstallColormap(&x11wasm_browserDisplay.display, secondColormap);
     BrowserClearEventQueue();
     (void)XSelectInput(&x11wasm_browserDisplay.display, window,
 	    VisibilityChangeMask);

@@ -199,6 +199,7 @@ typedef struct X11WasmDisplayState {
     XID nextXId;
     X11WasmResource rootResource;
     X11WasmResource *resourceList;
+    Colormap installedColormap; /* One hardware colormap per screen. */
 } X11WasmDisplayState;
 
 MODULE_SCOPE Display *X11WasmGetDisplay(const char *displayName);

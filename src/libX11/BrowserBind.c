@@ -1501,6 +1501,9 @@ X11WasmDeleteResource(
             }
 	    BrowserFreeSubscriptions(resourcePtr);
 	    BrowserFreePropertyList(resourcePtr);
+	    if (resourcePtr->type == X11_WASM_RESOURCE_COLORMAP) {
+		BrowserReleaseColormap((Colormap)id);
+	    }
 	    BrowserFreeColorList(resourcePtr);
 	    *linkPtr = resourcePtr->nextPtr;
 	    ckfree(resourcePtr);

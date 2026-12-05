@@ -1063,7 +1063,7 @@ BrowserApplyWindowAttributes(
     if (mask & CWDontPropagate) {
 	resourcePtr->atts.do_not_propagate_mask = atts->do_not_propagate_mask;
     }
-    if (mask & CWColormap) {
+    if ((mask & CWColormap) && atts->colormap != CopyFromParent) {
 	resourcePtr->atts.colormap = atts->colormap;
     }
     if (mask & CWCursor) {
@@ -2507,7 +2507,7 @@ BrowserNotifyWindowColormap(
 	return;
     }
     (void)BrowserQueueColormapNotify(resourcePtr, colormap, True,
-	    (colormap != None) ? ColormapInstalled : ColormapUninstalled);
+	    colormap == x11wasm_browserDisplay.installedColormap ? ColormapInstalled : ColormapUninstalled);
 }
 
 int
