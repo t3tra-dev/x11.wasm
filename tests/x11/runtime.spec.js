@@ -393,7 +393,7 @@ test("XBell applies keyboard control before notifying the browser backend", asyn
       audioStatus: "played",
       duration: 120,
       frequency: 880,
-      percent: 62,
+      percent: 63, // XBell: 25 - (25 * 50 / 100, truncated) + 50.
       vibrationStatus: "vibrated",
     },
     {
