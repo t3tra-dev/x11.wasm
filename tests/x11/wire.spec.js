@@ -142,3 +142,75 @@ test("wire clients preserve binary atoms, property lengths and synthetic event p
   });
   expect(values).toEqual({ name: [84, 0, 65], property: [255, 0, 1], synthetic: [161, true, 0x12345678] });
 });
+
+for (const senderLSB of [true, false]) {
+  const direction = senderLSB ? "LSB to MSB" : "MSB to LSB";
+  test(`ClientMessage preserves all payload values from ${direction}`, async ({ page }) => {
+    await page.goto("/");
+    await page.addScriptTag({ url: "/x11-server.js" });
+    const payload = Array.from({ length: 20 }, (_, i) => 0x80 + i);
+    const received = await page.evaluate(async ({ senderLSB, payload }) => {
+      const server = await /** @type {any} */ (window).createX11Server();
+      function read(connection) {
+        const bytes = new Uint8Array(connection.pending);
+        connection.readInto(bytes);
+        return new DataView(bytes.buffer);
+      }
+      function open(lsb) {
+        const connection = server.openX11Connection();
+        const setup = new Uint8Array(12);
+        setup[0] = lsb ? 108 : 66;
+        new DataView(setup.buffer).setUint16(2, 11, lsb);
+        connection.write(setup);
+        const reply = read(connection);
+        if (reply.getUint8(0) !== 1) throw new Error("X11 connection setup failed");
+        return { connection, base: reply.getUint32(12, lsb), root: reply.getUint32(64, lsb) };
+      }
+
+      const receiverLSB = !senderLSB;
+      const sender = open(senderLSB);
+      const receiver = open(receiverLSB);
+      const target = receiver.base + 7;
+      const create = new DataView(new ArrayBuffer(32));
+      create.setUint8(0, 1); // CreateWindow
+      create.setUint16(2, 8, receiverLSB);
+      create.setUint32(4, target, receiverLSB);
+      create.setUint32(8, receiver.root, receiverLSB);
+      create.setUint16(16, 10, receiverLSB);
+      create.setUint16(18, 10, receiverLSB);
+      receiver.connection.write(new Uint8Array(create.buffer));
+
+      const messages = [];
+      for (const format of [8, 16, 32]) {
+        const send = new DataView(new ArrayBuffer(44));
+        send.setUint8(0, 25); // SendEvent to the owner of target (NoEventMask)
+        send.setUint16(2, 11, senderLSB);
+        send.setUint32(4, target, senderLSB);
+        send.setUint8(12, 33); // ClientMessage
+        send.setUint8(13, format);
+        send.setUint32(16, target, senderLSB);
+        send.setUint32(20, 39, senderLSB); // XA_WM_NAME
+        new Uint8Array(send.buffer, 24).set(payload);
+        sender.connection.write(new Uint8Array(send.buffer));
+
+        const event = read(receiver.connection);
+        if (event.byteLength !== 32) throw new Error(`Expected one ClientMessage for format ${format}`);
+        messages.push({ type: event.getUint8(0), format: event.getUint8(1),
+          window: event.getUint32(4, receiverLSB), atom: event.getUint32(8, receiverLSB),
+          bytes: Array.from(new Uint8Array(event.buffer, 12)) });
+      }
+      sender.connection.close();
+      receiver.connection.close();
+      return { target, messages };
+    }, { senderLSB, payload });
+
+    for (const [i, format] of [8, 16, 32].entries()) {
+      const width = format / 8;
+      const bytes = [];
+      for (let offset = 0; offset < payload.length; offset += width) {
+        bytes.push(...payload.slice(offset, offset + width).reverse());
+      }
+      expect(received.messages[i]).toEqual({ type: 0x80 | 33, format, window: received.target, atom: 39, bytes });
+    }
+  });
+}
