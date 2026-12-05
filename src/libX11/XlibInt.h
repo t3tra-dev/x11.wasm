@@ -316,6 +316,7 @@ typedef struct X11WasmExtensionInfo {
     int majorOpcode;
     int firstEvent;
     int firstError;
+    Bool wire;
 } X11WasmExtensionInfo;
 
 typedef struct BrowserPolygonIntersection {

@@ -16,6 +16,9 @@ x11wasm_objs = $
   $x11wasm_builddir/WireColors.o $
   $x11wasm_builddir/WireFonts.o $
   $x11wasm_builddir/WireGraphics.o $
+  $x11wasm_builddir/WireXI.o $
+  $x11wasm_builddir/WireXIState.o $
+  $x11wasm_builddir/WireXIEvents.o $
   $x11wasm_builddir/Connection.o $
   $x11wasm_builddir/XInput.o $
   $x11wasm_builddir/XIDevice.o $
@@ -111,6 +114,9 @@ build $x11wasm_xlib_objects: phony $
   $x11wasm_builddir/WireColors.o $
   $x11wasm_builddir/WireFonts.o $
   $x11wasm_builddir/WireGraphics.o $
+  $x11wasm_builddir/WireXI.o $
+  $x11wasm_builddir/WireXIState.o $
+  $x11wasm_builddir/WireXIEvents.o $
   $x11wasm_builddir/Connection.o $
   $x11wasm_builddir/XInput.o $
   $x11wasm_builddir/XIDevice.o $
@@ -182,6 +188,9 @@ build $x11wasm_builddir/WireDispatch.o: x11wasm_compile_c $x11wasm_root/src/libX
 build $x11wasm_builddir/WireControl.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireControl.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireColors.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireColors.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireFonts.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireFonts.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireXI.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireXI.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireXIState.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireXIState.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireXIEvents.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireXIEvents.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireGraphics.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireGraphics.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/XInput.o: x11wasm_compile_c $x11wasm_root/src/libX11/XInput.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/XIDevice.o: x11wasm_compile_c $x11wasm_root/src/libX11/XIDevice.c | $x11wasm_xlib_common_deps

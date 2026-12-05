@@ -18,7 +18,7 @@ struct X11WasmWire {
     unsigned long sequence;
     uint32_t base;
     int ready, msb, failed, requestError;
-    unsigned char opcode;
+    unsigned char opcode, minor;
 };
 
 uint16_t WireU16(const X11WasmWire *, const unsigned char *);
@@ -30,6 +30,8 @@ unsigned char *WirePacket(X11WasmWire *, size_t);
 unsigned char *WireReply(X11WasmWire *, size_t);
 void WireError(X11WasmWire *, int, uint32_t);
 int WireEvent(X11WasmWire *, unsigned char *, XEvent *, int);
+int WireXIWriteEvent(X11WasmWire *, const XEvent *);
+void WireXISendEvent(X11WasmWire *, const unsigned char *, size_t);
 void WireDrainEvents(X11WasmWire *);
 void WireDispatch(X11WasmWire *, const unsigned char *, size_t);
 int WireNewID(X11WasmWire *, uint32_t);
@@ -45,6 +47,11 @@ char *WireString(const unsigned char *, size_t);
 void WireIDs(X11WasmWire *, const unsigned long *, unsigned, unsigned);
 int WireValues(X11WasmWire *, const unsigned char *, size_t, size_t, uint32_t, unsigned,
                uint32_t *);
+unsigned char *WireXIReply(X11WasmWire *, size_t);
+void WireXIStatus(X11WasmWire *, int);
+void WireXI(X11WasmWire *, const unsigned char *, size_t);
+void WireXIState(X11WasmWire *, const unsigned char *, size_t);
+void WireXISendEvent(X11WasmWire *, const unsigned char *, size_t);
 void WireFonts(X11WasmWire *, const unsigned char *, size_t);
 void WireColors(X11WasmWire *, const unsigned char *, size_t);
 void WireControl(X11WasmWire *, const unsigned char *, size_t);

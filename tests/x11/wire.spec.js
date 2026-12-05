@@ -303,3 +303,90 @@ test("GC tiles and fonts survive owner close and reuse of freed XIDs", async ({ 
   expect(result.copied).toBe(result.small);
   expect(result.changed).toBe(result.large);
 });
+
+for (const littleEndian of [true, false]) {
+  test(`XI discovery describes the wire devices and their classes (${littleEndian ? "LSB" : "MSB"})`, async ({ page }) => {
+    await page.goto("/");
+    const result = await page.evaluate(async (le) => {
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const server = await createX11Server();
+      const client = server.openConnection();
+      const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const read = () => {
+        const data = new Uint8Array(client.pending);
+        client.readInto(data);
+        return data;
+      };
+      const write = (major, minor, size) => {
+        const p = new Uint8Array(size);
+        p[0] = major;
+        p[1] = minor;
+        view(p).setUint16(2, size / 4, le);
+        return p;
+      };
+      const exchange = (request) => { client.write(request); return read(); };
+      const setup = new Uint8Array(12);
+      setup[0] = le ? 108 : 66;
+      view(setup).setUint16(2, 11, le);
+      exchange(setup);
+      const names = exchange(write(99, 0, 4));
+      const extensions = [];
+      const decoder = new TextDecoder();
+      for (let offset = 32, i = 0; i < names[1]; ++i) {
+        const len = names[offset++];
+        extensions.push(decoder.decode(names.subarray(offset, offset + len)));
+        offset += len;
+      }
+      const query = (name) => {
+        const chars = new TextEncoder().encode(name);
+        const p = write(98, 0, 8 + ((chars.length + 3) & ~3));
+        view(p).setUint16(4, chars.length, le);
+        p.set(chars, 8);
+        return exchange(p);
+      };
+      const absent = query("XInputExtension\x00suffix")[8];
+      const [, opcode, eventBase, errorBase] = query("XInputExtension").slice(8);
+      const packet = exchange(write(opcode, 2, 4));
+      const devices = [];
+      let offset = 32 + 8 * packet[8];
+      for (let i = 0; i < packet[8]; ++i) {
+        const header = 32 + i * 8;
+        const classes = [];
+        for (let c = 0; c < packet[header + 5]; ++c) {
+          const kind = packet[offset], length = packet[offset + 1];
+          if (length < 2 || offset + length > packet.length) throw Error("invalid XI device class");
+          if (kind === 0) {
+            classes.push(["keys", packet[offset + 2], packet[offset + 3], view(packet).getUint16(offset + 4, le)]);
+          } else if (kind === 1) {
+            classes.push(["buttons", view(packet).getUint16(offset + 2, le)]);
+          } else if (kind === 2) {
+            classes.push(["axes", packet[offset + 2], length]);
+          }
+          offset += length;
+        }
+        devices.push({ id: packet[header + 4], use: packet[header + 6], classes, name: "" });
+      }
+      for (const device of devices) {
+        const length = packet[offset++];
+        device.name = decoder.decode(packet.subarray(offset, offset + length));
+        offset += length;
+      }
+      const keyboard = devices.find((device) => device.use === 2 && device.classes[0]?.[0] === "keys");
+      if (!keyboard) throw Error("extension keyboard missing");
+      const request = write(opcode, 3, 8);
+      request[4] = keyboard.id;
+      const open = exchange(request);
+      const unknown = exchange(write(opcode, 250, 4));
+      client.close();
+      return { listed: extensions.includes("XInputExtension"), absent,
+        replyType: packet[1], openType: open[1], keysEvent: open[33] - eventBase,
+        error: [unknown[1], unknown[10] === opcode, view(unknown).getUint16(8, le)],
+        errorBase: errorBase > 0, classes: devices.filter((d) => d.use === 2).map((d) => [d.name, d.classes]) };
+    }, littleEndian);
+    expect(result).toEqual({ listed: true, absent: 0, replyType: 2, openType: 3, keysEvent: 1,
+      error: [1, true, 250], errorBase: true, classes: [
+        ["Browser pointer", [["buttons", 5], ["axes", 2, 32]]],
+        ["Browser keyboard", [["keys", 8, 255, 248]]],
+      ] });
+  });
+}

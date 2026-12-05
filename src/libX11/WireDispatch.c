@@ -1,4 +1,5 @@
 #include "WireInt.h"
+#include "XiInt.h"
 
 /* Core request envelopes from X11 protocol version 11.0. Positive sizes
  * are fixed, negative sizes have a checked variable-length tail. */
@@ -436,6 +437,10 @@ static void PropertyRequest(X11WasmWire *w, const unsigned char *p, size_t n)
 
 void WireDispatch(X11WasmWire *w, const unsigned char *p, size_t n)
 {
+    if (p[0] == BROWSER_XI_OPCODE) {
+        WireXI(w, p, n);
+        return;
+    }
     int bytes = p[0] < 128 ? requestBytes[p[0]] : 0;
     if (!bytes) {
         WireError(w, BadRequest, 0);
