@@ -15,7 +15,8 @@
 /** @typedef {{x?:number, y?:number, width:number, height:number, background?:number, title?:string}} WindowOptions */
 /** @typedef {{readonly id:number, map():void, unmap():void, destroy():void}} X11Window */
 /** @typedef {{createWindow(options:WindowOptions):X11Window, close():void}} X11Display */
-/** @typedef {{root?:HTMLElement|string, windowManager?:boolean}} ServerOptions */
+/** @typedef {{root:HTMLElement|string, defaultVisual?:"TrueColor"|"PseudoColor"|"GrayScale"}} ScreenOptions */
+/** @typedef {{root?:HTMLElement|string, screens?:readonly ScreenOptions[], windowManager?:boolean}} ServerOptions */
 
 /** @param {number} value @param {number} min @param {number} max @param {string} name */
 function integer(value, min, max, name) {
@@ -25,18 +26,45 @@ function integer(value, min, max, name) {
   return value;
 }
 
+/** @param {HTMLElement|string} root @returns {HTMLElement} */
+function screenElement(root) {
+  const element = typeof root === "string" ? document.querySelector(root) : root;
+  if (!(element instanceof HTMLElement)) {
+    throw new TypeError("root must be an HTML element or a matching selector");
+  }
+  return element;
+}
+
 /**
  * Start a statically linked Emscripten Xlib application in its own DOM root.
  * @template T
  * @param {(options: Record<string, unknown>) => Promise<T>} factory
  * @param {ServerOptions} [options]
  */
-export function createX11App(factory, { root, windowManager = false } = {}) {
-  const element = typeof root === "string" ? document.querySelector(root) : root;
-  if (root !== undefined && !(element instanceof HTMLElement)) {
-    throw new TypeError("root must be an HTML element or a matching selector");
+export function createX11App(factory, { root, screens, windowManager = false } = {}) {
+  if (screens === undefined) {
+    return factory({ x11WasmRoot: root === undefined ? undefined : screenElement(root),
+      x11WasmWindowManager: windowManager });
   }
-  return factory({ x11WasmRoot: element, x11WasmWindowManager: windowManager });
+  if (root !== undefined) throw new TypeError("Specify root or screens");
+  if (!Array.isArray(screens) || screens.length < 1 || screens.length > 255) {
+    throw new RangeError("screens must contain 1 to 255 screen descriptions");
+  }
+  const configured = screens.map(({ root, defaultVisual }) => {
+    if (defaultVisual !== undefined && !["TrueColor", "PseudoColor", "GrayScale"].includes(defaultVisual)) {
+      throw new TypeError("Unknown defaultVisual");
+    }
+    return { root: screenElement(root), defaultVisual };
+  });
+  for (let i = 0; i < configured.length; ++i) {
+    for (let j = 0; j < i; ++j) {
+      if (configured[i].root.contains(configured[j].root) || configured[j].root.contains(configured[i].root)) {
+        throw new TypeError("Each screen requires a separate root element");
+      }
+    }
+  }
+  return factory({ x11WasmRoot: configured[0].root, x11WasmScreens: configured,
+    x11WasmWindowManager: windowManager });
 }
 
 /**
@@ -47,6 +75,7 @@ export function createX11App(factory, { root, windowManager = false } = {}) {
 export async function createX11Server(options) {
   // @ts-expect-error The native ES module is generated next to index.js by Emscripten.
   const { default: instantiate } = await import("./x11-server.mjs");
+  const screenCount = options?.screens?.length ?? 1;
   const native = await createX11App(instantiate, options);
   return {
     /** @returns {X11Connection} */
@@ -63,9 +92,11 @@ export async function createX11Server(options) {
       return factory({ ...options, x11WasmServer: native });
     },
 
-    /** @returns {X11Display} */
-    openDisplay() {
-      let display = native._XOpenDisplay(0);
+    /** @param {{screen?:number}} [options] @returns {X11Display} */
+    openDisplay({ screen = 0 } = {}) {
+      integer(screen, 0, screenCount - 1, "screen");
+      let display = screen === 0 ? native._XOpenDisplay(0) :
+        native.ccall("XOpenDisplay", "number", ["string"], [`browser:0.${screen}`]);
       if (!display) throw new Error("Cannot open the browser display");
       const parent = native._XDefaultRootWindow(display);
       return {
