@@ -76,18 +76,23 @@ def generated_purposes(program):
     return list(map(int, re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)))
 
 
-def write_inventory(mc, upstream, plan, out):
+def write_inventory(mc, upstream, plan, out, *, all_chapters):
     """Count unique upstream purposes. Function and macro variants may share a purpose."""
     selection = {}
     for entry in plan:
         name = entry["name"]
         variants = selection.setdefault(name.removesuffix("_m"), {})
         variants[name] = entry["purposes"]
-    groups = sorted({name.split("/")[0] for name in selection})
+    groups = {name.split("/")[0] for name in selection}
+    if all_chapters:
+        # These upstream suites need extensions or Xt Intrinsics. Keep their
+        # untouched purposes visible in the inventory of a full run.
+        groups.update(p.name for p in upstream.iterdir()
+                      if p.is_dir() and re.fullmatch(r"XI(?:proto)?|SHAPE|Xt(?:[0-9]+|[CE])", p.name))
     inventory = {}
     with TemporaryDirectory(dir=out) as temp:
         generated = Path(temp) / "inventory.c"
-        for group in groups:
+        for group in sorted(groups):
             programs = {}
             for source in sorted((upstream / group).rglob("*.m")):
                 name = group + "/" + source.stem
@@ -258,7 +263,7 @@ def main():
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(build, plan))
-    write_inventory(mc, upstream, plan, out)
+    write_inventory(mc, upstream, plan, out, all_chapters=not args.category)
     plan_file.write_text(json.dumps(plan, indent=2) + "\n")
     print(f"Built {len(plan)} XTS programs, {sum(len(e['purposes']) for e in plan)} purposes")
 
