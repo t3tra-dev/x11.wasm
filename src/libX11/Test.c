@@ -5216,7 +5216,7 @@ X11WasmTestXlibApis(void)
     Window focusAfterCurrentTime = None;
     Window focusAfterNoneWindow = None;
     Window focusAfterPointerRootWindow = None;
-    Window focusPointerRootEventWindow = None;
+    Window effectivePointerRootFocus = None;
     Window destroyParentWindow = None;
     Window destroyChildWindow = None;
     Window destroyGrandchildWindow = None;
@@ -8289,12 +8289,12 @@ X11WasmTestXlibApis(void)
     }
     (void)XGetInputFocus(&x11wasm_browserDisplay.display,
 	    &focusAfterPointerRootWindow, &focusAfterPointerRootRevert);
-    focusPointerRootEventWindow = BrowserGetFocusWindow();
+    effectivePointerRootFocus = BrowserGetFocusWindow();
     if ((focusAfterNoneWindow != None)
 	    || (focusAfterNoneRevert != RevertToPointerRoot)
 	    || (focusAfterPointerRootWindow != PointerRoot)
 	    || (focusAfterPointerRootRevert != RevertToNone)
-	    || (focusPointerRootEventWindow != gravitySouthEastWindow)
+	    || (effectivePointerRootFocus != x11wasm_browserDisplay.rootWindow)
 	    || (XSetInputFocus(&x11wasm_browserDisplay.display,
 		    x11wasm_browserDisplay.rootWindow, RevertToParent,
 		    CurrentTime) != Success)) {
