@@ -89,7 +89,7 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
 {
     BrowserInitDisplay();
     if (!d) d = X11WasmGetDisplay(NULL);
-    int screen = DefaultScreen(d);
+    int screen = 0;
     if ((type == KeyPress || type == KeyRelease)
             && (detail < X11_WASM_MIN_KEYCODE || detail > X11_WASM_MAX_KEYCODE)) {
         TestError(d, X_XTestFakeInput, BadValue, detail);
@@ -116,7 +116,8 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
     }
     if (!TestDelay(d, delay)) return 0;
     int px, py;
-    BrowserPhysicalPointerPosition(&px, &py);
+    int currentScreen = BrowserPhysicalPointerPosition(&px, &py);
+    if (type != MotionNotify || !root) screen = currentScreen;
     unsigned state = BrowserPhysicalInputState();
     if (type == KeyPress || type == KeyRelease) {
         (void)BrowserQueueTestKeyInput(type, x11wasm_browserDisplay.pointerWindow,
@@ -191,17 +192,20 @@ static int FakeDeviceInput(Display *d, XID id, int type, unsigned detail,
     if (!TestDelay(d, delay)) return 0;
     int px, py, normalized[BrowserXIAxes];
     BrowserPhysicalPointerPosition(&px, &py);
+    int coords[] = {px, py};
     for (int i = 0; i < count; i++) {
+        int axis = first + i;
+        int output = axis == BrowserXICoreAxis(0) ? 0 : 1;
         int64_t value = axes[i];
-        if (motion && detail) value += BrowserXIDeviceAxis(id, first + i);
-        normalized[i] = value < INT_MIN ? INT_MIN : value > INT_MAX ? INT_MAX : value;
+        if (motion && detail) {
+            value += id == BrowserXiCorePointer ? coords[output] : BrowserXIDeviceAxis(id, axis);
+        }
+        normalized[i] = value < INT_MIN ? INT_MIN : value > INT_MAX ? INT_MAX : (int)value;
+        if (id == BrowserXiCorePointer) coords[output] = normalized[i];
     }
     if (id == BrowserXiCoreKeyboard || id == BrowserXiCorePointer) {
-        if (motion) {
-            int coords[] = {px, py};
-            for (int i = 0; i < count; i++) coords[first + i] = normalized[i];
+        if (motion)
             return FakeCoreInput(d, MotionNotify, False, None, coords[0], coords[1], 0);
-        }
         return FakeCoreInput(d, KeyPress + offset - XI_DeviceKeyPress, detail, None, 0, 0, 0);
     }
     BrowserResetScreenSaverForInput();

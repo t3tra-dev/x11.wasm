@@ -93,6 +93,8 @@ typedef struct X11WasmResource {
     struct BrowserSubscription *subscriptions;
     XFontStruct *bdfMetrics;
     struct BrowserBdfBitmaps *bdfBitmaps;
+    int screen;
+    Visual *visual;
 } X11WasmResource;
 
 /* The first member is the Xlib GC handle. Server references survive
@@ -128,8 +130,9 @@ typedef struct X11WasmDisplayState {
     Display display;
     Screen screen;
     Visual visual;
-    Depth depths[2];
-    ScreenFormat pixmapFormats[2];
+    Visual indexedVisuals[3];
+    Depth depths[3];
+    ScreenFormat pixmapFormats[3];
     X11WasmGC defaultGC;
     GContext defaultGCContext;
     Window rootWindow;
@@ -212,7 +215,9 @@ typedef struct X11WasmDisplayState {
     /* ChangeKeyboardMapping can add levels above the two browser defaults. */
     KeySym (*extraKeycodeLevels)[256];
     int keysymsPerKeycode;
-    Colormap installedColormap; /* One hardware colormap per screen. */
+    Colormap installedColormap; /* Screen zero. */
+    Colormap *extraInstalledColormaps;
+    int pointerScreen;
 } X11WasmDisplayState;
 
 MODULE_SCOPE Display *X11WasmGetDisplay(const char *displayName);
@@ -226,6 +231,11 @@ MODULE_SCOPE void BrowserStartNextClient(void);
 MODULE_SCOPE int X11WasmServiceEvents(void);
 
 #ifdef __EMSCRIPTEN__
+extern int X11WasmJsScreenCount(void);
+extern int X11WasmJsScreenVisualClass(int screen);
+extern int X11WasmJsInitScreen(int screen, int width, int height, unsigned int rootXid, int depth);
+extern int X11WasmJsScreenWidth(int screen);
+extern int X11WasmJsScreenHeight(int screen);
 extern int X11WasmJsInit(int width, int height, unsigned int rootXid);
 extern int X11WasmJsGetRootWidth(void);
 extern int X11WasmJsGetRootHeight(void);
@@ -398,6 +408,12 @@ extern int X11WasmJsSetWindowZoomHints(unsigned int window, int flags,
 	int minAspectX, int minAspectY, int maxAspectX, int maxAspectY,
 	int baseWidth, int baseHeight, int winGravity);
 #else
+static inline int X11WasmJsScreenCount(void) { return 1; }
+static inline int X11WasmJsScreenVisualClass(int screen) { (void)screen; return -1; }
+static inline int X11WasmJsInitScreen(int screen, int width, int height, unsigned int root, int depth)
+{ (void)screen; (void)width; (void)height; (void)root; (void)depth; return 0; }
+static inline int X11WasmJsScreenWidth(int screen) { (void)screen; return 0; }
+static inline int X11WasmJsScreenHeight(int screen) { (void)screen; return 0; }
 static inline int
 X11WasmJsInit(int width, int height, unsigned int rootXid)
 { (void)width; (void)height; (void)rootXid; return 0; }

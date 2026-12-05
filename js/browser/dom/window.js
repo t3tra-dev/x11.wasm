@@ -144,15 +144,22 @@
      * @param {number} width
      * @param {number} height
      * @param {number} rootXid
+     * @param {number} [depth]
+     * @param {number} [screen]
      * @returns {number}
      */
-    init(width, height, rootXid) {
+    init(width, height, rootXid, depth = 24, screen = 0) {
       const document = this.document;
       if (!document) {
         return 0;
       }
       ensureStyle(document);
-      const root = this.resolveRootElement();
+      const option = this.screenOptions?.[screen];
+      const target = option && typeof option === "object" && "root" in option
+        ? option.root : option;
+      const root = this.resolveRootElement(target ?? this.rootOption);
+      this.screenRoots[screen] = rootXid;
+      this.screenElements.set(root, rootXid);
       const fallbackWidth = positiveInt(width, 1024);
       const fallbackHeight = positiveInt(height, 768);
       root.classList.add("x11-wasm-root");
@@ -178,7 +185,11 @@
       canvas.width = rootWidth;
       canvas.height = rootHeight;
 
-      this.rootElement = root;
+      if (screen === 0) {
+        this.rootElement = root;
+        this.rootWindow = rootXid;
+        this.pointerWindow = rootXid;
+      }
       this.resources.set(rootXid, {
         id: rootXid,
         kind: "root",
@@ -193,7 +204,7 @@
         pendingWidth: rootWidth,
         pendingHeight: rootHeight,
         pendingBorderWidth: 0,
-        depth: 24,
+        depth,
         windowClass: 1,
         eventMask: 0,
         doNotPropagateMask: 0,
@@ -253,8 +264,6 @@
 	        sizeHints: null,
 	        zoomHints: null,
 	      });
-      this.rootWindow = rootXid;
-      this.pointerWindow = rootXid;
       this.ensureInputElement();
       this.installEventListeners(root);
       this.installRootResizeObserver(root);
@@ -268,6 +277,7 @@
       this.applyRootSelectionOwnerState();
       this.installWindowCloseListener(this.resources.get(rootXid));
       this.installFullscreenEventListeners();
+      this.observeWindowManagerRoot?.(root);
       this.syncWindowManager?.();
       return 0;
     },
@@ -275,16 +285,16 @@
     /**
      * @returns {number}
      */
-    getRootWidth() {
-      const resource = this.resources.get(this.rootWindow);
+    getRootWidth(screen = 0) {
+      const resource = this.resources.get(this.screenRoots[screen]);
       return resource ? resource.width : 0;
     },
 
     /**
      * @returns {number}
      */
-    getRootHeight() {
-      const resource = this.resources.get(this.rootWindow);
+    getRootHeight(screen = 0) {
+      const resource = this.resources.get(this.screenRoots[screen]);
       return resource ? resource.height : 0;
     },
 
@@ -297,7 +307,7 @@
     measureRootElement(root, fallbackWidth, fallbackHeight) {
       const active = this.document && this.document.fullscreenElement;
       const view = this.document && this.document.defaultView;
-      if (active && view && this.fullscreenResourceForElement(active)) {
+      if (active && view && root.contains(active) && this.fullscreenResourceForElement(active)) {
         return {
           width: positiveInt(view.innerWidth, fallbackWidth),
           height: positiveInt(view.innerHeight, fallbackHeight),
@@ -328,38 +338,34 @@
      * @param {HTMLElement} root
      */
     installRootResizeObserver(root) {
-      if (this.rootResizeObserver) {
-        this.rootResizeObserver.disconnect();
-        this.rootResizeObserver = null;
-      }
-      if (
-        this.rootResizeHandler &&
-        typeof global.removeEventListener === "function"
-      ) {
-        global.removeEventListener("resize", this.rootResizeHandler);
-      }
-      const sync = () => {
-        this.syncRootElementSize(true);
-      };
       if (typeof global.ResizeObserver === "function") {
-        this.rootResizeObserver = new global.ResizeObserver(sync);
+        if (!this.rootResizeObserver) {
+          this.rootResizeObserver = new global.ResizeObserver(entries => {
+            for (const {target} of entries) {
+              const rootId = this.screenElements.get(target);
+              if (rootId !== undefined) this.syncRootElementSize(true, rootId);
+            }
+          });
+        }
         this.rootResizeObserver.observe(root);
       }
-      if (typeof global.addEventListener === "function") {
-        this.rootResizeHandler = sync;
-        global.addEventListener("resize", sync);
-      } else {
-        this.rootResizeHandler = null;
+      if (!this.rootResizeHandler && typeof global.addEventListener === "function") {
+        this.rootResizeHandler = () => {
+          for (const id of this.screenRoots) this.syncRootElementSize(true, id);
+        };
+        global.addEventListener("resize", this.rootResizeHandler);
       }
     },
 
     /**
      * @param {boolean} notifyNative
+     * @param {number} [rootId]
      * @returns {number}
      */
-    syncRootElementSize(notifyNative) {
-      const root = this.rootElement;
-      const resource = this.resources.get(this.rootWindow);
+    syncRootElementSize(notifyNative, rootId) {
+      rootId ??= this.rootWindow;
+      const resource = this.resources.get(rootId);
+      const root = resource?.element;
       if (!root || !resource) {
         return 0;
       }
@@ -383,31 +389,41 @@
       }
       this.markDirty(resource, 0, 0, size.width, size.height);
       if (notifyNative) {
-        const resize = this.module && this.module["_X11WasmResizeRoot"];
-        if (typeof resize === "function") {
-          resize(size.width, size.height);
+        const screen = this.screenRoots.indexOf(rootId);
+        if (typeof this.module?.["_X11WasmResizeScreen"] === "function") {
+          this.module["_X11WasmResizeScreen"](screen, size.width, size.height);
+        } else if (screen === 0) {
+          this.module?.["_X11WasmResizeRoot"]?.(size.width, size.height);
         }
       }
       this.refreshWindowStateGeometry();
       return 1;
     },
 
+    /** @param {number} id @returns {X11WasmDOMResource | undefined} */
+    screenRootFor(id) {
+      let resource = this.resources.get(id);
+      while (resource?.parent) resource = this.resources.get(resource.parent);
+      return resource?.kind === "root" ? resource : undefined;
+    },
+
+    /** @param {EventTarget|null} target @returns {X11WasmDOMResource | undefined} */
+    screenForElement(target) {
+      const element = target instanceof global.Element && target.closest(".x11-wasm-root");
+      return element ? this.resources.get(this.screenElements.get(element)) : undefined;
+    },
+
     /**
+     * @param {string|HTMLElement|undefined} target
      * @returns {HTMLElement}
      */
-    resolveRootElement() {
+    resolveRootElement(target) {
       const document = this.document;
-      if (!document) {
-        throw new Error("X11WasmDOMBackend requires a document");
-      }
-      if (this.rootOption instanceof global.HTMLElement) {
-        return this.rootOption;
-      }
-      if (typeof this.rootOption === "string") {
-        const found = document.querySelector(this.rootOption);
-        if (found instanceof global.HTMLElement) {
-          return found;
-        }
+      if (!document) throw new Error("X11WasmDOMBackend requires a document");
+      if (target instanceof global.HTMLElement) return target;
+      if (typeof target === "string") {
+        const found = document.querySelector(target);
+        if (found instanceof global.HTMLElement) return found;
       }
       let root = document.getElementById("x11-wasm-root");
       if (!(root instanceof global.HTMLElement)) {
@@ -637,19 +653,16 @@
     },
 
 applyPointerGrabCursor() {
-      const root = this.rootElement;
-      if (!root) {
-        return;
-      }
-      if (this.pointerGrabCursor) {
-        root.classList.add("x11-wasm-pointer-grab");
-        root.style.setProperty(
-          "--x11-wasm-pointer-grab-cursor",
-          this.pointerGrabCursor,
-        );
-      } else {
-        root.classList.remove("x11-wasm-pointer-grab");
-        root.style.removeProperty("--x11-wasm-pointer-grab-cursor");
+      for (const rootId of this.screenRoots) {
+        const root = this.resources.get(rootId)?.element;
+        if (!root) continue;
+        if (this.pointerGrabCursor) {
+          root.classList.add("x11-wasm-pointer-grab");
+          root.style.setProperty("--x11-wasm-pointer-grab-cursor", this.pointerGrabCursor);
+        } else {
+          root.classList.remove("x11-wasm-pointer-grab");
+          root.style.removeProperty("--x11-wasm-pointer-grab-cursor");
+        }
       }
       if (this.inputElement) {
         this.inputElement.style.cursor = this.pointerGrabCursor || "";
@@ -858,7 +871,7 @@ applyRootGrabState() {
     },
 
 applyRootPointerState() {
-      const root = this.rootElement;
+      const root = this.screenRootFor(this.pointerWindow)?.element || this.rootElement;
       if (!root) {
         return;
       }

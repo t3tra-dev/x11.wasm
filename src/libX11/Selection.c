@@ -830,7 +830,7 @@ BrowserWindowRootOffset(
     X11WasmResource *resourcePtr;
 
     for (resourcePtr = X11WasmFindResource(window);
-	    resourcePtr != NULL && resourcePtr->id != x11wasm_browserDisplay.rootWindow;
+	    resourcePtr != NULL && !BrowserIsRoot(resourcePtr);
 	    resourcePtr = X11WasmFindResource(resourcePtr->parent)) {
 	x += resourcePtr->x + (int)resourcePtr->borderWidth;
 	y += resourcePtr->y + (int)resourcePtr->borderWidth;
@@ -1001,13 +1001,13 @@ BrowserStackingResource(
     while ((currentPtr != NULL) && (guard++ < 1024)) {
 	X11WasmResource *parentPtr;
 
-	if (currentPtr->parent == x11wasm_browserDisplay.rootWindow) {
+	if (BrowserIsRoot(currentPtr->parentPtr)) {
 	    break;
 	}
 	parentPtr = (currentPtr->parentPtr != NULL)
 		? currentPtr->parentPtr : BrowserWindowResource(currentPtr->parent);
 	if ((parentPtr == NULL) || (parentPtr->type != X11_WASM_RESOURCE_WINDOW)
-		|| (parentPtr->id == x11wasm_browserDisplay.rootWindow)) {
+		|| (BrowserIsRoot(parentPtr))) {
 	    break;
 	}
 	currentPtr = parentPtr;
@@ -1199,7 +1199,7 @@ BrowserRestackWindow(
 
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || (resourcePtr->id == x11wasm_browserDisplay.rootWindow)) {
+	    || (BrowserIsRoot(resourcePtr))) {
 	return;
     }
     parentPtr = BrowserWindowResource(resourcePtr->parent);
@@ -1323,7 +1323,7 @@ BrowserResourceIsVisible(
 		&& !resourcePtr->mapped) {
 	    return 0;
 	}
-	if (resourcePtr->id == x11wasm_browserDisplay.rootWindow) {
+	if (BrowserIsRoot(resourcePtr)) {
 	    return 1;
 	}
 	resourcePtr = (resourcePtr->parentPtr != NULL)
@@ -1412,7 +1412,8 @@ BrowserHitTestRoot(
     int y = rootY;
 
     BrowserInitDisplay();
-    resourcePtr = &x11wasm_browserDisplay.rootResource;
+    resourcePtr = BrowserWindowResource(RootWindow(&x11wasm_browserDisplay.display,
+            x11wasm_browserDisplay.pointerScreen));
     while ((childPtr = BrowserFindTopVisibleChildAt(resourcePtr, x, y))
 	    != NULL) {
 	x -= childPtr->x + (int)childPtr->borderWidth;
@@ -1495,7 +1496,7 @@ X11WasmResource *
 BrowserWindowParentResource(
     X11WasmResource *resourcePtr)
 {
-    if ((resourcePtr == NULL) || (resourcePtr->id == x11wasm_browserDisplay.rootWindow)) {
+    if ((resourcePtr == NULL) || (BrowserIsRoot(resourcePtr))) {
 	return NULL;
     }
     if (resourcePtr->parentPtr != NULL) {
@@ -1511,7 +1512,7 @@ BrowserWindowTreeDepth(
     int depth = 0;
 
     while ((resourcePtr != NULL)
-	    && (resourcePtr->id != x11wasm_browserDisplay.rootWindow)) {
+	    && (!BrowserIsRoot(resourcePtr))) {
 	resourcePtr = BrowserWindowParentResource(resourcePtr);
 	depth++;
     }
@@ -1587,7 +1588,7 @@ BrowserWindowInTree(
 	return 1;
     }
     for (resourcePtr = X11WasmFindResource(window);
-	    resourcePtr != NULL && resourcePtr->id != x11wasm_browserDisplay.rootWindow;
+	    resourcePtr != NULL && !BrowserIsRoot(resourcePtr);
 	    resourcePtr = X11WasmFindResource(resourcePtr->parent)) {
 	if (resourcePtr->parent == ancestor) {
 	    return 1;

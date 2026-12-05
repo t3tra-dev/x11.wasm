@@ -722,6 +722,7 @@ int
 BrowserValidateWindowPixmapAttribute(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     Pixmap pixmap,
     unsigned char requestCode,
     int isBackground)
@@ -739,7 +740,7 @@ BrowserValidateWindowPixmapAttribute(
     if (pixmapPtr == NULL) {
 	return 0;
     }
-    if (pixmapPtr->depth != windowDepth) {
+    if (pixmapPtr->depth != windowDepth || pixmapPtr->screen != screen) {
 	Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
 	if (display == NULL) {
@@ -890,6 +891,7 @@ int
 BrowserValidateWindowAttributeValues(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     unsigned long mask,
     XSetWindowAttributes *atts,
     unsigned char requestCode)
@@ -904,12 +906,12 @@ BrowserValidateWindowAttributeValues(
 	return 1;
     }
     if ((mask & CWBackPixmap)
-	    && !BrowserValidateWindowPixmapAttribute(displayPtr, windowDepth,
+	    && !BrowserValidateWindowPixmapAttribute(displayPtr, windowDepth, screen,
 		    atts->background_pixmap, requestCode, 1)) {
 	return 0;
     }
     if ((mask & CWBorderPixmap)
-	    && !BrowserValidateWindowPixmapAttribute(displayPtr, windowDepth,
+	    && !BrowserValidateWindowPixmapAttribute(displayPtr, windowDepth, screen,
 		    atts->border_pixmap, requestCode, 0)) {
 	return 0;
     }
@@ -2202,7 +2204,7 @@ BrowserWindowVisibleRects(
     *countPtr = 1;
 
     for (nodePtr = resourcePtr; nodePtr != NULL
-	    && nodePtr->id != x11wasm_browserDisplay.rootWindow;
+	    && !BrowserIsRoot(nodePtr);
 	    nodePtr = BrowserWindowParentResource(nodePtr)) {
 	X11WasmResource *parentPtr = BrowserWindowParentResource(nodePtr);
 	X11WasmResource *siblingPtr;
@@ -2555,7 +2557,7 @@ BrowserNotifyWindowColormap(
 	return;
     }
     (void)BrowserQueueColormapNotify(resourcePtr, colormap, True,
-	    colormap == x11wasm_browserDisplay.installedColormap ? ColormapInstalled : ColormapUninstalled);
+	    colormap == *BrowserScreenInstalledColormap(resourcePtr->screen) ? ColormapInstalled : ColormapUninstalled);
 }
 
 int

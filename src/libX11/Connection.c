@@ -4,7 +4,7 @@
 typedef struct {
     BrowserClient client;
     Display display;
-    Screen screen;
+    Screen screens[];
 } BrowserOpenedDisplay;
 
 /* The embedding API exposes one stable Display. The first XOpenDisplay uses
@@ -42,20 +42,26 @@ BrowserOpenConnection(const char *name)
     if (primaryState != PrimaryOpen) {
         if (primaryState == PrimaryClosed) {
             BrowserClearClientQueue(&x11wasm_primaryClient);
-            BrowserDeleteGCClip(primary->screens->default_gc);
-            BrowserDeleteGCDashes(primary->screens->default_gc);
+            BrowserDeleteGCClip(primary->screens[0].default_gc);
+            BrowserDeleteGCDashes(primary->screens[0].default_gc);
             BrowserInitGC(primary, &x11wasm_browserDisplay.defaultGC);
             x11wasm_browserDisplay.defaultGCContext = X11WasmAllocXId(primary);
+            for (int i = 1; i < primary->nscreens; i++)
+                primary->screens[i].default_gc = XCreateGC(primary, primary->screens[i].root, 0, NULL);
         }
         primaryState = PrimaryOpen;
         primary->display_name = displayName;
+        primary->default_screen = BrowserDisplayScreenNumber(name);
         primary->xdefaults = BrowserCopyStringProperty(
                 &x11wasm_browserDisplay.rootResource, XA_RESOURCE_MANAGER);
         primary->request = 0;
         return primary;
     }
     Display *display = BrowserOpenAdditionalConnection();
-    if (display) display->display_name = displayName;
+    if (display) {
+        display->display_name = displayName;
+        display->default_screen = BrowserDisplayScreenNumber(name);
+    }
     return display;
 }
 
@@ -63,26 +69,31 @@ Display *
 BrowserOpenAdditionalConnection(void)
 {
     Display *primary = x11wasm_primaryClient.display;
-    BrowserOpenedDisplay *opened = calloc(1, sizeof(*opened));
+    BrowserOpenedDisplay *opened = calloc(1, sizeof(*opened) + primary->nscreens * sizeof(Screen));
     if (!opened) return NULL;
     BrowserClient *client = &opened->client;
     client->display = &opened->display;
     client->id = x11wasm_browserDisplay.nextClientSerial++;
     opened->display = *primary;
-    opened->screen = *primary->screens;
-    opened->screen.display = client->display;
-    opened->display.screens = &opened->screen;
+    memcpy(opened->screens, primary->screens, primary->nscreens * sizeof(Screen));
+    opened->display.screens = opened->screens;
+    opened->display.default_screen = 0;
     opened->display.db = NULL;
     opened->display.qlen = 0;
     opened->display.request = 0;
     opened->display.xdefaults = NULL;
     client->next = x11wasm_primaryClient.next;
     x11wasm_primaryClient.next = client;
-    opened->screen.default_gc = XCreateGC(client->display, opened->screen.root, 0, NULL);
-    if (!opened->screen.default_gc) {
-        x11wasm_primaryClient.next = client->next;
-        free(opened);
-        return NULL;
+    for (int i = 0; i < primary->nscreens; i++) {
+        Screen *screen = &opened->screens[i];
+        screen->display = client->display;
+        screen->default_gc = XCreateGC(client->display, screen->root, 0, NULL);
+        if (!screen->default_gc) {
+            while (i > 0) XFreeGC(client->display, opened->screens[--i].default_gc);
+            x11wasm_primaryClient.next = client->next;
+            free(opened);
+            return NULL;
+        }
     }
     opened->display.xdefaults = BrowserCopyStringProperty(
             &x11wasm_browserDisplay.rootResource, XA_RESOURCE_MANAGER);
@@ -90,11 +101,11 @@ BrowserOpenAdditionalConnection(void)
 }
 
 void
-BrowserResizeClientScreens(void)
+BrowserResizeClientScreens(int screen)
 {
-    Screen *root = &x11wasm_browserDisplay.screen;
+    Screen *root = &x11wasm_browserDisplay.display.screens[screen];
     for (BrowserClient *c = x11wasm_primaryClient.next; c; c = c->next) {
-        Screen *s = c->display->screens;
+        Screen *s = &c->display->screens[screen];
         s->width = root->width;
         s->height = root->height;
         s->mwidth = root->mwidth;
@@ -220,7 +231,7 @@ BrowserDeliverEvent(XEvent *event, Window target, long mask, int internal)
             if (s->mask & mask) delivered |= BrowserEnqueue(s->client, event, internal, 0);
         }
     } else if (window) {
-        BrowserClient *owner = window == &x11wasm_browserDisplay.rootResource
+        BrowserClient *owner = BrowserIsRoot(window)
                 ? &x11wasm_primaryClient : BrowserClientForId(window->clientSerial);
         return BrowserEnqueue(owner, event, internal, 0);
     }
@@ -348,10 +359,12 @@ BrowserCloseConnection(BrowserClient *client)
     BrowserForgetClientSelections(client);
     BrowserForgetContexts(display);
     BrowserForgetClientGrabs(display);
-    if (client != &x11wasm_primaryClient) {
-        XFreeGC(display, DefaultGC(display, DefaultScreen(display)));
-    } else {
-        BrowserReleaseGCResources(DefaultGC(display, DefaultScreen(display)));
+    for (int i = 0; i < display->nscreens; i++) {
+        GC gc = display->screens[i].default_gc;
+        if (client == &x11wasm_primaryClient && i == 0)
+            BrowserReleaseGCResources(gc);
+        else
+            XFreeGC(display, gc);
     }
     CloseSaveSet(client);
     BrowserApplyCloseDownMode(client->id, client->closeMode);

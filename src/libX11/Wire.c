@@ -358,6 +358,7 @@ static int ServiceClient(X11WasmWire *w)
                     memcpy(request + 4, request, 2);
                     WirePut16(w, request + 6, words - 1 <= UINT16_MAX ? words - 1 : 0);
                     WireDispatch(w, request + 4, frame - 4);
+                    /* A delayed request is parsed again when the client wakes. */
                     WirePut32(w, request + 4, words);
                 }
             }

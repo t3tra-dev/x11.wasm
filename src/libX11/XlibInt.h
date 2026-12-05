@@ -275,7 +275,13 @@ Display *BrowserOpenConnection(const char *name);
 void BrowserSaveWindow(BrowserClient *client, Window window, int insert);
 int BrowserIsLastConnection(BrowserClient *client);
 void BrowserCloseConnection(BrowserClient *client);
-void BrowserResizeClientScreens(void);
+void BrowserResizeClientScreens(int screen);
+int BrowserResizeScreen(int screen, unsigned int width, unsigned int height, int queueEvents);
+int BrowserDisplayScreenNumber(const char *name);
+Window BrowserRootForWindow(Window window);
+int BrowserIsRoot(const X11WasmResource *resource);
+int BrowserColormapScreen(Colormap colormap);
+Colormap *BrowserScreenInstalledColormap(int screen);
 int BrowserRedirectsRequest(Display *display, X11WasmResource *window, long mask);
 long BrowserClientMask(X11WasmResource *window, BrowserClient *client);
 int BrowserSelectMask(Display *display, X11WasmResource *window, long mask);
@@ -373,6 +379,7 @@ typedef struct X11WasmTrackedGC {
     GC gc;
     GContext gcontext;
     unsigned int depth;
+    int screen;
     unsigned long clientSerial;
     int retained;
     int temporary;
@@ -576,8 +583,8 @@ int BrowserQueuePointerEventFields(
 unsigned int BrowserPhysicalInputState(void);
 int BrowserKeycodeIsDown(KeyCode, const char down[32]);
 void BrowserApplyTestModifier(KeyCode, Bool, Bool);
-void BrowserPhysicalPointerPosition(int *x, int *y);
-void BrowserQueuePointerWarp(int x, int y);
+int BrowserPhysicalPointerPosition(int *x, int *y);
+void BrowserQueuePointerWarp(Window root, int x, int y);
 typedef enum { BrowserPointerDevice, BrowserKeyboardDevice } BrowserGrabDevice;
 typedef struct {
     int type;
@@ -1008,6 +1015,7 @@ Status BrowserFetchTextPropertyString(
     Window window,
     Atom property,
     char **stringReturn);
+Visual *BrowserFindVisual(Screen *screen, VisualID id, int *depthReturn);
 void BrowserFillVisualInfo(
     XVisualInfo *infoPtr,
     Visual *visualPtr,
@@ -1178,6 +1186,7 @@ int BrowserGCClipMaskContains(
     GC gc,
     int x,
     int y);
+int BrowserGCScreen(GC gc);
 unsigned int BrowserGCDepth(
     GC gc);
 GContext BrowserGCContext(
@@ -1704,7 +1713,7 @@ void BrowserRegisterGC(
     Display *display,
     GC gc,
     GContext gcontext,
-    unsigned int depth);
+    const X11WasmResource *drawable);
 int BrowserDeleteRegisteredGC(
     GC gc);
 void BrowserRememberColor(
@@ -2243,6 +2252,7 @@ int BrowserValidateGCPixmapDepth(
     Display **displayPtr,
     Pixmap pixmap,
     unsigned int expectedDepth,
+    int screen,
     unsigned char requestCode,
     int allowNone);
 int BrowserValidateGCSubwindowMode(
@@ -2259,6 +2269,7 @@ int BrowserValidateGCValueReferences(
     unsigned long mask,
     XGCValues *values,
     unsigned int gcDepth,
+    int screen,
     unsigned char requestCode);
 int BrowserValidateHostAddress(
     Display **displayPtr,
@@ -2304,6 +2315,7 @@ int BrowserResolveWindowColormap(
 int BrowserValidateWindowAttributeValues(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     unsigned long mask,
     XSetWindowAttributes *atts,
     unsigned char requestCode);
@@ -2315,6 +2327,7 @@ int BrowserValidateWindowEventMask(
 int BrowserValidateWindowPixmapAttribute(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     Pixmap pixmap,
     unsigned char requestCode,
     int isBackground);
