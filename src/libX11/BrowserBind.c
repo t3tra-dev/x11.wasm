@@ -534,8 +534,8 @@ X11WasmManagerConfigureWindow(unsigned int window, int x, int y,
     nextY = (valueMask & CWY) ? y : framePtr->y;
     nextWidth = (valueMask & CWWidth) ? width : framePtr->width;
     nextHeight = (valueMask & CWHeight) ? height : framePtr->height;
-    if ((nextX >= (int)x11wasm_browserDisplay.rootResource.width)
-	    || (nextY >= (int)x11wasm_browserDisplay.rootResource.height)
+    if ((nextX >= (int)DisplayWidth(framePtr->display, framePtr->screen))
+	    || (nextY >= (int)DisplayHeight(framePtr->display, framePtr->screen))
 	    || ((long long)nextX + nextWidth + 2LL * framePtr->borderWidth <= 0)
 	    || ((long long)nextY + nextHeight + 2LL * framePtr->borderWidth <= 0)
 	    || !BrowserManagerSizeIsValid(framePtr, metadata, nextWidth, nextHeight,
@@ -599,7 +599,7 @@ X11WasmManagerSetWindowState(unsigned int window, int state, unsigned int time)
     (void)X11WasmJsSetManagerGeometryOwned(framePtr->id, metadata);
     if (state == X11_WASM_MANAGER_ICONIC) {
 	return XIconifyWindow(framePtr->display, framePtr->id,
-		DefaultScreen(framePtr->display));
+		framePtr->screen);
     }
     netState = BrowserNetWmStateAtom();
     BrowserApplyNetWmStateAtom(framePtr->id, framePtr, netState,
@@ -1588,7 +1588,7 @@ X11WasmDeleteResource(
 		x11wasm_browserDisplay.focusWindow = None;
 	    }
 	    if (x11wasm_browserDisplay.pointerWindow == (Window)id) {
-		x11wasm_browserDisplay.pointerWindow = x11wasm_browserDisplay.rootWindow;
+		x11wasm_browserDisplay.pointerWindow = RootWindow(&x11wasm_browserDisplay.display, x11wasm_browserDisplay.pointerScreen);
 		pointerStateChanged = 1;
 	    }
 	    if (x11wasm_browserDisplay.pointerCaptureWindow == (Window)id) {

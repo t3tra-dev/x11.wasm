@@ -2204,7 +2204,7 @@ BrowserWindowVisibleRects(
     *countPtr = 1;
 
     for (nodePtr = resourcePtr; nodePtr != NULL
-	    && nodePtr->id != x11wasm_browserDisplay.rootWindow;
+	    && !BrowserIsRoot(nodePtr);
 	    nodePtr = BrowserWindowParentResource(nodePtr)) {
 	X11WasmResource *parentPtr = BrowserWindowParentResource(nodePtr);
 	X11WasmResource *siblingPtr;
@@ -2557,7 +2557,7 @@ BrowserNotifyWindowColormap(
 	return;
     }
     (void)BrowserQueueColormapNotify(resourcePtr, colormap, True,
-	    colormap == x11wasm_browserDisplay.installedColormap ? ColormapInstalled : ColormapUninstalled);
+	    colormap == *BrowserScreenInstalledColormap(resourcePtr->screen) ? ColormapInstalled : ColormapUninstalled);
 }
 
 int
