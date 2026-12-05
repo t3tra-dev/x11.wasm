@@ -188,6 +188,7 @@ BrowserEnqueue(BrowserClient *client, const XEvent *event, int internal, int pre
     } else {
         index = (client->head + count) % client->capacity;
     }
+    client->queue[index].queueSerial = ++client->lastQueueSerial;
     client->queue[index].event = *event;
     client->queue[index].event.xany.display = client->display;
     if (!prepend) client->queue[index].event.xany.serial = client->wire

@@ -222,6 +222,7 @@
 
 typedef struct X11WasmQueuedEvent {
     XEvent event;
+    uint64_t queueSerial;
     unsigned long requestorId;
     int internal;
 } X11WasmQueuedEvent;
@@ -242,6 +243,7 @@ typedef struct BrowserClient {
     int closing;
     BrowserSavedWindow *saveSet;
     X11WasmQueuedEvent *queue;
+    uint64_t lastQueueSerial;
     int head;
     int capacity;
     XAfterFunction afterFunction;
@@ -1411,14 +1413,14 @@ int BrowserTakeQueuedEvent(
     XPointer arg,
     int remove,
     XEvent *eventPtr,
-    int *internalPtr);
+    int *internalPtr,
+    uint64_t *checkedThrough);
 int BrowserWindowMaskQueuedEvent(
     Display *display,
     XEvent *eventPtr,
     XPointer arg);
 Atom BrowserInternAtomBytes(Display *, const char *, size_t, Bool);
 const char *BrowserAtomNameBytes(Display *, Atom, size_t *);
-Status BrowserSendEvent(Display *, Window, Bool, long, XEvent *, Bool);
 Atom BrowserPredefinedAtom(
     const char *name);
 const char *BrowserPredefinedAtomName(

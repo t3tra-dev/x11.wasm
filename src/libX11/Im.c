@@ -313,7 +313,7 @@ BrowserDiscardICCompositionEvents(
     }
     while (BrowserTakeQueuedEvent(&x11wasm_browserDisplay.display,
 	    BrowserCompositionQueuedEvent, (XPointer)(uintptr_t)target, 1,
-	    &event, NULL)) {
+	    &event, NULL, NULL)) {
 	BrowserForgetCompositionPayload((unsigned long)event.xclient.data.l[2]);
     }
 }

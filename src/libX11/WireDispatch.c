@@ -428,7 +428,7 @@ static void PropertyRequest(X11WasmWire *w, const unsigned char *p, size_t n)
             WireError(w, BadValue, p[12]);
             return;
         }
-        BrowserSendEvent(d, U32(4), p[1], U32(8), &e, True);
+        XSendEvent(d, U32(4), p[1], U32(8), &e);
         return;
     }
     }

@@ -480,7 +480,7 @@ BrowserPopEvent(
     int *internalPtr)
 {
     return BrowserTakeQueuedEvent(&x11wasm_browserDisplay.display, NULL, NULL, 1,
-	    eventPtr, internalPtr);
+	    eventPtr, internalPtr, NULL);
 }
 
 void
@@ -748,9 +748,11 @@ BrowserTakeQueuedEvent(
     XPointer arg,
     int remove,
     XEvent *eventPtr,
-    int *internalPtr)
+    int *internalPtr,
+    uint64_t *checkedThrough)
 {
     int offset;
+    uint64_t previous = checkedThrough ? *checkedThrough : 0;
 
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
@@ -760,9 +762,11 @@ BrowserTakeQueuedEvent(
     if (client == NULL) {
         return 0;
     }
+    if (checkedThrough) *checkedThrough = client->lastQueueSerial;
     for (offset = 0; offset < display->qlen; offset++) {
 	int index = (client->head + offset) % client->capacity;
 
+	if (client->queue[index].queueSerial <= previous) continue;
 	if ((predicate != NULL)
 		&& !predicate(display, &client->queue[index].event, arg)) {
 	    continue;
@@ -809,7 +813,7 @@ BrowserPopMatchingEvent(
     match[0] = (long)window;
     match[1] = mask;
     return BrowserTakeQueuedEvent(&x11wasm_browserDisplay.display,
-	    BrowserWindowMaskQueuedEvent, (XPointer)match, 1, eventPtr, NULL);
+	    BrowserWindowMaskQueuedEvent, (XPointer)match, 1, eventPtr, NULL, NULL);
 }
 
 void

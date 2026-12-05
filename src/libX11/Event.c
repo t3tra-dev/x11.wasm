@@ -366,50 +366,37 @@ BrowserUserQueuedEvent(
 	    ? 1 : 0;
 }
 
+/* Flushing or yielding can add events while a search is in progress.
+ * XIfEvent predicates must see each queued event only once per call, even
+ * if another consumer drains the queue or pushes an event onto its head. */
 static int
-BrowserTakeQueuedEventAfterPump(
+BrowserFindQueuedEvent(
     Display *display,
     X11WasmQueuedEventPredicate predicate,
     XPointer arg,
     int remove,
-    XEvent *event)
+    XEvent *event,
+    int wait)
 {
-    if (display == NULL) {
-	display = X11WasmGetDisplay(NULL);
-    }
+    if (!display) display = X11WasmGetDisplay(NULL);
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (!client) return 0;
+    unsigned long id = client->id;
+    uint64_t checkedThrough = 0;
     if (BrowserTakeQueuedEvent(display, predicate, arg, remove, event,
-	    NULL)) {
+	    NULL, &checkedThrough)) {
 	return 1;
     }
     (void)XFlush(display);
-    return BrowserTakeQueuedEvent(display, predicate, arg, remove, event,
-	    NULL);
-}
-
-/* A wakeup may be for another window or event type. Recheck after each
- * enqueue, leaving unmatched events in their original order. */
-static int
-BrowserWaitForQueuedEvent(
-    Display *display,
-    X11WasmQueuedEventPredicate predicate,
-    XPointer arg,
-    int remove,
-    XEvent *event)
-{
-    if (BrowserTakeQueuedEventAfterPump(display, predicate, arg, remove, event)) {
-        return Success;
-    }
-    BrowserClient *client = BrowserClientForDisplay(display);
-    if (!client) return BadImplementation;
-    unsigned long id = client->id;
-    while (X11WasmJsWaitForEvent(id)) {
-        client = BrowserClientForDisplay(display);
-        if (!client || client->id != id) break;
-        if (BrowserTakeQueuedEvent(display, predicate, arg, remove, event, NULL)) {
-            return Success;
-        }
-    }
-    return BadImplementation;
+    do {
+	client = BrowserClientForDisplay(display);
+	if (!client || client->id != id) break;
+	if (BrowserTakeQueuedEvent(display, predicate, arg, remove, event,
+		NULL, &checkedThrough)) {
+	    return 1;
+	}
+    } while (wait && X11WasmJsWaitForEvent(id));
+    return 0;
 }
 
 EMSCRIPTEN_KEEPALIVE int
@@ -438,7 +425,8 @@ XPeekEvent(
     Display *display,
     XEvent *event)
 {
-    return BrowserWaitForQueuedEvent(display, NULL, NULL, 0, event);
+    return BrowserFindQueuedEvent(display, NULL, NULL, 0, event, True)
+	    ? Success : BadImplementation;
 }
 
 int
@@ -446,7 +434,8 @@ XNextEvent(
     Display *display,
     XEvent *event)
 {
-    return BrowserWaitForQueuedEvent(display, NULL, NULL, 1, event);
+    return BrowserFindQueuedEvent(display, NULL, NULL, 1, event, True)
+	    ? Success : BadImplementation;
 }
 
 int
@@ -459,8 +448,9 @@ XMaskEvent(
 
     match[0] = (long)None;
     match[1] = mask;
-    return BrowserWaitForQueuedEvent(display, BrowserWindowMaskQueuedEvent,
-	    (XPointer)match, 1, event);
+    return BrowserFindQueuedEvent(display, BrowserWindowMaskQueuedEvent,
+	    (XPointer)match, 1, event, True)
+	    ? Success : BadImplementation;
 }
 
 Bool
@@ -473,9 +463,8 @@ XCheckMaskEvent(
 
     match[0] = (long)None;
     match[1] = mask;
-    return BrowserTakeQueuedEventAfterPump(display,
-	    BrowserWindowMaskQueuedEvent, (XPointer)match, 1, event)
-	    ? True : False;
+    return BrowserFindQueuedEvent(display,
+	    BrowserWindowMaskQueuedEvent, (XPointer)match, 1, event, False);
 }
 
 Bool
@@ -489,9 +478,8 @@ XCheckWindowEvent(
 
     match[0] = (long)window;
     match[1] = mask;
-    return BrowserTakeQueuedEventAfterPump(display,
-	    BrowserWindowMaskQueuedEvent, (XPointer)match, 1, event)
-	    ? True : False;
+    return BrowserFindQueuedEvent(display,
+	    BrowserWindowMaskQueuedEvent, (XPointer)match, 1, event, False);
 }
 
 Bool
@@ -505,8 +493,8 @@ XCheckTypedEvent(
     match.window = None;
     match.type = eventType;
     match.matchWindow = 0;
-    return BrowserTakeQueuedEventAfterPump(display, BrowserTypedQueuedEvent,
-	    (XPointer)&match, 1, event) ? True : False;
+    return BrowserFindQueuedEvent(display, BrowserTypedQueuedEvent,
+	    (XPointer)&match, 1, event, False);
 }
 
 Bool
@@ -521,8 +509,8 @@ XCheckTypedWindowEvent(
     match.window = window;
     match.type = eventType;
     match.matchWindow = 1;
-    return BrowserTakeQueuedEventAfterPump(display, BrowserTypedQueuedEvent,
-	    (XPointer)&match, 1, event) ? True : False;
+    return BrowserFindQueuedEvent(display, BrowserTypedQueuedEvent,
+	    (XPointer)&match, 1, event, False);
 }
 
 int
@@ -536,8 +524,9 @@ XIfEvent(
 
     userPredicate.predicate = predicate;
     userPredicate.arg = arg;
-    return BrowserWaitForQueuedEvent(display, BrowserUserQueuedEvent,
-	    (XPointer)&userPredicate, 1, event);
+    return BrowserFindQueuedEvent(display, BrowserUserQueuedEvent,
+	    (XPointer)&userPredicate, 1, event, True)
+	    ? Success : BadImplementation;
 }
 
 Bool
@@ -551,8 +540,8 @@ XCheckIfEvent(
 
     userPredicate.predicate = predicate;
     userPredicate.arg = arg;
-    return BrowserTakeQueuedEventAfterPump(display, BrowserUserQueuedEvent,
-	    (XPointer)&userPredicate, 1, event) ? True : False;
+    return BrowserFindQueuedEvent(display, BrowserUserQueuedEvent,
+	    (XPointer)&userPredicate, 1, event, False);
 }
 
 int
@@ -566,8 +555,9 @@ XPeekIfEvent(
 
     userPredicate.predicate = predicate;
     userPredicate.arg = arg;
-    return BrowserWaitForQueuedEvent(display, BrowserUserQueuedEvent,
-	    (XPointer)&userPredicate, 0, event);
+    return BrowserFindQueuedEvent(display, BrowserUserQueuedEvent,
+	    (XPointer)&userPredicate, 0, event, True)
+	    ? Success : BadImplementation;
 }
 
 int
@@ -591,8 +581,9 @@ XWindowEvent(
 {
     long match[2] = {(long)window, mask};
 
-    return BrowserWaitForQueuedEvent(display, BrowserWindowMaskQueuedEvent,
-            (XPointer)match, 1, event);
+    return BrowserFindQueuedEvent(display, BrowserWindowMaskQueuedEvent,
+            (XPointer)match, 1, event, True)
+	    ? Success : BadImplementation;
 }
 
 Status
@@ -602,13 +593,6 @@ XSendEvent(
     Bool propagate,
     long mask,
     XEvent *event)
-{
-    return BrowserSendEvent(display, window, propagate, mask, event, False);
-}
-
-Status
-BrowserSendEvent(Display *display, Window window, Bool propagate, long mask,
-        XEvent *event, Bool preserveWindow)
 {
     XEvent copy;
     Window target;
@@ -624,11 +608,16 @@ BrowserSendEvent(Display *display, Window window, Bool propagate, long mask,
 	}
 	(void)BrowserReportXError(display, BadValue, (XID)event->type,
 		X11_WASM_XREQ_SEND_EVENT, 0);
-	return False;
+	return True;
     }
-    if (!BrowserValidateBool(&display, propagate,
-	    X11_WASM_XREQ_SEND_EVENT)) {
-	return False;
+    if (event->type == ClientMessage && event->xclient.format != 8
+	    && event->xclient.format != 16 && event->xclient.format != 32) {
+	(void)BrowserReportXError(display, BadValue, (XID)event->xclient.format,
+		X11_WASM_XREQ_SEND_EVENT, 0);
+	return True;
+    }
+    if (!BrowserValidateBool(&display, propagate, X11_WASM_XREQ_SEND_EVENT)) {
+	return True;
     }
     /* The built-in window manager handles root EWMH messages independently
      * of the event masks selected by application connections. */
@@ -640,7 +629,7 @@ BrowserSendEvent(Display *display, Window window, Bool propagate, long mask,
 	resourcePtr = BrowserWindowResourceOrError(&display, window,
 		X11_WASM_XREQ_SEND_EVENT);
 	if (resourcePtr == NULL) {
-	    return False;
+	    return True;
 	}
 	target = BrowserSendEventTarget((Window)resourcePtr->id, propagate,
 		&mask);
@@ -650,17 +639,21 @@ BrowserSendEvent(Display *display, Window window, Bool propagate, long mask,
 	}
 	target = BrowserSendEventTarget(window, propagate, &mask);
     }
+    /* Enqueued events carry the recipient's most recently processed request.
+     * Advance the sender first so delivery on this same connection records
+     * the SendEvent request itself. */
+    ++LastKnownRequestProcessed(display);
+    BrowserSyncRequestState(display);
     if (wmState && (toManager || target != None)) {
         BrowserApplyNetWmStateClientMessage(&event->xclient);
     }
-    if (target == None) {
-        return toManager;
+    if (target != None) {
+	copy = *event;
+	copy.xany.send_event = True;
+	(void)BrowserDeliverEvent(&copy, target, mask, 0);
     }
-    copy = *event;
-    if (!preserveWindow) copy.xany.window = target;
-    copy.xany.display = display;
-    copy.xany.send_event = True;
-    return BrowserDeliverEvent(&copy, target, mask, 0) || toManager;
+    (void)BrowserInvokeAfterFunction(display);
+    return True;
 }
 Bool
 XFilterEvent(
@@ -1542,9 +1535,9 @@ X11WasmTestXSendEventTargets(
     event.xkey.keycode = XKeysymToKeycode(display, XK_a);
     if ((XSendEvent(display, InputFocus, False, KeyPressMask, &event)
 		    != True)
-	    || !BrowserPopMatchingEvent(focusWindow, KeyPressMask, &received)
+	    || !XCheckTypedEvent(display, KeyPress, &received)
 	    || (received.type != KeyPress)
-	    || (received.xany.window != focusWindow)
+	    || (received.xany.window != InputFocus)
 	    || (received.xany.send_event != True)) {
 	return 0;
     }
@@ -1583,9 +1576,9 @@ X11WasmTestXSendEventTargets(
     event.xkey.keycode = XKeysymToKeycode(display, XK_c);
     if ((XSendEvent(display, propagationChild, True, KeyPressMask, &event)
 		    != True)
-	    || !BrowserPopMatchingEvent(focusWindow, KeyPressMask, &received)
+	    || !BrowserPopMatchingEvent(propagationChild, KeyPressMask, &received)
 	    || (received.type != KeyPress)
-	    || (received.xany.window != focusWindow)
+	    || (received.xany.window != propagationChild)
 	    || (received.xany.send_event != True)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto xsendPropagationCleanup;
@@ -1605,7 +1598,7 @@ X11WasmTestXSendEventTargets(
     event.xkey.root = rootWindow;
     event.xkey.keycode = XKeysymToKeycode(display, XK_d);
     if ((XSendEvent(display, propagationChild, True, KeyPressMask, &event)
-		    != False)
+		    != True)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	goto xsendPropagationCleanup;
     }
@@ -1666,10 +1659,9 @@ xsendPropagationCleanup:
     event.xbutton.y_root = rootY + 1;
     if ((XSendEvent(display, PointerWindow, False, ButtonPressMask, &event)
 		    != True)
-	    || !BrowserPopMatchingEvent(pointerWindow, ButtonPressMask,
-		    &received)
+	    || !XCheckTypedEvent(display, ButtonPress, &received)
 	    || (received.type != ButtonPress)
-	    || (received.xany.window != pointerWindow)
+	    || (received.xany.window != PointerWindow)
 	    || (received.xany.send_event != True)) {
 	return 0;
     }
@@ -1752,6 +1744,11 @@ XGrabKeyboard(
 	    && (x11wasm_browserDisplay.keyboardGrabClient != display || x11wasm_browserDisplay.keyboardGrabWindow != resolvedWindow)) {
 	return AlreadyGrabbed;
     }
+    if (x11wasm_browserDisplay.pointerGrabClient != NULL
+	    && x11wasm_browserDisplay.pointerGrabClient != display
+	    && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
+	return GrabFrozen;
+    }
     x11wasm_browserDisplay.keyboardGrabClient = display;
     x11wasm_browserDisplay.keyboardGrabWindow = resolvedWindow;
     x11wasm_browserDisplay.keyboardGrabOwnerEvents = ownerEvents ? 1 : 0;
@@ -1826,6 +1823,11 @@ XGrabPointer(
 	    && BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.pointerGrabWindow)
 	    && (x11wasm_browserDisplay.pointerGrabClient != display || x11wasm_browserDisplay.pointerGrabWindow != resolvedGrabWindow)) {
 	return AlreadyGrabbed;
+    }
+    if (x11wasm_browserDisplay.keyboardGrabClient != NULL
+	    && x11wasm_browserDisplay.keyboardGrabClient != display
+	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
+	return GrabFrozen;
     }
     x11wasm_browserDisplay.pointerGrabClient = display;
     x11wasm_browserDisplay.pointerGrabWindow = resolvedGrabWindow;
