@@ -5,7 +5,7 @@
  *	layer.
  */
 
-#include "XlibInt.h"
+#include "XiInt.h"
 
 X11WasmDisplayState x11wasm_browserDisplay;
 int x11wasm_browserDisplayInitialized;
@@ -217,7 +217,8 @@ const X11WasmExtensionInfo x11wasm_browserExtensions[] = {
 	X11_WASM_SCREENSAVER_MAJOR_OPCODE,
 	X11_WASM_SCREENSAVER_EVENT_BASE,
 	0
-    }
+    },
+    {INAME, BROWSER_XI_OPCODE, BROWSER_XI_EVENT, BROWSER_XI_ERROR, True}
 };
 const size_t x11wasm_browserExtensionCount = sizeof(x11wasm_browserExtensions) / sizeof(x11wasm_browserExtensions[0]);
 

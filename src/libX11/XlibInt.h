@@ -249,6 +249,7 @@ typedef struct BrowserClient {
     int capacity;
     XAfterFunction afterFunction;
     int runningAfterFunction;
+    unsigned xiOpenDevices;
     unsigned long screenSaverMask;
     int saverSuspensions;
     int lockDepth;

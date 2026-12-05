@@ -1,4 +1,5 @@
 #include "WireInt.h"
+#include "XiInt.h"
 
 char *
 BrowserDupString(
@@ -103,6 +104,11 @@ BrowserErrorText(
     case BadName: return "BadName";
     case BadLength: return "BadLength";
     case BadImplementation: return "BadImplementation";
+    case BROWSER_XI_ERROR + XI_BadDevice: return "XI_BadDevice (invalid Device parameter)";
+    case BROWSER_XI_ERROR + XI_BadEvent: return "XI_BadEvent (invalid Event parameter)";
+    case BROWSER_XI_ERROR + XI_BadMode: return "XI_BadMode (invalid Mode parameter)";
+    case BROWSER_XI_ERROR + XI_DeviceBusy: return "XI_DeviceBusy";
+    case BROWSER_XI_ERROR + XI_BadClass: return "XI_BadClass (invalid Class parameter)";
     default:
 	if ((code >= FirstExtensionError) && (code <= LastExtensionError)) {
 	    return "Extension error";
