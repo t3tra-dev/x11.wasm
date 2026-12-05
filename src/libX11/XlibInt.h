@@ -742,6 +742,7 @@ int BrowserColormapOrError(
 X11WasmResource *BrowserColormapResource(
     Colormap colormap);
 void BrowserRefreshColormap(Colormap colormap);
+void BrowserInitDefaultColorCells(X11WasmResource *map, const Screen *screen);
 void BrowserInitColormapCells(X11WasmResource *map, unsigned long client);
 int BrowserColorSlotFree(X11WasmResource *map, int bank, unsigned long key);
 void BrowserCreateWritableCell(X11WasmResource *map, int bank, unsigned long key, unsigned long owner);

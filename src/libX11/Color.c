@@ -150,6 +150,23 @@ BrowserInitColormapCells(X11WasmResource *map, unsigned long client)
     }
 }
 
+/* The black and white pixels advertised in setup are owned by the server.
+ * Clients may allocate and free additional read-only references to them. */
+void
+BrowserInitDefaultColorCells(X11WasmResource *map, const Screen *screen)
+{
+    if (map->visual->class == TrueColor) return;
+    unsigned long pixels[] = {screen->black_pixel, screen->white_pixel};
+    for (int i = 0; i < 2; i++) {
+        for (int bank = 0; bank < BankCount(map); bank++) {
+            unsigned long key = pixels[i] & BankMask(map, bank);
+            X11WasmColorEntry *cell = CreateCell(map, bank, key);
+            for (int c = 0; c < 3; c++) cell->rgb[c] = i ? 0xffff : 0;
+            AddOwner(cell, 0);
+        }
+    }
+}
+
 /* Copy only the requesting client's references. Writable plane components
  * move together with their cells. Other clients retain their read-only refs. */
 void

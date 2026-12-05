@@ -165,6 +165,7 @@ BrowserInitScreens(X11WasmDisplayState *state)
                 .display = &state->display, .screen = i, .depth = root->depth,
                 .visual = root->visual, .colormapInstalled = True, .nextPtr = state->resourceList};
         state->resourceList = map;
+        BrowserInitDefaultColorCells(map, screen);
         *BrowserScreenInstalledColormap(i) = screen->cmap;
     }
     for (int i = 0; i < count; i++) {
