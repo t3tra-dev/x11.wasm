@@ -14,7 +14,8 @@ Font ErrdefFont;
 int tet_thistest;
 static char pixmap_depths[] = "1 24";
 struct config config = {
-    .display = ":0", .alt_screen = -1, .good_colorname = "red",
+    .display = ":0", .displayhost = "localhost", .fontcursor_good = 0,
+    .fontpath = "/xts/fonts", .fontpath_good = "/", .alt_screen = -1, .good_colorname = "red",
     .bad_colorname = "nosuchcolor", .screen_count = 1,
     .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths,
     .white_pixel = 0xffffff, .black_pixel = 0, .server_vendor = "x11.wasm",

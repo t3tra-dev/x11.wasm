@@ -12830,15 +12830,18 @@ X11WasmTestResourceManagerApis(void)
     char *defaultValue;
 
     BrowserInitDisplay();
-    display = &x11wasm_browserDisplay.display;
+    if (!BrowserTestXrmDatabaseApis()) {
+	return 0;
+    }
+    /* Keep the server alive across the reader's close and reopen. */
+    Display *owner = XOpenDisplay(NULL);
+    if (!owner) return 0;
+    display = owner;
     screenResourcesAtom = XInternAtom(display, "SCREEN_RESOURCES", False);
     (void)XDeleteProperty(display, x11wasm_browserDisplay.rootWindow,
 	    XA_RESOURCE_MANAGER);
     (void)XDeleteProperty(display, x11wasm_browserDisplay.rootWindow,
 	    screenResourcesAtom);
-    if (!BrowserTestXrmDatabaseApis()) {
-	return 0;
-    }
     if ((XResourceManagerString(display) != NULL)
 	    || (XScreenResourceString(DefaultScreenOfDisplay(display)) != NULL)
 	    || (XGetDefault(display, "wish", "geometry") != NULL)) {
@@ -12851,7 +12854,7 @@ X11WasmTestResourceManagerApis(void)
 	    (int)strlen(resourceText)) != Success) {
 	return 0;
     }
-    display = BrowserOpenAdditionalConnection();
+    display = XOpenDisplay(NULL);
     if (display == NULL) {
 	return 0;
     }
@@ -12938,7 +12941,7 @@ X11WasmTestResourceManagerApis(void)
 	return 0;
     }
     XCloseDisplay(display);
-    display = BrowserOpenAdditionalConnection();
+    display = XOpenDisplay(NULL);
     if (display == NULL) {
 	return 0;
     }
@@ -12953,7 +12956,7 @@ X11WasmTestResourceManagerApis(void)
 	XrmDestroyDatabase(defaultDatabase);
     }
     XCloseDisplay(display);
-    display = &x11wasm_browserDisplay.display;
+    display = owner;
     (void)XDeleteProperty(display, x11wasm_browserDisplay.rootWindow,
 	    XA_RESOURCE_MANAGER);
     (void)XDeleteProperty(display, x11wasm_browserDisplay.rootWindow,
@@ -12963,6 +12966,7 @@ X11WasmTestResourceManagerApis(void)
 	    || (XGetDefault(display, "wish", "geometry") != NULL)) {
 	return 0;
     }
+    XCloseDisplay(owner);
     return 1;
 }
 
@@ -14406,7 +14410,7 @@ X11WasmTestXErrorHandler(void)
 	    || (invalidWMColormapListResult != False)
 	    || (getInvalidAtomResult != BadAtom)
 	    || (getNegativeOffsetResult != BadValue)
-	    || (getNegativeLengthResult != BadValue)
+	    || (getNegativeLengthResult != Success)
 	    || (getLargeOffsetResult != BadValue)
 	    || (getDeletePropertyResult != BadValue)
 	    || (rotateWindowValidationResultSum != Success)
@@ -14670,7 +14674,6 @@ X11WasmTestXErrorHandler(void)
 	    + X11_WASM_XREQ_GET_PROPERTY
 	    + X11_WASM_XREQ_GET_PROPERTY
 	    + X11_WASM_XREQ_GET_PROPERTY
-	    + X11_WASM_XREQ_GET_PROPERTY
 	    + X11_WASM_XREQ_GET_ATOM_NAME
 	    + X11_WASM_XREQ_GET_ATOM_NAME
 	    + X11_WASM_XREQ_QUERY_TREE
@@ -14733,7 +14736,7 @@ X11WasmTestXErrorHandler(void)
 	    | (1ULL << X11_WASM_XREQ_REPARENT_WINDOW)
 	    | (1ULL << X11_WASM_XREQ_CLEAR_AREA)
 	    | (1ULL << X11_WASM_XREQ_DESTROY_WINDOW);
-    if ((x11wasm_browserTestXErrorCount != 250)
+    if ((x11wasm_browserTestXErrorCount != 249)
 	    || (x11wasm_browserTestLastErrorCode != BadWindow)
 	    || (x11wasm_browserTestLastRequestCode != X11_WASM_XREQ_DESTROY_WINDOW)
 	    || (x11wasm_browserTestLastResourceId != (XID)invalidWindow)

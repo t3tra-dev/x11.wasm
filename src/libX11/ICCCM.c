@@ -2974,11 +2974,6 @@ XGetWindowProperty(
 		X11_WASM_XREQ_GET_PROPERTY);
 	return BadValue;
     }
-    if (length < 0) {
-	(void)BrowserPropertyValueOrError(&display, (XID)length,
-		X11_WASM_XREQ_GET_PROPERTY);
-	return BadValue;
-    }
     if (!BrowserValidateBool(&display, deleteProperty,
 	    X11_WASM_XREQ_GET_PROPERTY)) {
 	return BadValue;
@@ -3014,17 +3009,11 @@ XGetWindowProperty(
     elementBytes = BrowserPropertyElementBytes(propertyPtr->format);
     startBytes = (int)(offset * 4L);
     if (startBytes < propertyPtr->dataLength) {
-	long requestedBytes = (length > (LONG_MAX / 4L))
-		? LONG_MAX : (length * 4L);
-	long availableBytes = propertyPtr->dataLength - startBytes;
-
-	if (requestedBytes <= 0) {
-	    copyBytes = 0;
-	} else if (requestedBytes < availableBytes) {
-	    copyBytes = (int)requestedBytes;
-	} else {
-	    copyBytes = (int)availableBytes;
-	}
+	/* long_length is encoded as a CARD32 on the wire. */
+	uint64_t requestedBytes = (uint64_t)(uint32_t)length * 4;
+	int availableBytes = propertyPtr->dataLength - startBytes;
+	copyBytes = requestedBytes < (unsigned)availableBytes
+		? (int)requestedBytes : availableBytes;
 	if (elementBytes > 0) {
 	    copyBytes -= copyBytes % elementBytes;
 	}

@@ -1314,25 +1314,23 @@ X11WasmServiceEvents(void)
     return x11wasm_browserDisplay.display.qlen;
 }
 
-int
-BrowserDisplayNameIsAccepted(
-    const char *displayName)
+/* Keep accepted spellings in stable storage for DisplayString(). */
+char *
+BrowserDisplayName(const char *name)
 {
-    if ((displayName == NULL) || (displayName[0] == '\0')) {
-	return 1;
+    static char *const names[] = { "browser", ":0", ":0.0", "browser:0", "browser:0.0" };
+    if (!name || !*name) return names[0];
+    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
+        if (strcmp(name, names[i]) == 0) return names[i];
     }
-    return (strcmp(displayName, "browser") == 0)
-	    || (strcmp(displayName, ":0") == 0)
-	    || (strcmp(displayName, ":0.0") == 0)
-	    || (strcmp(displayName, "browser:0") == 0)
-	    || (strcmp(displayName, "browser:0.0") == 0);
+    return NULL;
 }
 
 Display *
 X11WasmGetDisplay(
     const char *displayName)
 {
-    if (!BrowserDisplayNameIsAccepted(displayName)) {
+    if (!BrowserDisplayName(displayName)) {
 	return NULL;
     }
     BrowserInitDisplay();
@@ -1496,9 +1494,7 @@ X11WasmDeleteResource(
 		ckfree(resourcePtr->fontFamily);
 	    }
             if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW) {
-                for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
-                    BrowserSaveWindow(c, resourcePtr->id, 0);
-                }
+                BrowserForgetSavedWindow(resourcePtr->id);
             }
 	    BrowserFreeSubscriptions(resourcePtr);
 	    BrowserFreePropertyList(resourcePtr);
@@ -1549,14 +1545,15 @@ BrowserDeleteCloseDownResource(
 }
 
 void
-BrowserDeleteTemporaryResources(void)
+BrowserDeleteRetainedResources(Bool temporaryOnly)
 {
     X11WasmResource *resourcePtr;
     X11WasmTrackedGC *gcPtr;
 
+    BrowserRestoreRetainedSaveSets(0, temporaryOnly);
     for (;;) {
 	for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
-	    if (gcPtr->retained && gcPtr->temporary) {
+	    if (gcPtr->retained && (!temporaryOnly || gcPtr->temporary)) {
 		break;
 	    }
 	}
@@ -1567,7 +1564,7 @@ BrowserDeleteTemporaryResources(void)
 	for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 		resourcePtr = resourcePtr->nextPtr) {
 	    if ((resourcePtr != &x11wasm_browserDisplay.rootResource)
-		    && resourcePtr->retained && resourcePtr->temporary) {
+		    && resourcePtr->retained && (!temporaryOnly || resourcePtr->temporary)) {
 		break;
 	    }
 	}
@@ -1588,6 +1585,7 @@ BrowserDeleteClientResources(
     if (clientSerial == 0) {
 	return;
     }
+    BrowserRestoreRetainedSaveSets(clientSerial, False);
     for (;;) {
 	for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
 	    if (gcPtr->clientSerial == clientSerial) {

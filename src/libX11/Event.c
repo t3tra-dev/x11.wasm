@@ -3038,6 +3038,8 @@ XSetCloseDownMode(
     Display *display,
     int mode)
 {
+    if (!BrowserValueOrError(&display, mode, mode >= DestroyAll && mode <= RetainTemporary,
+            X11_WASM_XREQ_SET_CLOSE_DOWN_MODE)) return Success;
     BrowserClient *client = BrowserClientForDisplay(display);
     if (client) client->closeMode = mode;
     return XNoOp(display);
@@ -3068,7 +3070,7 @@ XKillClient(
 	return Success;
     }
     if (resource == AllTemporary) {
-        BrowserDeleteTemporaryResources();
+        BrowserDeleteRetainedResources(True);
     } else {
         clientSerial = resourcePtr ? resourcePtr->clientSerial : gcPtr->clientSerial;
         for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
