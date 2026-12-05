@@ -4379,8 +4379,7 @@ XCirculateSubwindows(
     if (resourcePtr != NULL) {
 	(void)BrowserQueueCirculateNotify(resourcePtr, place);
 	BrowserRefreshVisibilityTree(parentPtr);
-	BrowserQueueNewlyVisibleExposes(parentPtr, &visibilitySnapshot,
-		(Window)resourcePtr->id);
+	BrowserQueueNewlyVisibleExposes(parentPtr, &visibilitySnapshot, None);
     }
     BrowserFreeVisibilitySnapshot(&visibilitySnapshot);
     return Success;

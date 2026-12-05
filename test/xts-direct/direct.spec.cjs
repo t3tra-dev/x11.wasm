@@ -46,17 +46,22 @@ for (const { category, name, script, purposes } of plan) {
     test(`${category} / ${name} TP ${purpose}`, async ({ page, xtsOrigin }) => {
       const messages = [];
       page.on("console", message => messages.push(message.text()));
-      await page.goto(xtsOrigin);
-      await page.addScriptTag({ url: "/" + script });
-      const result = await page.evaluate(async ({ purpose, primaryVisual }) => {
-        const screens = [
-          { root: document.getElementById("root"), defaultVisual: primaryVisual },
-          { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
-        ];
-        const module = await createDirectXts({ x11WasmScreens: screens, x11WasmImplicitWmState: false });
-        return module.ccall("xts_run", "number", ["number", "number"], [purpose, screens.length], { async: true });
-      }, { purpose, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
-      expect(result, messages.join("\n")).toBe(0); // TET_PASS
+      // Xst normally forks its tester, inheriting pristine globals in each byte order.
+      const byteOrders = /^(?:Xproto|XIproto)\//.test(name) ? [1, 2] : [0];
+      for (const byteOrder of byteOrders) {
+        messages.length = 0;
+        await page.goto(xtsOrigin);
+        await page.addScriptTag({ url: "/" + script });
+        const result = await page.evaluate(async ({ purpose, primaryVisual, byteOrder }) => {
+          const screens = [
+            { root: document.getElementById("root"), defaultVisual: primaryVisual },
+            { root: document.getElementById("alternate"), defaultVisual: "PseudoColor" },
+          ];
+          const module = await createDirectXts({ x11WasmScreens: screens, x11WasmImplicitWmState: false });
+          return module.ccall("xts_run", "number", ["number", "number", "number"], [purpose, screens.length, byteOrder], { async: true });
+        }, { purpose, byteOrder, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
+        expect(result, messages.join("\n")).toBe(0); // TET_PASS
+      }
     });
   }
 }

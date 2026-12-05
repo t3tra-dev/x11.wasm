@@ -219,9 +219,11 @@ void tpstartup(void)
 }
 void tpcleanup(void) { if (Dsp) XSync(Dsp, True); }
 
-EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount)
+EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount, int byteOrder)
 {
     config.screen_count = screenCount;
+    if (byteOrder == 1) config.debug_byte_sex = "NATIVE";
+    if (byteOrder == 2) config.debug_byte_sex = "REVERSE";
     tet_thistest = purpose;
     if (tet_startup) tet_startup();
     if (result == TET_PASS) delete("startup returned PASS before purpose %d", purpose);
