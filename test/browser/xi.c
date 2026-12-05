@@ -13,7 +13,8 @@ typedef struct {
 static Observer clients[2];
 static XErrorEvent lastError;
 static int errors;
-static XDevice *nestedQuery;
+static XDevice *nestedQuery, *afterQuery;
+static int insideAfter;
 
 static int
 After(Display *d)
@@ -21,6 +22,14 @@ After(Display *d)
     Observer *c = d == clients[0].display ? &clients[0] : &clients[1];
     c->calls++;
     c->last = LastKnownRequestProcessed(d);
+    if (afterQuery && !insideAfter) {
+        Window focus;
+        int revert;
+        Time time;
+        insideAfter = 1;
+        XGetDeviceFocus(d, afterQuery, &focus, &revert, &time);
+        insideAfter = 0;
+    }
     return 37; /* The callback result is not the status of an XI request. */
 }
 
@@ -135,10 +144,19 @@ X11WasmTestXIRequestAccounting(void)
     nestedQuery = NULL;
     CHECK(errors == 2 && lastError.serial == serial && lastError.display == a);
     CHECK(NextRequest(a) == serial + 2 && clients[0].calls == calls + 2);
+
+    /* A request from the after-function is counted without calling the
+     * same after-function recursively. */
+    serial = NextRequest(b);
+    calls = clients[1].calls;
+    afterQuery = q;
+    XGetDeviceFocus(b, q, &focus, &revert, &time);
+    afterQuery = NULL;
+    CHECK(NextRequest(b) == serial + 2 && clients[1].calls == calls + 1);
     REQUEST(1, XCloseDevice(b, q); q = NULL);
     REQUEST(0, XCloseDevice(a, p); p = NULL);
 done:
-    nestedQuery = NULL;
+    afterQuery = nestedQuery = NULL;
     if (a) XSetAfterFunction(a, NULL);
     if (b) XSetAfterFunction(b, NULL);
     if (p) XCloseDevice(a, p);
