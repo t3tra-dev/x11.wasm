@@ -386,6 +386,9 @@ BrowserApplyGCStyle(
 	}
     }
     X11WasmGC *state = (X11WasmGC *)gc;
+    /* GC origins are cached as Xlib ints but sent to the server as INT16. */
+    int16_t tileOriginX = (int16_t)gc->ts_x_origin;
+    int16_t tileOriginY = (int16_t)gc->ts_y_origin;
     (void)BrowserGetGCDashes(gc, &dashPattern, &dashCount);
     (void)X11WasmJsSetDrawStyle(gc->function, BrowserGCLineWidth(gc),
 	    gc->line_style, gc->cap_style, gc->join_style,
@@ -393,7 +396,7 @@ BrowserApplyGCStyle(
 	    dashPattern, dashCount, gc->fill_style,
             state->stipple ? BrowserJsXId(state->stipple->id) : None,
             state->tile ? BrowserJsXId(state->tile->id) : None,
-            gc->ts_x_origin, gc->ts_y_origin, gc->background, fontPixelSize,
+            tileOriginX, tileOriginY, gc->background, fontPixelSize,
             fontFamily, gc->plane_mask);
 }
 
