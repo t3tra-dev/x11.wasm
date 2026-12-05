@@ -157,7 +157,40 @@
   }
 
   /**
-   * Scan-convert a filled arc or a solid circular stroke at integer X
+   * A wide ellipse is bounded by curves offset along its unit normal.
+   * Find the parameter of the offset contour that crosses this scanline.
+   * @param {number} cx
+   * @param {number} rx
+   * @param {number} ry
+   * @param {number} row
+   * @param {number} distance Signed offset from the centerline
+   * @returns {[number, number]}
+   */
+  function offsetEllipseSpan(cx, rx, ry, row, distance) {
+    if (!distance || rx === ry || Math.abs(row) === ry + distance) {
+      return ellipseSpan(cx, rx + distance, ry + distance, row);
+    }
+    let low = 0, high = 1;
+    let halfSpan = rx + distance;
+    if (row !== 0) {
+      // In the first quadrant, b*sin(t) + distance*normalY is monotone
+      // for the convex offset contours used here. Reflect the other rows.
+      for (let i = 0; i < 48; i++) {
+        const sin = (low + high) / 2;
+        const cos = Math.sqrt(1 - sin * sin);
+        const normal = Math.hypot(ry * cos, rx * sin);
+        const y = (ry + distance * rx / normal) * sin;
+        halfSpan = (rx + distance * ry / normal) * cos;
+        if (y < Math.abs(row)) low = sin;
+        else high = sin;
+      }
+    }
+    const tolerance = 16 * Number.EPSILON * (Math.abs(cx) + rx + Math.abs(distance));
+    return [Math.ceil(cx - halfSpan - tolerance), Math.ceil(cx + halfSpan - tolerance)];
+  }
+
+  /**
+   * Scan-convert a filled arc or a solid stroke at integer X
    * pixel centers. Pie slices and butt caps use two radial half-planes.
    * A chord instead cuts the ellipse along the line between the endpoints.
    * @param {number} cx
@@ -174,9 +207,10 @@
   function arcPixels(cx, cy, radiusX, radiusY, lineWidth, angle1, angle2,
     pieSlice, canvasWidth, canvasHeight) {
     const path = new Path2D();
-    const outerX = radiusX + lineWidth / 2;
-    const outerY = radiusY + lineWidth / 2;
-    const inner = lineWidth ? Math.max(0, radiusX - lineWidth / 2) : 0;
+    const halfWidth = lineWidth / 2;
+    const outerY = radiusY + halfWidth;
+    const hasHole = lineWidth > 0 && halfWidth < Math.min(radiusX, radiusY);
+    const innerY = radiusY - halfWidth;
     const turn = 360 * 64;
     const full = Math.abs(angle2) >= turn;
     const complement = pieSlice && !full && Math.abs(angle2) > turn / 2;
@@ -224,10 +258,10 @@
         }
       }
 
-      const [outerLeft, outerRight] = ellipseSpan(cx, outerX, outerY, offset);
+      const [outerLeft, outerRight] = offsetEllipseSpan(cx, radiusX, radiusY, offset, halfWidth);
       const spans = [[outerLeft, outerRight]];
-      if (inner > 0 && offset >= -inner && offset < inner) {
-        const [innerLeft, innerRight] = ellipseSpan(cx, inner, inner, offset);
+      if (hasHole && offset >= -innerY && offset < innerY) {
+        const [innerLeft, innerRight] = offsetEllipseSpan(cx, radiusX, radiusY, offset, -halfWidth);
         spans[0][1] = innerLeft;
         spans.push([innerRight, outerRight]);
       }
@@ -1347,8 +1381,39 @@
     ) {
       const context = this.getContext(id);
       const resource = this.resources.get(id);
-      if (!context || width <= 0 || height <= 0 || angle2 === 0) {
+      if (!context || angle2 === 0) {
         return 0;
+      }
+      if (width <= 0 || height <= 0) {
+        if (fill || width + height <= 0 || lineWidth <= 0 ||
+            this.currentDrawStyle.lineStyle !== LINE_SOLID ||
+            lineCapForStyle(this.currentDrawStyle.capStyle) !== "butt") {
+          return 0;
+        }
+        // A zero axis projects the swept ellipse onto a line. Include
+        // every extremum reached between the endpoints, even if the arc
+        // doubles back over a previously covered part of the line.
+        const horizontal = height === 0;
+        const length = horizontal ? width : height;
+        const radius = length / 2;
+        const turn = 360 * 64;
+        // cos(angle + 90°) is the screen Y displacement.
+        const start = angle1 + Math.min(angle2, 0) + (horizontal ? 0 : turn / 4);
+        const sweep = Math.abs(angle2);
+        const end = start + sweep;
+        const a = Math.cos(start * (2 * Math.PI / turn));
+        const b = Math.cos(end * (2 * Math.PI / turn));
+        const includes = (/** @type {number} */ angle) =>
+          ((angle - start) % turn + turn) % turn <= sweep;
+        const low = includes(turn / 2) ? -1 : Math.min(a, b);
+        const high = includes(0) ? 1 : Math.max(a, b);
+        const tolerance = radius * 8 * Number.EPSILON;
+        const first = Math.ceil(radius * (1 + low) - tolerance);
+        const last = Math.ceil(radius * (1 + high) - tolerance);
+        const halfWidth = Math.floor(lineWidth / 2);
+        return horizontal
+          ? this.drawRectangle(id, pixel, x + first, y - halfWidth, last - first, lineWidth, true)
+          : this.drawRectangle(id, pixel, x - halfWidth, y + first, lineWidth, last - first, true);
       }
 
       const centerX = x + width / 2;
@@ -1400,10 +1465,16 @@
         }
       } else {
         const style = this.currentDrawStyle;
-        const useCircularPixels = width === height && lineWidth > 0 &&
-          style.lineStyle === LINE_SOLID &&
-          (full || lineCapForStyle(style.capStyle) === "butt");
-        const pixels = useCircularPixels ? arcPixels(centerX, centerY, radiusX,
+        // Radial cuts coincide with butt caps on a circle and at the
+        // cardinal points of an ellipse. Keep the inner offset convex.
+        const quarter = 90 * 64;
+        const minRadius = Math.min(radiusX, radiusY);
+        const minCurvatureRadius = minRadius * minRadius / Math.max(radiusX, radiusY);
+        const axialEnds = angle1 % quarter === 0 && angle2 % quarter === 0;
+        const exactStroke = lineWidth > 0 && style.lineStyle === LINE_SOLID &&
+          (full || lineCapForStyle(style.capStyle) === "butt") &&
+          (width === height || ((full || axialEnds) && lineWidth / 2 < minCurvatureRadius));
+        const pixels = exactStroke ? arcPixels(centerX, centerY, radiusX,
           radiusY, strokeWidth, angle1, angle2, true, context.canvas.width, context.canvas.height) : null;
         const strokePath = (drawContext = context) => {
           if (pixels) {
