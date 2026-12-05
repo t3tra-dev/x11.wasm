@@ -27,7 +27,7 @@ def read_plan(manifests):
                 continue
             name = words[0]
             purposes = list(map(int, words[1:]))
-            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto)/\w+", name) or name in seen
+            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto|XI(?:proto)?)/\w+", name) or name in seen
                     or not purposes or min(purposes) < 1 or len(set(purposes)) != len(purposes)):
                 raise ValueError(f"{manifest}: invalid or duplicate entry {line}")
             seen.add(name)
@@ -108,13 +108,17 @@ def write_inventory(mc, upstream, plan, out, *, all_chapters):
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
 
 
-def build_xproto_helpers(upstream, cases, out, flags, env):
+def build_xproto_helpers(upstream, cases, out, flags, env, *, xinput=False):
     """Keep Xst's request, decoding and verdict logic on its real wire transport."""
     source = upstream / "src/libproto"
     names = ("MakeReq SendReq SendSup RcvRep RcvErr RcvEvt DfltVals ResMng Expect "
              "DataMove TestSup ValListMng ShowReq ShowRep ShowErr ShowEvt ShowSup Log "
              "Validate ClientMng TestMng XlibXtst RcvExtRep RcvExtEvt RcvExtErr "
              "ShowExtRep ShowExtReq ShowExtEvt ShowExtErr SendEvt tpstartup").split()
+    if xinput:
+        names.extend(("MakeXIReq", "SendXIReq"))
+        flags = [*flags, "-DINPUTEXTENSION"]
+    prefix = "xiproto" if xinput else "xproto"
     objects = []
     for name in [*names, "xproto"]:
         extra = []
@@ -130,12 +134,39 @@ def build_xproto_helpers(upstream, cases, out, flags, env):
             extra.extend(["-Dtpstartup=xts_proto_tpstartup", "-Dtpcleanup=xts_proto_tpcleanup"])
         if name == "TestMng":
             extra.extend(["-Dtet_fork=xts_byte_order_case", "-Dexit=xts_case_exit"])
-        obj = out / ("proto-" + name + ".o")
+        obj = out / (prefix + "-" + name + ".o")
         src = (cases if name == "xproto" else source) / (name + ".c")
         run(["emcc", *flags, "-I", source, "-include", cases / "xproto.h",
              *extra, "-c", src, "-o", obj], env=env)
         objects.append(obj)
-    archive = out / "xts-xproto.a"
+    archive = out / ("xts-" + prefix + ".a")
+    archive.unlink(missing_ok=True)
+    run(["emar", "rcs", archive, *objects], env=env)
+    return archive
+
+
+def build_xi_helpers(upstream, out, flags, env):
+    """Build upstream XI device discovery, event generation and diagnostic helpers."""
+    names = ("bitcount buildtree checkevent crechild devcntl events extenavail gettime "
+             "lookupname makecolmap nextvinf pointer regid startup winh XInput XTestExt").split()
+    flags = [*flags, "-DINPUTEXTENSION", "-DXTESTEXTENSION", "-D_PIX_VAL_"]
+    objects = []
+    for name in [*names, "xi"]:
+        source = (HARNESS if name == "xi" else upstream / "src/lib") / (name + ".c")
+        extra = []
+        if name == "startup":
+            # Export init_xinput and its diagnostic tables. The browser harness
+            # owns process startup, and two upstream tests define their own baddevice.
+            extra = [f"-D{symbol}=upstream_{symbol}" for symbol in
+                     ("startup", "cleanup", "focusstartup", "focuscleanup", "rmstartup", "baddevice")]
+        if name == "nextvinf":
+            extra = ["-Ddefwin=upstream_defwin"]
+        if name == "XTestExt":
+            extra = ["-I", HARNESS / "xi-support"]
+        obj = out / ("xi-" + name + ".o")
+        run(["emcc", *flags, *extra, "-c", source, "-o", obj], env=env)
+        objects.append(obj)
+    archive = out / "xts-xi.a"
     archive.unlink(missing_ok=True)
     run(["emar", "rcs", archive, *objects], env=env)
     return archive
@@ -202,8 +233,15 @@ def main():
         font_index.append(f"{font.name} {match[1].strip()}")
     font_dir.write_text("\n".join([str(len(fonts)), *font_index, ""]))
 
-    proto = (build_xproto_helpers(upstream, HARNESS, out, flags, env)
-             if any(e["name"].startswith("Xproto/") for e in plan) else None)
+    groups = {entry["name"].split("/")[0] for entry in plan}
+    if groups & {"XI", "XIproto"}:
+        xi_archive = build_xi_helpers(upstream, out, flags, env)
+        xi_harness = out / "xi-harness.o"
+        run(["emcc", *flags, "-DXTS_INPUT_FIXTURES", "-c", HARNESS / "harness.c",
+             "-o", xi_harness], env=env)
+    protocols = {group: build_xproto_helpers(upstream, HARNESS, out, flags, env,
+                                             xinput=group == "XIproto")
+                 for group in sorted(groups & {"Xproto", "XIproto"})}
 
     def build(entry):
         name = entry["name"]
@@ -231,7 +269,7 @@ def main():
             raise ValueError(f"{name}: unrecognized XTS header preamble")
         preamble, header = found[0]
         # Winh programs share their hierarchy types and event matcher with the upstream helpers.
-        if entry["category"] != "event-hierarchy":
+        if entry["category"] != "event-hierarchy" and group not in ("XI", "XIproto"):
             program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
         if (cases / category_header).exists():
@@ -257,8 +295,21 @@ def main():
         private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
         if entry["category"] == "event-hierarchy":
             private_flags.append("-D_PIX_VAL_")
-        run(["emcc", *flags, *private_flags, generated, *companions, *common,
-             *([proto] if group == "Xproto" else []), archive, lib / "libx11wasm.a",
+        support = list(common)
+        if group in protocols:
+            support.append(protocols[group])
+        if group in ("XI", "XIproto"):
+            support[0] = xi_harness
+            support.append(xi_archive)
+            private_flags.extend(["-DINPUTEXTENSION", "-D_PIX_VAL_"])
+            if group == "XI":
+                private_flags.extend(["-DXOpenDisplay=xts_xi_open_display",
+                                      "-Dopendisplay=xts_xi_opendisplay"])
+            else:
+                private_flags.extend(["-include", HARNESS / "xproto.h",
+                                      "-DMake_XInput_Req=xts_device_request"])
+        run(["emcc", *flags, *private_flags, generated, *companions, *support,
+             archive, lib / "libx11wasm.a",
              "--pre-js", lib / "js/browser/dom.js", "--js-library", lib / "js/emscripten/library.js",
              "-sAUTO_JS_LIBRARIES=0", "-sMODULARIZE", "-sEXPORT_NAME=createDirectXts", "-sENVIRONMENT=web",
              "-sASYNCIFY", "-sALLOW_MEMORY_GROWTH", "-sEXPORTED_RUNTIME_METHODS=ccall",
