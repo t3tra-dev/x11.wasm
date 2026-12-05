@@ -977,7 +977,7 @@ BrowserNotifyIMInstantiateCallbacks(void)
 XIM
 XOpenIM(
     Display *display,
-    XPointer rdb,
+    struct _XrmHashBucketRec *rdb,
     char *resourceName,
     char *resourceClass)
 {
@@ -2266,15 +2266,15 @@ BrowserTextPropertyToStringList(
     int count = 1;
     int out = 0;
 
+    if ((textProp == NULL) || (textProp->format != 8)
+	    || ((textProp->nitems > 0) && (textProp->value == NULL))) {
+	return False;
+    }
     if (listReturn != NULL) {
 	*listReturn = NULL;
     }
     if (countReturn != NULL) {
 	*countReturn = 0;
-    }
-    if ((textProp == NULL) || (textProp->format != 8)
-	    || ((textProp->nitems > 0) && (textProp->value == NULL))) {
-	return False;
     }
     if (textProp->nitems == 0) {
 	return True;
@@ -2453,12 +2453,6 @@ XTextPropertyToStringList(
     int *countReturn)
 {
     if ((textProp == NULL) || (textProp->encoding != XA_STRING)) {
-	if (listReturn != NULL) {
-	    *listReturn = NULL;
-	}
-	if (countReturn != NULL) {
-	    *countReturn = 0;
-	}
 	return False;
     }
     return BrowserTextPropertyToStringList(textProp, listReturn, countReturn);

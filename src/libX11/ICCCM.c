@@ -1198,15 +1198,15 @@ X11WasmTestGetWindowCollectionPropertiesDeletes(
 	    || XGetWMProtocols(display, xid, &remainingProtocols,
 		    &remainingProtocolCount)
 	    || (remainingProtocols != NULL)
-	    || (remainingProtocolCount != 0)
+	    || (remainingProtocolCount != -1)
 	    || XGetWMColormapWindows(display, xid, &remainingColormapWindows,
 		    &remainingColormapWindowCount)
 	    || (remainingColormapWindows != NULL)
-	    || (remainingColormapWindowCount != 0)
+	    || (remainingColormapWindowCount != -1)
 	    || XGetRGBColormaps(display, xid, &remainingColormaps,
 		    &remainingColormapCount, standardColormapProperty)
 	    || (remainingColormaps != NULL)
-	    || (remainingColormapCount != 0)) {
+	    || (remainingColormapCount != -1)) {
 	goto cleanup;
     }
     result = 1;
@@ -2201,32 +2201,46 @@ XGetRGBColormaps(
     unsigned long nitems = 0;
     unsigned long bytesAfter = 0;
     unsigned char *data = NULL;
+    const unsigned long mapElements = sizeof(XStandardColormap) / 4U;
     XStandardColormap *copyPtr;
     int count;
     int status;
 
-    if (stdcmapsReturn != NULL) {
-	*stdcmapsReturn = NULL;
-    }
-    if (countReturn != NULL) {
-	*countReturn = 0;
-    }
     status = XGetWindowProperty(display, window, property, 0,
 	    (long)(LONG_MAX / 4L), False, XA_RGB_COLOR_MAP, &actualType,
 	    &actualFormat, &nitems, &bytesAfter, &data);
     if ((status != Success) || (actualType != XA_RGB_COLOR_MAP)
 	    || (actualFormat != 32) || (bytesAfter != 0)
-	    || (data == NULL) || (nitems == 0)
-	    || ((nitems * 4UL) % sizeof(XStandardColormap)) != 0) {
+	    || (data == NULL) || (nitems < mapElements - 2)
+	    || ((nitems >= mapElements) && (nitems % mapElements != 0))) {
 	if (data != NULL) {
 	    XFree(data);
 	}
 	return False;
     }
-    count = (int)((nitems * 4UL) / sizeof(XStandardColormap));
-    copyPtr = (XStandardColormap *)ckalloc((size_t)count
-	    * sizeof(XStandardColormap));
-    memcpy(copyPtr, data, (size_t)count * sizeof(XStandardColormap));
+    if (nitems < mapElements) {
+	/* Pre-ICCCM properties contain one map and omit killid. The
+	 * earliest version also omits visualid. */
+	XWindowAttributes attrs;
+
+	if ((nitems == mapElements - 2)
+		&& !XGetWindowAttributes(display, window, &attrs)) {
+	    XFree(data);
+	    return False;
+	}
+	count = 1;
+	copyPtr = XAllocStandardColormap();
+	memcpy(copyPtr, data, nitems * 4U);
+	if (nitems == mapElements - 2) {
+	    copyPtr->visualid =
+		    XVisualIDFromVisual(DefaultVisualOfScreen(attrs.screen));
+	}
+	copyPtr->killid = None;
+    } else {
+	count = (int)(nitems / mapElements);
+	copyPtr = (XStandardColormap *)ckalloc(nitems * 4U);
+	memcpy(copyPtr, data, nitems * 4U);
+    }
     XFree(data);
     if (stdcmapsReturn != NULL) {
 	*stdcmapsReturn = copyPtr;
@@ -2470,12 +2484,6 @@ XGetWMColormapWindows(
     int status;
     unsigned long i;
 
-    if (windows != NULL) {
-	*windows = NULL;
-    }
-    if (count != NULL) {
-	*count = 0;
-    }
     status = XGetWindowProperty(display, window, property, 0,
 	    (long)(LONG_MAX / 4L), False, XA_WINDOW, &actualType,
 	    &actualFormat, &nitems, &bytesAfter, &data);
@@ -2578,12 +2586,6 @@ XGetWMProtocols(
     int status;
     unsigned long i;
 
-    if (protocolsReturn != NULL) {
-	*protocolsReturn = NULL;
-    }
-    if (countReturn != NULL) {
-	*countReturn = 0;
-    }
     if ((protocolsReturn == NULL) || (countReturn == NULL)) {
 	return False;
     }

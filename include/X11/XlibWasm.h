@@ -453,7 +453,7 @@ extern char *XGetICValues(XIC xi, ...);
 extern char *XSetICValues(XIC xi, ...);
 extern void XSetICFocus(XIC xi);
 extern void XUnsetICFocus(XIC xi);
-extern XIM XOpenIM(Display *display, XPointer rdb, char *resourceName,
+extern XIM XOpenIM(Display *display, struct _XrmHashBucketRec *rdb, char *resourceName,
 	char *resourceClass);
 extern Status XCloseIM(XIM xim);
 extern Display *XDisplayOfIM(XIM xim);

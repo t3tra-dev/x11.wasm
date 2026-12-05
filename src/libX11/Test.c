@@ -9250,7 +9250,7 @@ X11WasmTestXlibApis(void)
     if (XGetRGBColormaps(&x11wasm_browserDisplay.display, window,
 	    &standardColormapsReturn, &standardColormapCount,
 	    standardColormapAtom)
-	    || (standardColormapCount != 0)
+	    || (standardColormapCount != -1)
 	    || (standardColormapsReturn != NULL)) {
 	goto cleanup;
     }
@@ -9328,7 +9328,7 @@ X11WasmTestXlibApis(void)
     if (XGetRGBColormaps(&x11wasm_browserDisplay.display, window,
 	    &standardColormapsReturn, &standardColormapCount,
 	    standardColormapAtom)
-	    || (standardColormapCount != 0)
+	    || (standardColormapCount != -1)
 	    || (standardColormapsReturn != NULL)
 	    || XGetStandardColormap(&x11wasm_browserDisplay.display, window,
 		    &standardColormapReturn, standardColormapAtom)) {
@@ -9366,7 +9366,7 @@ X11WasmTestXlibApis(void)
     colormapWindowCount = -1;
     if (XGetWMColormapWindows(&x11wasm_browserDisplay.display, window,
 	    &colormapWindowsReturn, &colormapWindowCount)
-	    || (colormapWindowCount != 0) || (colormapWindowsReturn != NULL)) {
+	    || (colormapWindowCount != -1) || (colormapWindowsReturn != NULL)) {
 	goto cleanup;
     }
     if ((XChangeProperty(&x11wasm_browserDisplay.display, window,
@@ -9378,7 +9378,7 @@ X11WasmTestXlibApis(void)
     colormapWindowCount = -1;
     if (XGetWMColormapWindows(&x11wasm_browserDisplay.display, window,
 	    &colormapWindowsReturn, &colormapWindowCount)
-	    || (colormapWindowCount != 0) || (colormapWindowsReturn != NULL)) {
+	    || (colormapWindowCount != -1) || (colormapWindowsReturn != NULL)) {
 	goto cleanup;
     }
 
@@ -9415,7 +9415,7 @@ X11WasmTestXlibApis(void)
     protocolAtomCount = -1;
     if (XGetWMProtocols(&x11wasm_browserDisplay.display, window,
 	    &protocolAtomsReturn, &protocolAtomCount)
-	    || (protocolAtomCount != 0) || (protocolAtomsReturn != NULL)) {
+	    || (protocolAtomCount != -1) || (protocolAtomsReturn != NULL)) {
 	goto cleanup;
     }
     if ((XChangeProperty(&x11wasm_browserDisplay.display, window,
@@ -9426,7 +9426,7 @@ X11WasmTestXlibApis(void)
     protocolAtomCount = -1;
     if (XGetWMProtocols(&x11wasm_browserDisplay.display, window,
 	    &protocolAtomsReturn, &protocolAtomCount)
-	    || (protocolAtomCount != 0) || (protocolAtomsReturn != NULL)) {
+	    || (protocolAtomCount != -1) || (protocolAtomsReturn != NULL)) {
 	goto cleanup;
     }
 
