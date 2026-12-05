@@ -4287,31 +4287,16 @@ int XSetWindowBorderWidth(Display *display, Window window, unsigned int width)
 }
 int XSetWindowColormap(Display *display, Window window, Colormap colormap)
 {
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-
-    if (resourcePtr != NULL) {
-	if (resourcePtr->c_class == InputOnly) {
-	    (void)BrowserBadMatchOrError(&display, (XID)window,
-		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-	    return Success;
-	}
-	if (BrowserColormapOrError(&display, colormap,
-		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES, 1)) {
-	    Colormap oldColormap = resourcePtr->atts.colormap;
-
-	    resourcePtr->atts.colormap = colormap;
-	    BrowserSyncWindowColormap(resourcePtr);
-	    BrowserNotifyWindowColormap(resourcePtr, oldColormap);
-	}
-    }
-    return Success;
+    XSetWindowAttributes attributes = {0};
+    attributes.colormap = colormap;
+    return XChangeWindowAttributes(display, window, CWColormap, &attributes);
 }
 int XChangeWindowAttributes(Display *display, Window window, unsigned long mask, XSetWindowAttributes *atts)
 {
     X11WasmResource *r = BrowserWindowResourceOrError(&display, window,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
     Colormap oldColormap = None;
+    Colormap colormap = None;
 
     if (r == NULL) {
 	return Success;
@@ -4324,8 +4309,12 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
 	return Success;
     }
-    if (mask & CWColormap) {
+    if ((mask & CWColormap) && atts) {
 	oldColormap = r->atts.colormap;
+	if (!BrowserResolveWindowColormap(&display, BrowserWindowParentResource(r),
+		atts->colormap, &colormap, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
+	    return Success;
+	}
     }
     if ((mask & CWEventMask) && !BrowserSelectMask(display, r, atts->event_mask)) {
         return Success;
@@ -4334,7 +4323,8 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
     if (mask & (CWEventMask | CWDontPropagate)) {
 	BrowserSyncWindowEventMask(r);
     }
-    if (mask & CWColormap) {
+    if ((mask & CWColormap) && atts) {
+	r->atts.colormap = colormap;
 	BrowserSyncWindowColormap(r);
 	BrowserNotifyWindowColormap(r, oldColormap);
     }

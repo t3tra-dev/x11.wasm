@@ -2385,6 +2385,7 @@ XCreateWindow(
     X11WasmResource *resourcePtr;
     unsigned int windowDepth;
     unsigned int windowClass;
+    Colormap colormap = None;
 
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
@@ -2428,6 +2429,14 @@ XCreateWindow(
 	    valueMask, attributes, X11_WASM_XREQ_CREATE_WINDOW)) {
 	return None;
     }
+    if (windowClass == InputOutput) {
+	Colormap requested = ((valueMask & CWColormap) && attributes)
+		? attributes->colormap : CopyFromParent;
+	if (!BrowserResolveWindowColormap(&display, parentPtr, requested,
+		&colormap, X11_WASM_XREQ_CREATE_WINDOW)) {
+	    return None;
+	}
+    }
     resourcePtr = X11WasmCreateResource(display, X11_WASM_RESOURCE_WINDOW);
     resourcePtr->parent = parent;
     resourcePtr->x = x;
@@ -2437,6 +2446,7 @@ XCreateWindow(
     resourcePtr->borderWidth = borderWidth;
     resourcePtr->depth = windowDepth;
     resourcePtr->c_class = windowClass;
+    resourcePtr->atts.colormap = colormap;
     if (valueMask & CWEventMask) {
         BrowserSelectMask(display, resourcePtr, attributes->event_mask);
     }
@@ -2937,8 +2947,10 @@ BrowserWindowColormapInstalled(
     if ((resourcePtr == NULL) || (resourcePtr->c_class == InputOnly)) {
 	return True;
     }
-    colormap = (resourcePtr->atts.colormap != None)
-	    ? resourcePtr->atts.colormap : x11wasm_browserDisplay.defaultColormap;
+    colormap = resourcePtr->atts.colormap;
+    if (colormap == None) {
+	return False;
+    }
     colormapPtr = BrowserColormapResource(colormap);
     return (colormapPtr == NULL) || colormapPtr->colormapInstalled;
 }
@@ -2976,10 +2988,7 @@ XGetWindowAttributes(
     attributes->backing_planes = resourcePtr->atts.backing_planes;
     attributes->backing_pixel = resourcePtr->atts.backing_pixel;
     attributes->save_under = resourcePtr->atts.save_under;
-    attributes->colormap = (resourcePtr->c_class == InputOnly) ? None
-	    : ((resourcePtr->atts.colormap != None)
-	    ? resourcePtr->atts.colormap
-	    : DefaultColormap(display, DefaultScreen(display)));
+    attributes->colormap = resourcePtr->atts.colormap;
     attributes->map_installed = BrowserWindowColormapInstalled(resourcePtr);
     attributes->map_state = BrowserResourceIsVisible(resourcePtr) ? IsViewable
 	    : (resourcePtr->mapped ? IsUnviewable : IsUnmapped);

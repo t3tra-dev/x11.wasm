@@ -1429,6 +1429,17 @@ X11WasmDeleteResource(
 	    if (resourcePtr == &x11wasm_browserDisplay.rootResource) {
 		return;
 	    }
+	    if (resourcePtr->type == X11_WASM_RESOURCE_COLORMAP) {
+		for (aliasPtr = x11wasm_browserDisplay.resourceList; aliasPtr;
+			aliasPtr = aliasPtr->nextPtr) {
+		    if ((aliasPtr->type == X11_WASM_RESOURCE_WINDOW)
+			    && (aliasPtr->atts.colormap == id)) {
+			aliasPtr->atts.colormap = None;
+			BrowserSyncWindowColormap(aliasPtr);
+			BrowserNotifyWindowColormap(aliasPtr, id);
+		    }
+		}
+	    }
 	    while (resourcePtr->firstChildPtr != NULL) {
 		X11WasmResource *childPtr = resourcePtr->firstChildPtr;
 

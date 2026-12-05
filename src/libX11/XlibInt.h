@@ -2221,6 +2221,12 @@ int BrowserValidateScreenSaverPreferBlanking(
     Display **displayPtr,
     int value,
     unsigned char requestCode);
+int BrowserResolveWindowColormap(
+    Display **displayPtr,
+    X11WasmResource *parentPtr,
+    Colormap requested,
+    Colormap *resolved,
+    unsigned char requestCode);
 int BrowserValidateWindowAttributeValues(
     Display **displayPtr,
     unsigned int windowDepth,
