@@ -1,0 +1,7 @@
+Xlib11/MapRequest 1
+Xlib11/ResizeRequest 1
+Xlib11/CirculateNotify 1 2
+Xlib11/CirculateRequest 1
+Xlib11/ConfigureNotify 1 2
+Xlib11/ConfigureRequest 1 3 6
+Xlib11/GravityNotify 1 2

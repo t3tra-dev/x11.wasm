@@ -163,7 +163,7 @@ def main():
     env = dict(os.environ, EM_CACHE=str(lib / "em-cache"))
     env.setdefault("BINARYEN_CORES", "1")
     flags = ["-std=gnu11", "-O1", "-Wno-deprecated-non-prototype",
-             "-Wno-implicit-int", "-DXT_X_RELEASE=6", "-DTET_LITE",
+             "-Wno-implicit-int", "-DXT_X_RELEASE=6", "-DTET_LITE", "-D_PIX_VAL_",
              "-I", cases.parents[1] / "include", "-I", cases, "-I", HARNESS,
              "-I", xts / "include", "-I", upstream / "include"]
     common = []
@@ -179,7 +179,7 @@ def main():
     objects = []
     for name in sorted(helpers):
         obj = out / (Path(name).stem + ".o")
-        run(["emcc", *flags, "-D_PIX_VAL_", "-c", upstream / "src/lib" / name,
+        run(["emcc", *flags, "-c", upstream / "src/lib" / name,
              "-o", obj], env=env)
         objects.append(obj)
     archive = out / "xts-helpers.a"
@@ -230,7 +230,9 @@ def main():
         if len(found) != 1 or program.count(found[0][0]) != 1:
             raise ValueError(f"{name}: unrecognized XTS header preamble")
         preamble, header = found[0]
-        program = program.replace(preamble, f'#include "{header}"', 1)
+        # Winh programs share their hierarchy types and event matcher with the upstream helpers.
+        if entry["category"] != "event-hierarchy":
+            program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
         if (cases / category_header).exists():
             program, n = re.subn(r"(?m)^#define T_\w+[^\n]*",
@@ -251,7 +253,7 @@ def main():
         # The X/Open keysym tests split their assertions across additional C files.
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
-        private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
+        private_flags = ["-I", test_dir] if companions else []
         run(["emcc", *flags, *private_flags, generated, *companions, *common,
              *([proto] if group == "Xproto" else []), archive, lib / "libx11wasm.a",
              "--pre-js", lib / "js/browser/dom.js", "--js-library", lib / "js/emscripten/library.js",
