@@ -100,6 +100,12 @@ Window makewin(Display *display, XVisualInfo *visual)
 {
     static struct area placement = {10, 5, W_STDWIDTH, W_STDHEIGHT};
     next_area(display, visual->screen, 1, &placement);
+    return makewinpos(display, visual, placement.x, placement.y);
+}
+
+Drawable makewinpos(Display *display, XVisualInfo *visual, int x, int y)
+{
+    struct area placement = {x, y, W_STDWIDTH, W_STDHEIGHT};
     if (!visual->visual)
         return makepixm(display, visual);
 

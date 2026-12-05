@@ -18,6 +18,7 @@ Window crechild(Display *, Window, struct area *);
 Window creunmapchild(Display *, Window, struct area *);
 Window defwin(Display *display);
 Window makewin(Display *display, XVisualInfo *visual);
+Drawable makewinpos(Display *display, XVisualInfo *visual, int x, int y);
 Window badwin(Display *display);
 GC badgc(Display *display);
 Window iponlywin(Display *display);

@@ -1922,7 +1922,7 @@ XGrabPointer(
     BrowserVisibilityRect bounds;
     if (!BrowserResourceIsVisible(grabPtr)
 	    || (confinePtr && (!BrowserResourceIsVisible(confinePtr)
-		    || !BrowserVisibilityVisibleRect(confinePtr, &bounds)))) {
+		    || !BrowserVisibilityVisibleRect(confinePtr, &bounds, False)))) {
 	return GrabNotViewable;
     }
     resolvedGrabWindow = BrowserResolveEventWindow(grabWindow);

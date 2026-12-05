@@ -97,7 +97,9 @@ BrowserValidateHostAddress(
 	return BrowserValueOrError(displayPtr, hostPtr->family, 0,
 		requestCode);
     }
-    if (hostPtr->length < 0) {
+    if (hostPtr->length < 0
+            || (hostPtr->family == FamilyInternet && hostPtr->length != 4)
+            || (hostPtr->family == FamilyInternet6 && hostPtr->length != 16)) {
 	return BrowserValueOrError(displayPtr, hostPtr->length, 0,
 		requestCode);
     }

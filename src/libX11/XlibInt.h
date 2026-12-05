@@ -682,7 +682,7 @@ void BrowserBitmapPutPixel(
     unsigned int x,
     unsigned int y,
     int bit);
-int BrowserVisibilityVisibleRect(X11WasmResource *resourcePtr, BrowserVisibilityRect *rectPtr);
+int BrowserVisibilityVisibleRect(X11WasmResource *resourcePtr, BrowserVisibilityRect *rectPtr, Bool includeBorder);
 void BrowserDeactivatePointerGrab(void);
 void BrowserClampPointerToGrabConfine(
     int *rootXPtr,

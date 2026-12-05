@@ -1486,7 +1486,7 @@ BrowserClampPointerToGrabConfine(
     if (!rootXPtr || !rootYPtr || confine == None) return;
 
     BrowserVisibilityRect bounds;
-    if (!BrowserVisibilityVisibleRect(BrowserWindowResource(confine), &bounds)) {
+    if (!BrowserVisibilityVisibleRect(BrowserWindowResource(confine), &bounds, False)) {
 	BrowserDeactivatePointerGrab();
 	return;
     }

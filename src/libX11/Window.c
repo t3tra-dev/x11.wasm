@@ -296,8 +296,8 @@ BrowserSubtractInferiorClipRects(
 	    continue;
 	}
 	BrowserSetRectangleBounds(&childRect, childPtr->x, childPtr->y,
-		childPtr->x + (int)(childPtr->width + 2 * childPtr->borderWidth),
-		childPtr->y + (int)(childPtr->height + 2 * childPtr->borderWidth));
+		childPtr->x + (int)childPtr->width + 2 * (int)childPtr->borderWidth,
+		childPtr->y + (int)childPtr->height + 2 * (int)childPtr->borderWidth);
 	if (BrowserRectangleIsEmpty(&childRect)) {
 	    continue;
 	}
@@ -2073,13 +2073,21 @@ BrowserVisibilityResourceRect(
 int
 BrowserVisibilityVisibleRect(
     X11WasmResource *resourcePtr,
-    BrowserVisibilityRect *rectPtr)
+    BrowserVisibilityRect *rectPtr,
+    Bool includeBorder)
 {
     X11WasmResource *ancestorPtr;
     BrowserVisibilityRect clip;
 
     if (!BrowserVisibilityResourceRect(resourcePtr, rectPtr)) {
 	return 0;
+    }
+    if (includeBorder) {
+        int border = (int)resourcePtr->borderWidth;
+        rectPtr->x1 -= border;
+        rectPtr->y1 -= border;
+        rectPtr->x2 += border;
+        rectPtr->y2 += border;
     }
     for (ancestorPtr = BrowserWindowParentResource(resourcePtr);
 	    ancestorPtr != NULL;
@@ -2178,7 +2186,7 @@ BrowserWindowVisibleRects(
 	    || !BrowserResourceIsVisible(resourcePtr)
 	    || (rects == NULL)
 	    || (countPtr == NULL)
-	    || !BrowserVisibilityVisibleRect(resourcePtr, &visibleRect)) {
+	    || !BrowserVisibilityVisibleRect(resourcePtr, &visibleRect, False)) {
 	return BROWSER_VISIBILITY_RECTS_EMPTY;
     }
     rects[0] = visibleRect;
@@ -2200,7 +2208,7 @@ BrowserWindowVisibleRects(
 	    if ((siblingPtr->type != X11_WASM_RESOURCE_WINDOW)
 		    || (siblingPtr->c_class == InputOnly)
 		    || !BrowserResourceIsVisible(siblingPtr)
-		    || !BrowserVisibilityVisibleRect(siblingPtr, &coverRect)
+		    || !BrowserVisibilityVisibleRect(siblingPtr, &coverRect, True)
 		    || !BrowserVisibilityRectsOverlap(&visibleRect,
 			    &coverRect)) {
 		continue;
@@ -2236,7 +2244,7 @@ BrowserWindowExposureRects(
 	if ((childPtr->type != X11_WASM_RESOURCE_WINDOW)
 		|| (childPtr->c_class == InputOnly)
 		|| !BrowserResourceIsVisible(childPtr)
-		|| !BrowserVisibilityVisibleRect(childPtr, &childRect)) {
+		|| !BrowserVisibilityVisibleRect(childPtr, &childRect, True)) {
 	    continue;
 	}
 	if (!BrowserVisibilitySubtractRect(rects, countPtr, &childRect)) {

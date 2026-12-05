@@ -7,3 +7,8 @@ makecolmap.c
 badcmap.c
 xthost.c
 pointer.c
+exposechk.c
+dset.c
+checkarea.c
+dumpimage.c
+outfile.c
