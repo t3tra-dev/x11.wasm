@@ -159,12 +159,11 @@ def build_xproto_helpers(upstream, cases, out, flags, env, *, xinput=False):
     return archive
 
 
-def build_xi_helpers(upstream, out, flags, env, *, client_tests):
+def build_xi_helpers(upstream, out, flags, env):
     """Build upstream XI device discovery, event generation and diagnostic helpers."""
-    names = ["lookupname", "startup", "XInput"]
-    if client_tests:
-        names.extend(("bitcount buildtree checkevent crechild devcntl events extenavail gettime "
-                      "makecolmap nextvinf pointer regid winh XTestExt").split())
+    # XIproto/Miscellaneous also drives devices over a separate Xlib connection.
+    names = ("bitcount buildtree checkevent crechild devcntl events extenavail gettime "
+             "lookupname makecolmap nextvinf pointer regid startup winh XInput XTestExt").split()
     flags = [*flags, "-DINPUTEXTENSION", "-DXTESTEXTENSION", "-D_PIX_VAL_"]
     objects = []
     for name in [*names, "xi"]:
@@ -258,7 +257,7 @@ def main():
 
     groups = {entry["name"].split("/")[0] for entry in plan}
     if groups & {"XI", "XIproto"}:
-        xi_archive = build_xi_helpers(upstream, out, flags, env, client_tests="XI" in groups)
+        xi_archive = build_xi_helpers(upstream, out, flags, env)
         xi_harness = out / "xi-harness.o"
         run(["emcc", *flags, "-DXTS_INPUT_FIXTURES", "-c", HARNESS / "harness.c",
              "-o", xi_harness], env=env)
@@ -324,11 +323,10 @@ def main():
         if group in ("XI", "XIproto"):
             support[0] = xi_harness
             support.append(xi_archive)
-            private_flags.extend(["-DINPUTEXTENSION", "-D_PIX_VAL_"])
-            if group == "XI":
-                private_flags.extend(["-DXOpenDisplay=xts_xi_open_display",
-                                      "-Dopendisplay=xts_xi_opendisplay"])
-            else:
+            private_flags.extend(["-DINPUTEXTENSION", "-D_PIX_VAL_",
+                                  "-DXOpenDisplay=xts_xi_open_display",
+                                  "-Dopendisplay=xts_xi_opendisplay"])
+            if group == "XIproto":
                 private_flags.extend(["-include", HARNESS / "xproto.h",
                                       "-DMake_XInput_Req=xts_device_request"])
         run(["emcc", *flags, *private_flags, generated, *companions, *support,
