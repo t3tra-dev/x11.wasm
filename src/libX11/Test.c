@@ -7322,7 +7322,7 @@ X11WasmTestXlibApis(void)
     depthList = NULL;
     depthCount = -1;
     depthList = XListDepths(&x11wasm_browserDisplay.display, screen + 1, &depthCount);
-    if ((depthList != NULL) || (depthCount != 0)) {
+    if ((depthList != NULL) || (depthCount != -1)) {
 	goto cleanup;
     }
     visualInfoList = XGetVisualInfo(&x11wasm_browserDisplay.display, VisualNoMask,
@@ -11068,8 +11068,9 @@ X11WasmTestDisplayModelLimits(void)
 	goto cleanup;
     }
     XFree(depthList);
+    depthCount = -1;
     depthList = XListDepths(display, screen + 1, &depthCount);
-    if ((depthList != NULL) || (depthCount != 0)) {
+    if ((depthList != NULL) || (depthCount != -1)) {
 	result = 31;
 	goto cleanup;
     }

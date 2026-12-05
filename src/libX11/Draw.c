@@ -1365,9 +1365,6 @@ XListDepths(
     } else {
 	BrowserInitDisplay();
     }
-    if (countReturn != NULL) {
-	*countReturn = 0;
-    }
     if ((screenNumber < 0) || (screenNumber >= ScreenCount(display))) {
 	return NULL;
     }
@@ -1379,6 +1376,9 @@ XListDepths(
 
     count = screenPtr->ndepths;
     depthList = (int *)ckalloc(sizeof(int) * (size_t)count);
+    if (depthList == NULL) {
+	return NULL;
+    }
     for (i = 0; i < count; i++) {
 	depthList[i] = screenPtr->depths[i].depth;
     }
