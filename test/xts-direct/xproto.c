@@ -1,0 +1,108 @@
+/* Transport and per-byte-order test isolation for the upstream Xst library. */
+#include "xproto.h"
+#include "harness.h"
+#include "XstlibInt.h"
+#include <X11Wasm/Wire.h>
+#include <errno.h>
+#include <setjmp.h>
+#include <unistd.h>
+
+static X11WasmWire *endpoints[MAX_CLIENTS];
+static XstDisplay *displays[MAX_CLIENTS];
+static jmp_buf case_end;
+static int in_case;
+
+void protostartup(void)
+{
+    startup();
+    checkconfig();
+}
+
+void protocleanup(void) { cleanup(); }
+int getdblev(void) { return 0; }
+/* The upstream extension diagnostic formatter uses this for XI events. */
+int XInputFirstEvent;
+
+void XstIOError(XstDisplay *display, const char *message, int with_errno)
+{
+    report("XTS wire I/O: %s", message);
+    XstAbort();
+}
+
+int XstConnectDisplay(const char *name, char **expanded, int *screen,
+                      char **auth, int *authlen, char **data, int *datalen,
+                      Display **xlib)
+{
+    *expanded = (char *)name;
+    *screen = *authlen = *datalen = 0;
+    *auth = *data = NULL;
+    *xlib = NULL;
+    for (int fd = 0; fd < MAX_CLIENTS; ++fd) {
+        if (!endpoints[fd] && (endpoints[fd] = X11WasmWireOpen()))
+            return fd;
+    }
+    return -1;
+}
+
+int XstDisconnectDisplay(int fd)
+{
+    if (fd < 0 || fd >= MAX_CLIENTS || !endpoints[fd]) return -1;
+    for (int i = 0; i < MAX_CLIENTS; ++i) {
+        if (Get_Display(i) == displays[fd]) Set_Display(i, NULL);
+    }
+    displays[fd] = NULL;
+    X11WasmWireClose(endpoints[fd]);
+    endpoints[fd] = NULL;
+    return 0;
+}
+
+ssize_t xts_wire_write(int fd, const void *data, size_t length)
+{
+    if (fd >= 0 && fd < MAX_CLIENTS && endpoints[fd] &&
+        X11WasmWireWrite(endpoints[fd], data, length)) return length;
+    errno = EIO;
+    return -1;
+}
+
+int Xst_Read(XstDisplay *display, char *data, long length)
+{
+    /* The in-process server dispatches writes synchronously. Missing data
+     * after Xst's poll request is a failed expectation, never a timeout PASS. */
+    int fd = display->fd;
+    if (fd >= 0 && fd < MAX_CLIENTS && endpoints[fd] && length >= 0) {
+        displays[fd] = display;
+        if (X11WasmWireRead(endpoints[fd], data, length) == (size_t)length)
+            return length;
+    }
+    errno = EIO;
+    return -1;
+}
+
+/* Xst installs alarm handlers around its blocking socket reads. */
+int Set_Timer(int timer, int seconds, void (*handler)(void)) { return 0; }
+int Stop_Timer(int timer) { return 0; }
+
+/* Xst's testfunc runs each byte order in its own child and collects its exit
+ * status. These callbacks are scoped to TestMng.c; an XTS test that really
+ * requires fork/exec must not accidentally use them. */
+_Noreturn void xts_case_exit(int status)
+{
+    if (!in_case) abort();
+    longjmp(case_end, status == EXIT_SUCCESS ? 1 : 2);
+}
+
+int xts_byte_order_case(void (*child)(void), void (*parent)(void), int wait, int mask)
+{
+    if (parent || wait || mask != 0xff || in_case) return EXIT_FAILURE;
+    in_case = 1;
+    int end = setjmp(case_end);
+    if (!end) child();
+    in_case = 0;
+    for (int i = 0; i < MAX_CLIENTS; ++i) {
+        XstDisplay *d = Get_Display(i);
+        if (d && d->fd >= 0 && d->fd < MAX_CLIENTS && endpoints[d->fd])
+            Destroy_Client(i);
+    }
+    memset(Xst_clients, 0, sizeof(CL) * MAX_CLIENTS);
+    return end == 1 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
