@@ -23,6 +23,5 @@ int BrowserXiIsKeyboard(XID id);
 int BrowserXiRequireDevice(Display *display, XID id, int minor);
 int BrowserXiError(Display *display, int code, XID value, int minor);
 int BrowserXiCloseDevice(Display *display, XID id);
-void BrowserXIResetFeedback(void);
 
 #endif

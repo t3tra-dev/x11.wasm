@@ -128,6 +128,15 @@ BrowserErrorCodeForName(
     if ((name == NULL) || (codePtr == NULL)) {
 	return 0;
     }
+    /* XErrorDB names an extension error by its zero-based offset. */
+    if (strncmp(name, INAME ".", sizeof(INAME)) == 0) {
+        const char *offset = name + sizeof(INAME);
+        if (offset[0] >= '0' && offset[0] <= '0' + XI_BadClass && !offset[1]) {
+            *codePtr = BROWSER_XI_ERROR + offset[0] - '0';
+            return 1;
+        }
+        return 0;
+    }
     if (strcmp(name, "Success") == 0) {
 	*codePtr = Success;
 	return 1;
