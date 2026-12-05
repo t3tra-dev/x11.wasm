@@ -37,6 +37,41 @@ def read_plan(manifests):
     return plan
 
 
+def build_mc(xts, out):
+    source_dir = xts / "xts5/src/bin/mc"
+    sources = sorted(source_dir.glob("*.c"))
+    sections = source_dir / "sections.c"
+    source = sections.read_text()
+    # Skipping an assertion bypasses the code that ends its .ER expansion.
+    # Clear the error context so the next assertion records its own Good/Bad type.
+    skip = "if (!isassertwanted(State.assertion)) {\n\t\t\tState.defaultreq = 0;"
+    if source.count(skip) != 1:
+        raise ValueError(f"{sections}: unrecognized XTS assertion selection")
+    with TemporaryDirectory(dir=out) as temp:
+        fixed = Path(temp) / sections.name
+        fixed.write_text(source.replace(skip, skip + "\n\t\t\tState.err = ER_NONE;"))
+        sources[sources.index(sections)] = fixed
+        mc = out / "mc"
+        run([os.environ.get("HOST_CC", "cc"), "-std=gnu11", "-w", f'-DBUILD_TET_ROOT="{xts}"',
+             "-I", source_dir, *sources, "-o", mc])
+    return mc
+
+
+def verify_selected_bodies(name, selected, program, complete):
+    """Selected test functions must match the bodies emitted without mc -a."""
+    tests, marker, _ = program.partition("/* End of Test Cases */")
+    if not marker:
+        raise ValueError(f"{name}: missing end of XTS test cases")
+    parts = re.split(r"(?m)^static void t(\d+)\(void\)\{", tests)
+    if sorted(map(int, parts[1::2])) != sorted(selected):
+        raise ValueError(f"{name}: missing or unexpected generated XTS test functions")
+    for number, section in zip(parts[1::2], parts[2::2]):
+        # mc puts optional include-boundary comments between complete functions.
+        body, end, _ = section.rpartition("\n}")
+        if not end or f"static void t{number}(void){{{body}{end}" not in complete:
+            raise ValueError(f"{name} TP {int(number)}: mc -a changed the test body")
+
+
 def generated_purposes(program):
     return list(map(int, re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)))
 
@@ -117,10 +152,8 @@ def main():
     manifests = ([cases / (cat + ".txt") for cat in args.category] if args.category
                  else sorted(cases.glob("*.txt")))
     plan = read_plan(manifests)
-    mc = out / "mc"
     upstream = xts / "xts5"
-    run([os.environ.get("HOST_CC", "cc"), "-std=gnu11", "-w", f'-DBUILD_TET_ROOT="{xts}"',
-         *sorted((upstream / "src/bin/mc").glob("*.c")), "-o", mc])
+    mc = build_mc(xts, out)
     env = dict(os.environ, EM_CACHE=str(lib / "em-cache"))
     env.setdefault("BINARYEN_CORES", "1")
     flags = ["-std=gnu11", "-O1", "-Wno-deprecated-non-prototype",
@@ -180,6 +213,10 @@ def main():
         variant = ["-m"] if test != program_name else []
         run([mc, *variant, "-a", ",".join(map(str, selected)), "-o", generated, source], cwd=directory)
         program = generated.read_text()
+        with TemporaryDirectory(dir=directory) as temp:
+            complete = Path(temp) / "complete.c"
+            run([mc, *variant, "-o", complete, source], cwd=temp)
+            verify_selected_bodies(name, selected, program, complete.read_text())
         refs = generated_purposes(program)
         if sorted(refs) != sorted(selected):
             raise ValueError(f"{name}: generated purposes {refs}, expected {selected}")
