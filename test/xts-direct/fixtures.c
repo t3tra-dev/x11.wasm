@@ -57,6 +57,7 @@ static Window create_window(Display *display, XVisualInfo *visual, struct area *
                             Window parent, int border, int allocation)
 {
     XSetWindowAttributes attributes = {0};
+    attributes.override_redirect = config.debug_override_redirect;
     attributes.background_pixel = W_BG;
     attributes.border_pixel = 1;
     unsigned long mask = CWBackPixel | CWBorderPixel | CWOverrideRedirect;
