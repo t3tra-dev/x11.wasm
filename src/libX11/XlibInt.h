@@ -806,6 +806,7 @@ int BrowserCopyTargetContains(
     GC gc,
     int x,
     int y);
+Region BrowserCopyWindowShape(X11WasmResource *window, GC gc);
 int BrowserCopyWithInferiors(Display *display, X11WasmResource *source, X11WasmResource *target,
         GC gc, int sx, int sy, unsigned int width, unsigned int height, int dx, int dy,
         unsigned long plane);

@@ -394,3 +394,38 @@ X11WasmTestShapeResize(int removeClip)
     XFillRectangle(d, shapeChild, shapeGc, 0, 0, 34, 24);
     XSync(d, False);
 }
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestShapeCopy(void)
+{
+    Display *d = appDisplay;
+    Pixmap pixmap = XCreatePixmap(d, shapeParent, 28, 24, DefaultDepth(d, DefaultScreen(d)));
+    GC gc = XCreateGC(d, pixmap, 0, NULL);
+    XSetForeground(d, gc, 0x993311);
+    XFillRectangle(d, pixmap, gc, 0, 0, 28, 24);
+    XSetSubwindowMode(d, gc, IncludeInferiors);
+    XSetGraphicsExposures(d, gc, True);
+    XSync(d, True);
+    XCopyArea(d, shapeChild, pixmap, gc, 0, 0, 28, 24, 0, 0);
+    XImage *image = XGetImage(d, pixmap, 0, 0, 28, 24, AllPlanes, ZPixmap);
+    Region actual = XCreateRegion(), expected = XCreateRegion();
+    XRectangle full = {0,0,28,24}, pieces[] = {{0,6,6,14},{12,6,16,14}};
+    Region available = XCreateRegion();
+    XUnionRectWithRegion(&full, expected, expected);
+    for (int i = 0; i < 2; ++i) XUnionRectWithRegion(&pieces[i], available, available);
+    XSubtractRegion(expected, available, expected);
+    XEvent e;
+    while (XCheckTypedEvent(d, GraphicsExpose, &e)) {
+        XRectangle r = {e.xgraphicsexpose.x,e.xgraphicsexpose.y,
+                e.xgraphicsexpose.width,e.xgraphicsexpose.height};
+        XUnionRectWithRegion(&r, actual, actual);
+    }
+    int ok = image && XGetPixel(image,1,1) == 0x993311 && XGetPixel(image,8,8) == 0x993311 &&
+            XGetPixel(image,1,8) == 0xeeaa00 && XGetPixel(image,15,8) == 0x2266ff &&
+            XEqualRegion(expected, actual);
+    if (image) XDestroyImage(image);
+    XDestroyRegion(expected); XDestroyRegion(available); XDestroyRegion(actual);
+    XFreeGC(d, gc);
+    XFreePixmap(d, pixmap);
+    return ok;
+}
