@@ -224,7 +224,9 @@ BrowserFreePropertyList(
 void
 BrowserResetAtomsAndProperties(void)
 {
-    BrowserFreePropertyList(&x11wasm_browserDisplay.rootResource);
+    Display *display = &x11wasm_browserDisplay.display;
+    for (int i = 0; i < display->nscreens; i++)
+        BrowserFreePropertyList(BrowserWindowResource(RootWindow(display, i)));
     while (x11wasm_atomList != NULL) {
         X11WasmAtomName *atom = x11wasm_atomList;
         x11wasm_atomList = atom->nextPtr;
@@ -357,7 +359,7 @@ BrowserWindowToplevel(
     X11WasmResource *topLevelPtr = resourcePtr;
 
     while ((resourcePtr != NULL) && (resourcePtr->parentPtr != NULL)
-	    && ((Window)resourcePtr->parentPtr->id != x11wasm_browserDisplay.rootWindow)) {
+	    && !BrowserIsRoot(resourcePtr->parentPtr)) {
 	resourcePtr = resourcePtr->parentPtr;
 	if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW) {
 	    topLevelPtr = resourcePtr;
@@ -386,7 +388,7 @@ BrowserWindowIsRootToplevel(
     if ((targetPtr != NULL) && targetPtr->metadataRootToplevelSet) {
 	return targetPtr->metadataIsRootToplevel ? 1 : 0;
     }
-    return resourcePtr->parent == x11wasm_browserDisplay.rootWindow;
+    return BrowserIsRoot(resourcePtr->parentPtr);
 }
 
 Window
@@ -483,7 +485,7 @@ BrowserManagerWindowResource(
 	*metadataReturn = None;
     }
     if ((framePtr == NULL)
-	    || (framePtr->parent != x11wasm_browserDisplay.rootWindow)
+	    || !BrowserIsRoot(framePtr->parentPtr)
 	    || (framePtr->c_class != InputOutput)
 	    || framePtr->atts.override_redirect) {
 	return NULL;

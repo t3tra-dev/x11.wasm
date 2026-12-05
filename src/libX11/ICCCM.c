@@ -4425,7 +4425,7 @@ XReparentWindow(
     if (parentPtr == NULL) {
 	return Success;
     }
-    if (((Window)resourcePtr->id == x11wasm_browserDisplay.rootWindow)
+    if (BrowserIsRoot(resourcePtr) || parentPtr->screen != resourcePtr->screen
 	    || BrowserWindowInTree(parent, window)) {
 	(void)BrowserBadMatchOrError(&display, (XID)window,
 		X11_WASM_XREQ_REPARENT_WINDOW);
