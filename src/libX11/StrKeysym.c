@@ -384,14 +384,15 @@ BrowserDrawableResourceOrError(
     resourcePtr = X11WasmFindResource(drawable);
     if ((resourcePtr == NULL)
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))
-	    || ((resourcePtr->type == X11_WASM_RESOURCE_WINDOW)
-		    && (resourcePtr->c_class == InputOnly)
-                    && requestCode != X11_WASM_XREQ_GET_GEOMETRY
-                    && requestCode != X11_WASM_XREQ_CREATE_PIXMAP)) {
+		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))) {
 	(void)BrowserReportXError(display, BadDrawable, (XID)drawable,
 		requestCode, 0);
 	return NULL;
+    }
+    if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW && resourcePtr->c_class == InputOnly &&
+            requestCode != X11_WASM_XREQ_GET_GEOMETRY && requestCode != X11_WASM_XREQ_CREATE_PIXMAP) {
+        (void)BrowserReportXError(display, BadMatch, drawable, requestCode, 0);
+        return NULL;
     }
     return resourcePtr;
 }
@@ -696,15 +697,14 @@ BrowserFontableResourceOrError(
     Display **displayPtr,
     XID fontable,
     unsigned char requestCode,
-    int *validPtr)
+    XID *resolvedId)
 {
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
     X11WasmResource *resourcePtr;
-    GC gc = (GC)(uintptr_t)fontable;
+    GC gc;
+    X11WasmTrackedGC *tracked;
 
-    if (validPtr != NULL) {
-	*validPtr = 0;
-    }
+    *resolvedId = None;
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
 	if (displayPtr != NULL) {
@@ -714,10 +714,17 @@ BrowserFontableResourceOrError(
     resourcePtr = X11WasmFindResource(fontable);
     if ((resourcePtr != NULL)
 	    && (resourcePtr->type == X11_WASM_RESOURCE_FONT)) {
-	if (validPtr != NULL) {
-	    *validPtr = 1;
-	}
+	*resolvedId = fontable;
 	return resourcePtr;
+    }
+    /* X fontables use the GContext XID. Older callers also pass the GC handle. */
+    tracked = BrowserTrackedGCForGContext(fontable);
+    if (tracked != NULL) {
+        gc = tracked->gc;
+    } else if (fontable == x11wasm_browserDisplay.defaultGCContext) {
+        gc = x11wasm_browserDisplay.screen.default_gc;
+    } else {
+        gc = (GC)(uintptr_t)fontable;
     }
     if (BrowserIsKnownGC(gc)) {
 	resourcePtr = (gc->font != None) ? X11WasmFindResource(gc->font)
@@ -731,9 +738,7 @@ BrowserFontableResourceOrError(
 		    requestCode, 0);
 	    return NULL;
 	}
-	if (validPtr != NULL) {
-	    *validPtr = 1;
-	}
+	*resolvedId = BrowserGCContext(gc);
 	return resourcePtr;
     }
     (void)BrowserReportXError(display, BadFont, fontable, requestCode, 0);

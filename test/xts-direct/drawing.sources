@@ -1,0 +1,6 @@
+savimage.c
+regid.c
+dumpimage.c
+outfile.c
+setline.c
+checktile.c

@@ -1,0 +1,2 @@
+Xproto/pGetInputFocus 1
+Xproto/pNoOperation 1

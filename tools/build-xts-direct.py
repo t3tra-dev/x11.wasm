@@ -26,7 +26,7 @@ def read_plan(manifests):
                 continue
             name = words[0]
             purposes = list(map(int, words[1:]))
-            if (not re.fullmatch(r"(?:Xlib\d+|Xopen)/\w+", name) or name in seen
+            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto)/\w+", name) or name in seen
                     or not purposes or min(purposes) < 1 or len(set(purposes)) != len(purposes)):
                 raise ValueError(f"{manifest}: invalid or duplicate entry {line}")
             seen.add(name)
@@ -67,6 +67,37 @@ def write_inventory(mc, upstream, plan, out):
                 programs[name] = {"variants": variants, "unselected": sorted(set(purposes) - selected)}
             inventory[group] = programs
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+
+
+def build_xproto_helpers(upstream, cases, out, flags, env):
+    """Keep Xst's request, decoding and verdict logic on its real wire transport."""
+    source = upstream / "src/libproto"
+    names = ("MakeReq SendReq SendSup RcvRep RcvErr RcvEvt DfltVals ResMng Expect "
+             "DataMove TestSup ValListMng ShowReq ShowRep ShowErr ShowEvt ShowSup Log "
+             "Validate ClientMng TestMng XlibXtst RcvExtRep RcvExtEvt RcvExtErr "
+             "ShowExtRep ShowExtReq ShowExtEvt ShowExtErr SendEvt").split()
+    objects = []
+    for name in [*names, "xproto"]:
+        extra = []
+        if name in ("XlibXtst", "SendSup"):
+            extra.append("-Dwrite=xts_wire_write")
+        if name == "XlibXtst":
+            # Retain Xst's setup codec. Its socket connectors are discarded.
+            extra.extend(["-DXstConnectDisplay=unused_socket_connect",
+                          "-DXstDisconnectDisplay=unused_socket_disconnect"])
+        if name == "ClientMng":
+            extra.append("-Dclose=XstDisconnectDisplay")
+        if name == "TestMng":
+            extra.extend(["-Dtet_fork=xts_byte_order_case", "-Dexit=xts_case_exit"])
+        obj = out / ("proto-" + name + ".o")
+        src = (cases if name == "xproto" else source) / (name + ".c")
+        run(["emcc", *flags, "-I", source, "-include", cases / "xproto.h",
+             *extra, "-c", src, "-o", obj], env=env)
+        objects.append(obj)
+    archive = out / "xts-xproto.a"
+    archive.unlink(missing_ok=True)
+    run(["emar", "rcs", archive, *objects], env=env)
+    return archive
 
 
 def main():
@@ -115,7 +146,11 @@ def main():
     archive = out / "xts-helpers.a"
     archive.unlink(missing_ok=True)
     run(["emar", "rcs", archive, *objects], env=env)
-    preamble = (upstream / "lib/mc/mcinclude.mc").read_text().strip()
+    preambles = {
+        (upstream / "lib/mc" / name).read_text().strip(): header
+        for name, header in [("mcinclude.mc", "harness.h"), ("mcxcinc.mc", "r5-harness.h"),
+                             ("mcxpinc.mc", "harness.h")]
+    }
 
     # Build the XTS font index from the upstream BDF files.
     fonts = sorted((upstream / "fonts").glob("*.bdf"))
@@ -127,6 +162,9 @@ def main():
             raise ValueError(f"{font}: missing FONT name")
         font_index.append(f"{font.name} {match[1].strip()}")
     font_dir.write_text("\n".join([str(len(fonts)), *font_index, ""]))
+
+    proto = (build_xproto_helpers(upstream, HARNESS, out, flags, env)
+             if any(e["name"].startswith("Xproto/") for e in plan) else None)
 
     def build(entry):
         name = entry["name"]
@@ -145,9 +183,11 @@ def main():
         refs = generated_purposes(program)
         if sorted(refs) != sorted(selected):
             raise ValueError(f"{name}: generated purposes {refs}, expected {selected}")
-        if program.count(preamble) != 1:
+        found = [(preamble, header) for preamble, header in preambles.items() if preamble in program]
+        if len(found) != 1 or program.count(found[0][0]) != 1:
             raise ValueError(f"{name}: unrecognized XTS header preamble")
-        program = program.replace(preamble, '#include "harness.h"')
+        preamble, header = found[0]
+        program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
         if (cases / category_header).exists():
             program, n = re.subn(r"(?m)^#define T_\w+[^\n]*",
@@ -169,9 +209,10 @@ def main():
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
         private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
-        run(["emcc", *flags, *private_flags, generated, *companions, *common, archive, lib / "libx11wasm.a",
+        run(["emcc", *flags, *private_flags, generated, *companions, *common,
+             *([proto] if group == "Xproto" else []), archive, lib / "libx11wasm.a",
              "--pre-js", lib / "js/browser/dom.js", "--js-library", lib / "js/emscripten/library.js",
-             "-sMODULARIZE", "-sEXPORT_NAME=createDirectXts", "-sENVIRONMENT=web",
+             "-sAUTO_JS_LIBRARIES=0", "-sMODULARIZE", "-sEXPORT_NAME=createDirectXts", "-sENVIRONMENT=web",
              "-sASYNCIFY", "-sALLOW_MEMORY_GROWTH", "-sEXPORTED_RUNTIME_METHODS=ccall",
              *assets, "-o", out / entry["script"]], env=env)
         print(name, flush=True)

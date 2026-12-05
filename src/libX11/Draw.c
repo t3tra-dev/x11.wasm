@@ -520,16 +520,29 @@ BrowserCompareStrokeSpans(const void *a, const void *b)
 }
 
 static int
-BrowserWideButtLine(GC gc)
+BrowserWideSolidLine(GC gc)
 {
-    return gc && gc->line_width > 0 && gc->line_style == LineSolid &&
-            (gc->cap_style == CapButt || gc->cap_style == CapNotLast);
+    return gc && gc->line_width > 0 && gc->line_style == LineSolid;
+}
+
+/* direction points out of the stroke at its endpoint. */
+static int
+BrowserStrokeCap(StrokeRaster *raster, StrokePoint p, StrokePoint direction,
+        double radius, int cap)
+{
+    if (cap == CapRound) return BrowserStrokeDisk(raster, p, radius);
+    if (cap != CapProjecting) return 1;
+    double dx = direction.x * radius, dy = direction.y * radius;
+    StrokePoint corners[] = {{p.x - dy, p.y + dx}, {p.x + dy, p.y - dx},
+                             {p.x + dy + dx, p.y - dx + dy},
+                             {p.x - dy + dx, p.y + dx + dy}};
+    return BrowserStrokePolygon(raster, corners, 4);
 }
 
 static int
 BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
         StrokePoint first, const XPoint *points, int count, int mode,
-        const StrokePoint *singleEnd, unsigned char request)
+        const StrokePoint *absoluteEndpoints, unsigned char request)
 {
     StrokeRaster raster = {.width = resource->width, .height = resource->height};
     StrokePoint p = first, previous = {0, 0}, initial = {0, 0};
@@ -537,8 +550,8 @@ BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
     double radius = gc->line_width / 2.0;
     for (int i = 1; i < count && ok; ++i) {
         StrokePoint q;
-        if (singleEnd) {
-            q = *singleEnd;
+        if (absoluteEndpoints) {
+            q = absoluteEndpoints[i - 1];
         } else {
             q = (StrokePoint){points[i].x, points[i].y};
             if (mode == CoordModePrevious) { q.x += p.x; q.y += p.y; }
@@ -560,8 +573,14 @@ BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
         previous = direction;
         p = q;
     }
-    if (ok && have_segment && p.x == first.x && p.y == first.y)
+    if (ok && have_segment && p.x == first.x && p.y == first.y) {
         ok = BrowserStrokeJoin(&raster, first, previous, initial, gc->join_style, radius);
+    } else if (ok) {
+        if (!have_segment) initial = previous = (StrokePoint){1, 0};
+        StrokePoint backward = {-initial.x, -initial.y};
+        ok = BrowserStrokeCap(&raster, first, backward, radius, gc->cap_style) &&
+             BrowserStrokeCap(&raster, p, previous, radius, gc->cap_style);
+    }
 
     if (!ok) {
         (void)BrowserReportXError(*display, BadAlloc, resource->id, request, 0);
@@ -616,7 +635,7 @@ BrowserDrawLine(
 	    gc, requestCode)) {
 	return 0;
     }
-    if (BrowserWideButtLine(gc)) {
+    if (BrowserWideSolidLine(gc)) {
         StrokePoint end = {x2, y2};
         return BrowserDrawWidePath(displayPtr, resourcePtr, gc, (StrokePoint){x1, y1},
                                    NULL, 2, CoordModeOrigin, &end, requestCode);
@@ -640,6 +659,29 @@ BrowserDrawLine(
         if (!omitLast || x1 != x2 || y1 != y2)
             X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
                     x, y, width, height, 1);
+    } else if (!gc || (gc->line_width == 0 && gc->line_style == LineSolid)) {
+        /* A thin line visits one device pixel for each step on its major
+         * axis. Clip the iteration range before rasterizing off-screen lines. */
+        int64_t dx = (int64_t)x2 - x1, dy = (int64_t)y2 - y1;
+        int64_t ax = llabs(dx), ay = llabs(dy);
+        int xMajor = ax >= ay;
+        int64_t major = xMajor ? ax : ay, minor = xMajor ? ay : ax;
+        int step = (xMajor ? dx : dy) > 0 ? 1 : -1;
+        int minorStep = (xMajor ? dy : dx) > 0 ? 1 : -1;
+        int64_t start = xMajor ? x1 : y1;
+        int64_t limit = xMajor ? resourcePtr->width : resourcePtr->height;
+        int64_t lo = step > 0 ? -start : start - limit + 1;
+        int64_t hi = step > 0 ? limit - 1 - start : start;
+        int64_t last = major - (!includeLast || (gc && gc->cap_style == CapNotLast));
+        if (hi > last) hi = last;
+        for (int64_t i = lo > 0 ? lo : 0; i <= hi; i++) {
+            uint64_t offset = ((uint64_t)i * (uint64_t)minor + (uint64_t)major / 2) / (uint64_t)major;
+            int a = (int)(start + step * i);
+            int b = (int)((xMajor ? y1 : x1) + minorStep * (int64_t)offset);
+            if (b >= 0 && (unsigned)b < (xMajor ? resourcePtr->height : resourcePtr->width))
+                X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
+                                       xMajor ? a : b, xMajor ? b : a, 1, 1, 1);
+        }
     } else {
         X11WasmJsDrawLine(BrowserJsXId(drawable), BrowserGCPixel(gc), x1, y1, x2, y2);
     }
@@ -675,7 +717,7 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
     if (!BrowserOptionalGCOrError(&d, g, X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
     }
-    if (BrowserWideButtLine(g)) {
+    if (BrowserWideSolidLine(g)) {
         if (BrowserDrawableGCDepthMatchesOrError(&d, resource, dr, g, X11_WASM_XREQ_POLY_LINE) &&
                 BrowserDrawWidePath(&d, resource, g, (StrokePoint){p[0].x, p[0].y},
                                     p, n, m, NULL, X11_WASM_XREQ_POLY_LINE))
@@ -796,6 +838,12 @@ BrowserDrawRectangle(
     if (!BrowserValidateDrawableDimensions(displayPtr, width, height,
 	    requestCode)) {
 	return 0;
+    }
+    if (BrowserWideSolidLine(gc)) {
+        double right = (double)x + width, bottom = (double)y + height;
+        StrokePoint corners[] = {{right, y}, {right, bottom}, {x, bottom}, {x, y}};
+        return BrowserDrawWidePath(displayPtr, resourcePtr, gc, (StrokePoint){x, y},
+                                   NULL, 5, CoordModeOrigin, corners, requestCode);
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
@@ -2031,25 +2079,17 @@ XQueryFont(
     Display *display,
     XID fontId)
 {
-    int validFontable = 0;
+    XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_FONT, &validFontable);
-    GC gc = (GC)(uintptr_t)fontId;
-    int fontableIsGC = BrowserIsKnownGC(gc);
-    Font fid = None;
+	    fontId, X11_WASM_XREQ_QUERY_FONT, &fid);
     const char *familyName = "fixed";
     int pixelSize = 14;
     int pointSize = 0;
     char *fontName;
     XFontStruct *fontPtr;
 
-    if (!validFontable) {
+    if (fid == None) {
 	return NULL;
-    }
-    if (fontableIsGC) {
-	fid = (Font)BrowserGCContext(gc);
-    } else if (resourcePtr != NULL) {
-	fid = (Font)resourcePtr->id;
     }
     if (resourcePtr && resourcePtr->bdfMetrics)
         return BrowserCopyFontMetrics(resourcePtr->bdfMetrics, fid);
@@ -2522,16 +2562,16 @@ XQueryTextExtents(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
-    int validFontable = 0;
+    XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &validFontable);
+	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
     int pixelSize = 14;
     int charWidth = 8;
     int ascent = 11;
     int descent = 3;
     int width = 0;
 
-    if (!validFontable) {
+    if (fid == None) {
 	return Success;
     }
     if ((resourcePtr != NULL) && (resourcePtr->fontPixelSize > 0)) {
@@ -2566,16 +2606,16 @@ XQueryTextExtents16(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
-    int validFontable = 0;
+    XID fid;
     X11WasmResource *resourcePtr = BrowserFontableResourceOrError(&display,
-	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &validFontable);
+	    fontId, X11_WASM_XREQ_QUERY_TEXT_EXTENTS, &fid);
     int pixelSize = 14;
     int charWidth = 8;
     int ascent = 11;
     int descent = 3;
     int width = 0;
 
-    if (!validFontable) {
+    if (fid == None) {
 	return Success;
     }
     if ((resourcePtr != NULL) && (resourcePtr->fontPixelSize > 0)) {
