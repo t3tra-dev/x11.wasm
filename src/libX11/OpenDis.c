@@ -46,7 +46,7 @@ BrowserResizeRoot(
 	(void)BrowserQueueConfigureNotify(&state->rootResource, None);
 	(void)BrowserQueueExpose(&state->rootResource, 0, 0, width, height);
     }
-    BrowserApplyChildWinGravity(&state->rootResource, oldWidth, oldHeight);
+    BrowserApplyChildWinGravity(&state->rootResource, oldWidth, oldHeight, 0, 0);
     return 1;
 }
 
