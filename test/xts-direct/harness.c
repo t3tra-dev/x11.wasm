@@ -134,6 +134,9 @@ void startup(void)
         return;
     }
     XSetErrorHandler(unexp_err);
+#ifdef XTS_INPUT_FIXTURES
+    xts_xi_startup(Dsp);
+#endif
     Win = ErrdefWindow = ErrdefDrawable = DefaultRootWindow(Dsp);
     ErrdefPixmap = XCreatePixmap(Dsp, Win, 8, 8, DefaultDepth(Dsp, DefaultScreen(Dsp)));
     ErrdefFont = XLoadFont(Dsp, "cursor");

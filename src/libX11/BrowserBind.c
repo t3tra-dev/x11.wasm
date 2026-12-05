@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "XIEvents.h"
 #include <math.h>
 
 EMSCRIPTEN_KEEPALIVE int
@@ -43,6 +43,19 @@ X11WasmResizeRoot(
 {
     BrowserInitDisplay();
     return BrowserResizeRoot(width, height, 1);
+}
+
+/* Report physical key transitions even when the browser delivers committed
+ * text separately, or consumes the key in its IME or clipboard handling. */
+EMSCRIPTEN_KEEPALIVE int
+X11WasmQueueDeviceKey(int type, unsigned keycode, unsigned keysym, unsigned state, int x, int y, Time time)
+{
+    if (type != KeyPress && type != KeyRelease) return 0;
+    BrowserInitDisplay();
+    XID id = BrowserXiCoreKeyboard == BROWSER_XI_KEYBOARD ? BROWSER_XI_CORE_KEYBOARD : BROWSER_XI_KEYBOARD;
+    int offset = type == KeyPress ? XI_DeviceKeyPress : XI_DeviceKeyRelease;
+    return BrowserXIInput(id, BROWSER_XI_EVENT + offset, BrowserNormalizeKeycode(keycode, keysym),
+            state, x, y, time, 0, 0, NULL);
 }
 
 EMSCRIPTEN_KEEPALIVE int
@@ -864,7 +877,7 @@ DispatchGrabInput(const BrowserGrabInput *input)
                 input->rootX, input->rootY, input->time);
         break;
     default:
-        X11WasmQueuePointerEvent(input->type, input->window, input->detail,
+        BrowserQueueCorePointerInput(input->type, input->window, input->detail,
                 input->state, input->rootX, input->rootY, input->time);
     }
 }
@@ -1223,7 +1236,23 @@ BrowserQueueImplicitPointerCrossingEvents(
 }
 
 EMSCRIPTEN_KEEPALIVE int
-X11WasmQueuePointerEvent(
+X11WasmQueuePointerEvent(int type, unsigned window, unsigned button, unsigned state,
+        int x, int y, unsigned time)
+{
+    if (type != MotionNotify && type != ButtonPress && type != ButtonRelease) return 0;
+    BrowserInitDisplay();
+    if (time == CurrentTime) time = x11wasm_eventTime + 1;
+    XID id = BrowserXiCorePointer == BROWSER_XI_POINTER ? BROWSER_XI_CORE_POINTER : BROWSER_XI_POINTER;
+    int offset = type == MotionNotify ? XI_DeviceMotionNotify :
+            (type == ButtonPress ? XI_DeviceButtonPress : XI_DeviceButtonRelease);
+    int axes[] = {x, y};
+    int xi = BrowserXIInput(id, BROWSER_XI_EVENT + offset, button, BrowserMappedPointerState(state),
+            x, y, time, 0, 2, axes);
+    return BrowserQueueCorePointerInput(type, window, button, state, x, y, time) || xi;
+}
+
+int
+BrowserQueueCorePointerInput(
     int type,
     unsigned int window,
     unsigned int button,

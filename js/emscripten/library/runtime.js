@@ -81,6 +81,12 @@
     return X11WasmBridge.call("setSynchronizeState", [!!enabled]) | 0;
   },
 
+  X11WasmJsDeviceFeedback__deps: ["$X11WasmBridge", "$UTF8ToString"],
+  X11WasmJsDeviceFeedback: function (device, kind, value, text) {
+    // @ts-ignore UTF8ToString is provided by Emscripten.
+    X11WasmBridge.call("deviceFeedback", [device, kind, text ? UTF8ToString(text) : value]);
+  },
+
   X11WasmJsBell__deps: ["$X11WasmBridge"],
   X11WasmJsBell: function (percent, pitch, duration) {
     return X11WasmBridge.call("bell", [percent, pitch, duration]) | 0;

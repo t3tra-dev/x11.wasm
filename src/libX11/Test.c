@@ -6049,7 +6049,8 @@ X11WasmTestXlibApis(void)
             || extensionCount != (int)x11wasm_browserExtensionCount
             || extensionList[extensionCount] != NULL) goto cleanup;
     for (int i = 0; i < extensionCount; i++) {
-        if (!extensionList[i] || !XQueryExtension(&x11wasm_browserDisplay.display,
+        if (!extensionList[i] || strcmp(extensionList[i], x11wasm_browserExtensions[i].name)
+                || !XQueryExtension(&x11wasm_browserDisplay.display,
                 extensionList[i], &majorOpcode, &firstEvent, &firstError))
             goto cleanup;
         for (int j = 0; j < i; j++) {

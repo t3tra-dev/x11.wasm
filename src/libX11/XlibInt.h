@@ -29,6 +29,8 @@
 #define EMSCRIPTEN_KEEPALIVE
 #endif
 
+int BrowserEffectiveBellPercent(int basePercent, int percent);
+
 #ifndef c_class
 #define c_class class
 #endif
@@ -250,6 +252,7 @@ typedef struct BrowserClient {
     int capacity;
     XAfterFunction afterFunction;
     int runningAfterFunction;
+    unsigned xiOpenDevices;
     unsigned long screenSaverMask;
     int saverSuspensions;
     Bool imperviousToServerGrabs;
@@ -315,6 +318,7 @@ typedef struct X11WasmExtensionInfo {
     int majorOpcode;
     int firstEvent;
     int firstError;
+    Bool wire;
 } X11WasmExtensionInfo;
 
 typedef struct BrowserPolygonIntersection {
@@ -1329,6 +1333,11 @@ int BrowserIsUnicodeKeySym(
     KeySym keySym);
 unsigned int BrowserJsXId(
     XID xid);
+KeySym BrowserLookupDeviceKeySym(unsigned int keycode, int index, int width,
+    const KeySym base[256][2], const unsigned char explicitMap[256],
+    const KeySym (*extra)[256]);
+int BrowserModifierMappingIsBusy(const XModifierKeymap *, int oldMaxKeyPerMod,
+    const KeyCode *oldMap, const char down[32]);
 KeySym BrowserKeySymForKeycodeLevel(
     unsigned int keycode,
     int index);
@@ -1828,11 +1837,7 @@ void BrowserSetGCDashes(
     int count);
 void BrowserSetImageMasks(
     XImage *imagePtr);
-void BrowserSetModifierKey(
-    X11WasmDisplayState *state,
-    int index,
-    int slot,
-    KeySym keySym);
+void BrowserFillDefaultModifierMap(KeyCode *map);
 int BrowserSetProperty(
     X11WasmResource *resourcePtr,
     Atom atom,

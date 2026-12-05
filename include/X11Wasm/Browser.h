@@ -10,7 +10,7 @@
 #include <X11Wasm/Runtime.h>
 
 #define X11_WASM_MODIFIER_COUNT 8
-#define X11_WASM_MODIFIER_MAP_MAX_KEYPERMOD 8
+#define X11_WASM_MODIFIER_MAP_MAX_KEYPERMOD 255
 #define X11_WASM_MOTION_BUFFER_SIZE 64
 #define X11_WASM_DEFAULT_GCONTEXT 3
 
@@ -318,6 +318,7 @@ extern void X11WasmJsNotifyEvent(unsigned long clientId, int queued);
 extern int X11WasmJsFlush(void);
 extern int X11WasmJsSetRequestState(unsigned int requestSerial,
 	unsigned int flushSerial, unsigned int syncSerial);
+extern void X11WasmJsDeviceFeedback(unsigned int device, int kind, int value, const char *text);
 extern int X11WasmJsBell(int percent, int pitch, int duration);
 extern int X11WasmJsForceScreenSaver(int mode);
 extern int X11WasmJsGetUserIdleTime(void);
@@ -563,6 +564,9 @@ X11WasmJsCreateCursor(unsigned int cursor, const void *rgba, int dataLength,
     (void)hotY;
     return 0;
 }
+static inline void
+X11WasmJsDeviceFeedback(unsigned int device, int kind, int value, const char *text)
+{ (void)device; (void)kind; (void)value; (void)text; }
 static inline int
 X11WasmJsBell(int percent, int pitch, int duration)
 { (void)percent; (void)pitch; (void)duration; return 0; }

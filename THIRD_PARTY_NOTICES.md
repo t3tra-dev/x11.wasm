@@ -10,8 +10,8 @@ repository.
 
 `include/X11/Xmd.h`, `Xproto.h`, and `Xprotostr.h` are from X.Org xorgproto
 2026.1. The original copyright and permission notices are in the headers and
-in `LICENSES/X11.txt`.
-
+in `LICENSES/X11.txt`. The X.Org XTEST protocol headers `xtestproto.h` and
+`xtestconst.h` retain their Open Group notices as well.
 
 ## X11 Public Headers
 
@@ -29,6 +29,11 @@ identical to the root MIT license.
 
 The browser compatibility headers and extensions added by this project do not
 remove or replace upstream notices in the files they extend.
+
+The X Input headers are distributed by X.Org. `XInput.h` comes from
+libXi 1.8, and `XI.h` and `XIproto.h` match xorgproto 2024.1. Their Open
+Group and Hewlett-Packard notices are preserved in each header and in
+`LICENSES/X11.txt`.
 
 ## Generated Tables
 

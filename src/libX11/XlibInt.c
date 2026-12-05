@@ -5,7 +5,7 @@
  *	layer.
  */
 
-#include "XlibInt.h"
+#include "XiInt.h"
 #include <X11/extensions/xtestconst.h>
 
 X11WasmDisplayState x11wasm_browserDisplay;
@@ -211,15 +211,17 @@ const X11WasmExtensionInfo x11wasm_browserExtensions[] = {
 	X11_WASM_BIG_REQUESTS_EXTENSION_NAME,
 	X11_WASM_BIG_REQUESTS_MAJOR_OPCODE,
 	0,
-	0
+	0,
+	True
     },
-    { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0 },
+    { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0, True },
     {
 	ScreenSaverName,
 	X11_WASM_SCREENSAVER_MAJOR_OPCODE,
 	X11_WASM_SCREENSAVER_EVENT_BASE,
 	0
-    }
+    },
+    {INAME, BROWSER_XI_OPCODE, BROWSER_XI_EVENT, BROWSER_XI_ERROR, True}
 };
 const size_t x11wasm_browserExtensionCount = sizeof(x11wasm_browserExtensions) / sizeof(x11wasm_browserExtensions[0]);
 
