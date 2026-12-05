@@ -303,7 +303,7 @@ done:
 
 static void ChangeFeedback(X11WasmWire *w, XDevice *device, const unsigned char *p, size_t n)
 {
-    if (n < 16) {
+    if (n < 16 || U16(14) != n - 12) {
         WireError(w, BadLength, 0);
         return;
     }
@@ -314,8 +314,7 @@ static void ChangeFeedback(X11WasmWire *w, XDevice *device, const unsigned char 
     }
     unsigned long mask = U32(4);
     int id = p[13];
-    /* As in Xorg, validate the outer request against its class layout. XI1
-     * clients can leave the string control's length at the fixed header size. */
+    /* The inner length is a byte count; check it before reading class-specific fields. */
     size_t length = n - 12;
     p += 12;
     switch (feedbackClass) {
