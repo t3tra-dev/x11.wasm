@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput.h>
-#include "xtest.h"
+#include <xtest.h>
 #include "xtestlib.h"
 
 static void open_devices(Display *display)
