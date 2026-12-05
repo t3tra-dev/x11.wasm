@@ -196,6 +196,8 @@
 #define X11_WASM_EXTENDED_MAX_REQUEST_SIZE 4194303L
 #define X11_WASM_SCREENSAVER_EVENT_BASE 80
 #define X11_WASM_SCREENSAVER_SELECT_INPUT_MINOR_OPCODE 2
+#define X11_WASM_SHAPE_MAJOR_OPCODE 131
+#define X11_WASM_SHAPE_EVENT_BASE 81
 #define X11_WASM_INPUT_ONLY_WINDOW_ATTR_MASK \
 	(CWWinGravity | CWEventMask | CWDontPropagate | CWOverrideRedirect \
 	| CWCursor)
@@ -2376,5 +2378,9 @@ int BrowserXCursorGlyphBit(
 unsigned int BrowserXCursorGlyphHotspot(
     const unsigned char *data,
     unsigned int offset);
+
+Region BrowserEffectiveShape(X11WasmResource *window, int kind);
+void BrowserForgetShapeSelection(X11WasmResource *window, BrowserClient *client);
+void BrowserFreeWindowShapes(X11WasmResource *window);
 
 #endif /* X11WASM_LIBX11_XLIBINT_H */

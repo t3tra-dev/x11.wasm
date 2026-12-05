@@ -1410,6 +1410,17 @@ test("synchronous pointer grabs retain input order, positions, modifiers and tim
   expect(result).toBe(1);
 });
 
+
+test("SHAPE normalizes rectangles, combines regions and delivers changes per connection", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const mod = /** @type {{_X11WasmTestShapeOperations: () => number}} */ (
+      /** @type {any} */ (window).Module);
+    return mod._X11WasmTestShapeOperations();
+  });
+  expect(result, "failing C fixture line number").toBe(1);
+});
+
 test("Xlib connections share resources and isolate events and ownership", async ({ page }) => {
   await waitForX11Runtime(page);
   const line = await page.evaluate(() => {

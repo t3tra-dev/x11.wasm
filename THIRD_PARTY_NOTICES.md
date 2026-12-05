@@ -13,6 +13,11 @@ repository.
 in `LICENSES/X11.txt`.
 
 
+The SHAPE public C header in `include/X11/extensions/shape.h` is from X.Org
+libXext 1.3.5. The SHAPE constants and wire structures in `shapeconst.h` and
+`shapeproto.h` are from xorgproto 2024.1. The Open Group permission notices
+are retained in these headers.
+
 ## X11 Public Headers
 
 The public headers under `include/X11/` include X11 material also distributed
