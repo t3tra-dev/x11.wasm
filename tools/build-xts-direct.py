@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "test/xts-direct"
@@ -34,6 +35,38 @@ def read_plan(manifests):
     if not plan:
         raise ValueError("No XTS cases selected")
     return plan
+
+
+def generated_purposes(program):
+    return list(map(int, re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)))
+
+
+def write_inventory(mc, upstream, plan, out):
+    """Count unique upstream purposes. Function and macro variants may share a purpose."""
+    selection = {}
+    for entry in plan:
+        name = entry["name"]
+        variants = selection.setdefault(name.removesuffix("_m"), {})
+        variants[name] = entry["purposes"]
+    groups = sorted({name.split("/")[0] for name in selection})
+    inventory = {}
+    with TemporaryDirectory(dir=out) as temp:
+        generated = Path(temp) / "inventory.c"
+        for group in groups:
+            programs = {}
+            for source in sorted((upstream / group).rglob("*.m")):
+                name = group + "/" + source.stem
+                run([mc, "-o", generated, source], cwd=temp)
+                purposes = generated_purposes(generated.read_text())
+                if not purposes or name in programs:
+                    raise ValueError(f"{source}: unexpected XTS test list")
+                variants = selection.get(name, {})
+                selected = {p for ids in variants.values() for p in ids}
+                if not selected.issubset(purposes):
+                    raise ValueError(f"{name}: selected purpose absent from the base program")
+                programs[name] = {"variants": variants, "unselected": sorted(set(purposes) - selected)}
+            inventory[group] = programs
+    (out / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
 
 
 def main():
@@ -109,8 +142,8 @@ def main():
         variant = ["-m"] if test != program_name else []
         run([mc, *variant, "-a", ",".join(map(str, selected)), "-o", generated, source], cwd=directory)
         program = generated.read_text()
-        refs = re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)
-        if sorted(map(int, refs)) != sorted(selected):
+        refs = generated_purposes(program)
+        if sorted(refs) != sorted(selected):
             raise ValueError(f"{name}: generated purposes {refs}, expected {selected}")
         if program.count(preamble) != 1:
             raise ValueError(f"{name}: unrecognized XTS header preamble")
@@ -145,6 +178,7 @@ def main():
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(build, plan))
+    write_inventory(mc, upstream, plan, out)
     plan_file.write_text(json.dumps(plan, indent=2) + "\n")
     print(f"Built {len(plan)} XTS programs, {sum(len(e['purposes']) for e in plan)} purposes")
 

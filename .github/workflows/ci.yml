@@ -57,6 +57,7 @@ jobs:
         with:
           name: xts-direct-results
           path: |
+            build/xts-direct/inventory.json
             build/xts-direct/plan.json
             build/xts-direct/results.json
             build/xts-direct/traces/
