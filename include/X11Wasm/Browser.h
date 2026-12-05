@@ -96,6 +96,15 @@ typedef struct X11WasmResource {
     struct BrowserBdfBitmaps *bdfBitmaps;
 } X11WasmResource;
 
+/* The first member is the Xlib GC handle. Server references survive
+ * deletion (and subsequent reuse) of the client-supplied pixmap XIDs. */
+typedef struct {
+    XGCValues values;
+    X11WasmResource *tile;
+    X11WasmResource *stipple;
+    X11WasmResource *clipMask;
+} X11WasmGC;
+
 typedef struct _XRegion {
     int empty;
     XRectangle extents;
@@ -121,7 +130,7 @@ typedef struct X11WasmDisplayState {
     Visual visual;
     Depth depth;
     ScreenFormat pixmapFormats[2];
-    XGCValues defaultGC;
+    X11WasmGC defaultGC;
     GContext defaultGCContext;
     Window rootWindow;
     Window focusWindow;
@@ -221,6 +230,7 @@ extern int X11WasmJsCreateWindow(unsigned int window, unsigned int parent,
 	unsigned int depth, unsigned long eventMask, unsigned int clazz);
 extern int X11WasmJsCreatePixmap(unsigned int pixmap, unsigned int drawable,
 	unsigned int width, unsigned int height, unsigned int depth);
+extern int X11WasmJsRenamePixmap(unsigned int from, unsigned int to);
 extern int X11WasmJsDestroyResource(unsigned int xid);
 extern int X11WasmJsImplicitWmState(void);
 extern int X11WasmJsMapWindow(unsigned int window);
@@ -398,6 +408,9 @@ static inline int
 X11WasmJsCreatePixmap(unsigned int pixmap, unsigned int drawable,
 	unsigned int width, unsigned int height, unsigned int depth)
 { (void)pixmap; (void)drawable; (void)width; (void)height; (void)depth; return 0; }
+static inline int
+X11WasmJsRenamePixmap(unsigned int from, unsigned int to)
+{ (void)from; (void)to; return 0; }
 static inline int
 X11WasmJsDestroyResource(unsigned int xid)
 { (void)xid; return 0; }

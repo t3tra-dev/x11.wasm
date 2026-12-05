@@ -75,6 +75,11 @@
     );
   },
 
+  X11WasmJsRenamePixmap__deps: ["$X11WasmBridge"],
+  X11WasmJsRenamePixmap: function (from, to) {
+    return X11WasmBridge.call("renamePixmap", [from, to]) | 0;
+  },
+
   X11WasmJsDestroyResource__deps: ["$X11WasmBridge"],
   X11WasmJsDestroyResource: function (id) {
     return X11WasmBridge.call("destroyResource", [id]) | 0;
