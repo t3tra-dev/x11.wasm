@@ -1778,6 +1778,8 @@ BrowserQueueKeyEventFieldsToTarget(
 	event.xkey.x = x;
 	event.xkey.y = y;
     }
+    X11WasmResource *child = BrowserFindTopVisibleChildAt(BrowserWindowResource(target), x, y);
+    event.xkey.subwindow = child ? child->id : None;
     queued = x11wasm_browserDisplay.keyboardGrabClient
             ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.keyboardGrabClient),
                     &event, 0, 0)

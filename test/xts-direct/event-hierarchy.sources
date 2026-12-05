@@ -1,4 +1,5 @@
 crechild.c
+devcntl.c
 events.c
 gettime.c
 nextvinf.c
