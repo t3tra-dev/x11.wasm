@@ -2350,7 +2350,13 @@ XChangeKeyboardControl(
 		    X11_WASM_XREQ_CHANGE_KEYBOARD_CONTROL)) {
 	return Success;
     }
-    if ((valueMask & (KBLed | KBLedMode))
+    if (((valueMask & KBLed) && !(valueMask & KBLedMode))
+	    || ((valueMask & KBKey) && !(valueMask & KBAutoRepeatMode))) {
+	(void)BrowserReportXError(display, BadMatch, 0,
+		X11_WASM_XREQ_CHANGE_KEYBOARD_CONTROL, 0);
+	return Success;
+    }
+    if ((valueMask & KBLed)
 	    && !BrowserValueOrError(&display, values->led,
 		    (values->led >= 1) && (values->led <= 32),
 		    X11_WASM_XREQ_CHANGE_KEYBOARD_CONTROL)) {
@@ -2399,7 +2405,8 @@ XChangeKeyboardControl(
 		    : (unsigned int)values->bell_duration;
 	}
 	if (valueMask & KBLedMode) {
-	    unsigned long ledMask = 1UL << (values->led - 1);
+	    unsigned long ledMask = (valueMask & KBLed)
+		    ? 1UL << (values->led - 1) : 0xffffffffUL;
 
 	    if (values->led_mode == LedModeOn) {
 		x11wasm_browserDisplay.ledMask |= ledMask;
@@ -2665,8 +2672,8 @@ XSetPointerMapping(
     if (!BrowserValueOrError(&display, nmap,
 	    nmap == x11wasm_browserDisplay.pointerMapCount,
 	    X11_WASM_XREQ_SET_POINTER_MAPPING)) {
-	(void)XNoOp(display);
-	return MappingFailed;
+	/* Xlib reports the X error to its handler; no status reply was received. */
+	return MappingSuccess;
     }
     for (i = 0; i < nmap; i++) {
 	if (map[i] == 0) {
@@ -2676,8 +2683,7 @@ XSetPointerMapping(
 	    if (map[i] == map[j]) {
 		(void)BrowserValueOrError(&display, (long)map[i], 0,
 			X11_WASM_XREQ_SET_POINTER_MAPPING);
-		(void)XNoOp(display);
-		return MappingFailed;
+		return MappingSuccess;
 	    }
 	}
     }

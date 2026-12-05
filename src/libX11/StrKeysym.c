@@ -1460,6 +1460,7 @@ void
 BrowserInitKeyboardMap(
     X11WasmDisplayState *state)
 {
+    state->keysymsPerKeycode = X11_WASM_KEYSYMS_PER_KEYCODE;
     memset(state->keycodeMap, 0, sizeof(state->keycodeMap));
     memset(state->keycodeMapExplicit, 0, sizeof(state->keycodeMapExplicit));
     state->nextSyntheticKeycode = X11_WASM_SYNTHETIC_KEYCODE_START;
@@ -1493,6 +1494,17 @@ BrowserRememberKeycode(
     }
 }
 
+static KeySym *
+BrowserKeycodeLevelSlot(unsigned int keycode, int level)
+{
+    X11WasmDisplayState *state = &x11wasm_browserDisplay;
+
+    if (level < X11_WASM_KEYSYMS_PER_KEYCODE) {
+	return &state->keycodeMap[keycode][level];
+    }
+    return &state->extraKeycodeLevels[level - X11_WASM_KEYSYMS_PER_KEYCODE][keycode];
+}
+
 int
 BrowserSetKeycodeMapping(
     unsigned int keycode,
@@ -1506,12 +1518,13 @@ BrowserSetKeycodeMapping(
 	    || (keysyms == NULL) || (keysymsPerKeycode <= 0)) {
 	return 0;
     }
-    for (level = 0; level < X11_WASM_KEYSYMS_PER_KEYCODE; level++) {
+    for (level = 0; level < x11wasm_browserDisplay.keysymsPerKeycode; level++) {
+	KeySym *slot = BrowserKeycodeLevelSlot(keycode, level);
 	KeySym keySym = (level < keysymsPerKeycode)
 		? keysyms[level] : NoSymbol;
 
-	if (x11wasm_browserDisplay.keycodeMap[keycode][level] != keySym) {
-	    x11wasm_browserDisplay.keycodeMap[keycode][level] = keySym;
+	if (*slot != keySym) {
+	    *slot = keySym;
 	    changed = 1;
 	}
     }
@@ -1842,12 +1855,13 @@ BrowserKeySymForKeycodeLevel(
     KeySym baseKeySym = BrowserBaseAsciiKeySymForKeycode(keycode);
     KeySym knownKeySym;
 
-    if ((index < 0) || (index >= X11_WASM_KEYSYMS_PER_KEYCODE)) {
+    if (index < 0 || index >= x11wasm_browserDisplay.keysymsPerKeycode
+	    || keycode > X11_WASM_MAX_KEYCODE) {
 	return NoSymbol;
     }
-    if ((keycode <= X11_WASM_MAX_KEYCODE)
-	    && x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
-	return x11wasm_browserDisplay.keycodeMap[keycode][index];
+    if (index >= X11_WASM_KEYSYMS_PER_KEYCODE
+	    || x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
+	return *BrowserKeycodeLevelSlot(keycode, index);
     }
     if (baseKeySym != NoSymbol) {
 	if (index & 1) {
@@ -1890,8 +1904,8 @@ BrowserKeycodeFromKeySym(
 	if (!x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
 	    continue;
 	}
-	for (level = 0; level < X11_WASM_KEYSYMS_PER_KEYCODE; level++) {
-	    if (x11wasm_browserDisplay.keycodeMap[keycode][level] == keySym) {
+	for (level = 0; level < x11wasm_browserDisplay.keysymsPerKeycode; level++) {
+	    if (BrowserKeySymForKeycodeLevel(keycode, level) == keySym) {
 		return keycode;
 	    }
 	}
