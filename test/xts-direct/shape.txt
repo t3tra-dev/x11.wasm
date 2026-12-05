@@ -1,0 +1,11 @@
+SHAPE/XShapeCombineMask 1
+SHAPE/XShapeCombineRectangles 1
+SHAPE/XShapeCombineRegion 1
+SHAPE/XShapeCombineShape 1
+SHAPE/XShapeGetRectangles 1
+SHAPE/XShapeInputSelected 1
+SHAPE/XShapeOffsetShape 1
+SHAPE/XShapeQueryExtension 1
+SHAPE/XShapeQueryExtents 1
+SHAPE/XShapeQueryVersion 1
+SHAPE/XShapeSelectInput 1

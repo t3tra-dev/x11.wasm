@@ -27,7 +27,7 @@ def read_plan(manifests):
                 continue
             name = words[0]
             purposes = list(map(int, words[1:]))
-            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto|XI(?:proto)?)/\w+", name) or name in seen
+            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto|XI(?:proto)?|SHAPE)/\w+", name) or name in seen
                     or not purposes or min(purposes) < 1 or len(set(purposes)) != len(purposes)):
                 raise ValueError(f"{manifest}: invalid or duplicate entry {line}")
             seen.add(name)
@@ -219,7 +219,7 @@ def main():
     preambles = {
         (upstream / "lib/mc" / name).read_text().strip(): header
         for name, header in [("mcinclude.mc", "harness.h"), ("mcxcinc.mc", "r5-harness.h"),
-                             ("mcxpinc.mc", "harness.h")]
+                             ("mcxpinc.mc", "harness.h"), ("mcxtinc.mc", "shape-avs/XtTest.h")]
     }
 
     # Build the XTS font index from the upstream BDF files.
@@ -242,6 +242,18 @@ def main():
     protocols = {group: build_xproto_helpers(upstream, HARNESS, out, flags, env,
                                              xinput=group == "XIproto")
                  for group in sorted(groups & {"Xproto", "XIproto"})}
+
+    shape_helpers = []
+    if any(e["name"].startswith("SHAPE/") for e in plan):
+        avs = HARNESS / "shape-avs"
+        upstream_avs = upstream / "src/libXtTest"
+        sources = [avs / "environment.c"]
+        sources.extend(upstream_avs / name for name in
+                       ("avs_xext.c", "check.c", "xhandler.c", "xunexperr.c"))
+        for source in sources:
+            obj = out / ("shape-" + source.stem + ".o")
+            run(["emcc", "-I", avs, *flags, "-c", source, "-o", obj], env=env)
+            shape_helpers.append(obj)
 
     def build(entry):
         name = entry["name"]
@@ -296,6 +308,8 @@ def main():
         if entry["category"] == "event-hierarchy":
             private_flags.append("-D_PIX_VAL_")
         support = list(common)
+        if group == "SHAPE":
+            support.extend(shape_helpers)
         if group in protocols:
             support.append(protocols[group])
         if group in ("XI", "XIproto"):
