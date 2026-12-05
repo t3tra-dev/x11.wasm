@@ -41,6 +41,7 @@
       "createPixmap",
       "createWindow",
       "destroyResource",
+      "deviceFeedback",
       "drawArc",
       "drawLine",
       "drawRectangle",
