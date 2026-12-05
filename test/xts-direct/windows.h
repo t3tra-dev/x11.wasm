@@ -14,6 +14,23 @@ void regid(Display *, union regtypes *, int);
 Window crechild(Display *, Window, struct area *);
 Window creunmapchild(Display *, Window, struct area *);
 int stackorder(Display *, Window);
+Time gettime(Display *);
+Colormap makecolmap(Display *, Visual *, int);
+Colormap badcolormap(Display *, Window);
+int samehost(XHostAddress *, XHostAddress *);
+void regdisable(void);
+void regenable(void);
+struct PointerPlace;
+struct PointerPlace *warppointer(Display *, Window, int, int);
+
+#include <unistd.h>
+static void reset_delay(void) { sleep(config.reset_delay); }
+static void cancelrest(const char *reason) { delete("%s", reason); }
+static Drawable makewinpos(Display *display, XVisualInfo *visual, int x, int y)
+{
+    struct area area = {x, y, W_STDWIDTH, W_STDHEIGHT};
+    return visual->visual ? mkwin(display, visual, &area, True) : makepixm(display, visual);
+}
 const char *classname(int);
 const char *bitgravityname(int);
 const char *wingravityname(int);
