@@ -1728,12 +1728,17 @@ BrowserQueueKeyEventFieldsToTarget(
     if ((type != KeyPress) && (type != KeyRelease)) {
 	return 0;
     }
+    BrowserGrabInput input = {type, window, (int)keycode, state, x, y, time, keySym, imeControl, forceWindow};
+    if (BrowserHoldGrabInput(BrowserKeyboardDevice, &input)) return 1;
     BrowserResetScreenSaverForInput();
     resolvedKeycode = BrowserNormalizeKeycode(keycode, resolvedKeySym);
     target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
 	    : BrowserResolveKeyEventWindow((Window)window);
     if (type == KeyPress) {
-	(void)BrowserActivatePassiveKeyGrab(target, resolvedKeycode, state,
+        Window focus = BrowserGetFocusWindow();
+        Window pointer = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
+        Window source = BrowserWindowInTree(pointer, focus) ? pointer : focus;
+	(void)BrowserActivatePassiveKeyGrab(forceWindow ? window : source, resolvedKeycode, state,
 		(Time)time);
 	target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
 		: BrowserResolveKeyEventWindow((Window)window);
@@ -1785,6 +1790,7 @@ BrowserQueueKeyEventFieldsToTarget(
     if (type == KeyRelease) {
 	BrowserReleasePassiveKeyboardGrabIfIdle();
     }
+    BrowserGrabInputDelivered(BrowserKeyboardDevice, &input, queued);
     return queued;
 }
 
