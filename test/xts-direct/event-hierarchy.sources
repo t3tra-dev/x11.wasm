@@ -1,4 +1,7 @@
+crechild.c
 events.c
+gettime.c
+nextvinf.c
 pointer.c
 regid.c
 winh.c
