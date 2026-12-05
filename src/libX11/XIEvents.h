@@ -26,6 +26,7 @@ int BrowserXIInput(XID, int, unsigned, unsigned, int, int, Time, int, int, const
 int BrowserQueueCorePointerInput(int, unsigned, unsigned, unsigned, int, int, unsigned);
 void BrowserXICloseInputDevice(Display *, XID);
 void BrowserXICloseInputClient(Display *);
+void BrowserXIResetInput(void);
 void BrowserXIDestroyInputWindow(Window);
 void BrowserXIUnmapInputWindow(Window);
 int BrowserXIRouteSynthetic(Display *, XDevice *, Window, Bool, int, XEventClass *,
