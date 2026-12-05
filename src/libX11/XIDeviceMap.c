@@ -261,4 +261,3 @@ XSetDeviceButtonMapping(Display *d, XDevice *dev, unsigned char *map, int count)
     BrowserXIDeviceMappingNotify(dev->device_id, MappingPointer, 0, 0);
     return MappingSuccess;
 }
-

@@ -30,4 +30,3 @@ void BrowserXISwitchDeviceMaps(XID oldCore, XID newCore);
 void BrowserXIDeviceMappingNotify(XID id, int request, int first, int count);
 
 #endif
-
