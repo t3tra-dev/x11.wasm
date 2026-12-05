@@ -215,7 +215,7 @@ for (const senderLSB of [true, false]) {
   });
 }
 
-test("GC tiles survive owner close and reuse of a freed pixmap XID", async ({ page }) => {
+test("GC tiles and fonts survive owner close and reuse of freed XIDs", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createX11Server } = await import(new URL("/index.js", location.href).href);
@@ -240,27 +240,51 @@ test("GC tiles survive owner close and reuse of a freed pixmap XID", async ({ pa
       client.write(new Uint8Array(packet.buffer));
     }
     const owner = open(), user = open();
-    const tile = owner.base + 1, painter = owner.base + 2;
+    function openFont(client, id, name) {
+      const encoded = new TextEncoder().encode(name);
+      const packet = new Uint8Array(12 + ((encoded.length + 3) & ~3));
+      const view = new DataView(packet.buffer);
+      packet[0] = 45; // OpenFont
+      view.setUint16(2, packet.length / 4, true);
+      view.setUint32(4, id, true);
+      view.setUint16(8, encoded.length, true);
+      packet.set(encoded, 12);
+      client.write(packet);
+    }
+    function fontAscent(client, id) {
+      send(client, 47, 0, id); // QueryFont accepts either a Font or a GContext.
+      return read(client).getInt16(52, true);
+    }
+    const tile = owner.base + 1, painter = owner.base + 2, font = owner.base + 3;
     const target = user.base + 1, first = user.base + 2, copy = user.base + 3;
     const oneByOne = 0x00010001, twoByOne = 0x00010002;
     const fillStyle = 1 << 8, gcTile = 1 << 10, foreground = 1 << 2;
-    const tiled = 1;
+    const tiled = 1, gcFont = 1 << 14;
+    openFont(owner.client, font, "-browser-helvetica-medium-r-normal--12-0-0-0-p-0-iso8859-1");
+    const small = fontAscent(owner.client, font);
     send(owner.client, 53, 24, tile, owner.root, oneByOne); // CreatePixmap
     send(owner.client, 55, 0, painter, tile, foreground, 0x123456); // CreateGC
     send(owner.client, 70, 0, tile, painter, 0, oneByOne); // PolyFillRectangle
     send(user.client, 53, 24, target, user.root, twoByOne);
-    send(user.client, 55, 0, first, target, fillStyle | gcTile, tiled, tile);
+    send(user.client, 55, 0, first, target, fillStyle | gcTile | gcFont, tiled, tile, font);
     send(user.client, 55, 0, copy, target, 0);
     send(owner.client, 54, 0, tile); // FreePixmap
     send(user.client, 56, 0, first, gcTile, tile); // ChangeGC with freed XID
     const error = read(user.client);
+    send(owner.client, 46, 0, font); // CloseFont
+    send(user.client, 56, 0, first, gcFont, font);
+    const fontError = read(user.client);
+    openFont(owner.client, font, "-browser-helvetica-medium-r-normal--24-0-0-0-p-0-iso8859-1");
+    const large = fontAscent(owner.client, font);
 
     send(owner.client, 53, 24, tile, owner.root, oneByOne); // Reuse the same XID.
     send(owner.client, 56, 0, painter, foreground, 0xabcdef);
     send(owner.client, 70, 0, tile, painter, 0, oneByOne);
-    send(user.client, 57, 0, first, copy, fillStyle | gcTile); // CopyGC retains the old tile.
+    send(user.client, 57, 0, first, copy, fillStyle | gcTile | gcFont); // CopyGC retains the original resources.
     send(user.client, 56, 0, first, gcTile, tile); // Resolve the new tile by its public XID.
+    send(user.client, 56, 0, first, gcFont, font);
     owner.client.close();
+    const copied = fontAscent(user.client, copy), changed = fontAscent(user.client, first);
     send(user.client, 70, 0, target, first, 1, oneByOne);
     send(user.client, 60, 0, first); // FreeGC
     send(user.client, 70, 0, target, copy, 0, oneByOne);
@@ -268,7 +292,14 @@ test("GC tiles survive owner close and reuse of a freed pixmap XID", async ({ pa
     const image = read(user.client);
     user.client.close();
     return { error: [error.getUint8(0), error.getUint8(1), error.getUint8(10)],
+      fontError: [fontError.getUint8(0), fontError.getUint8(1), fontError.getUint8(10)],
+      small, large, copied, changed,
       pixels: [image.getUint32(32, true), image.getUint32(36, true)] };
   });
-  expect(result).toEqual({ error: [0, 4, 56], pixels: [0x123456, 0xabcdef] });
+  expect(result.error).toEqual([0, 4, 56]); // BadPixmap, ChangeGC
+  expect(result.fontError).toEqual([0, 7, 56]); // BadFont, ChangeGC
+  expect(result.pixels).toEqual([0x123456, 0xabcdef]);
+  expect(result.small).toBeLessThan(result.large);
+  expect(result.copied).toBe(result.small);
+  expect(result.changed).toBe(result.large);
 });

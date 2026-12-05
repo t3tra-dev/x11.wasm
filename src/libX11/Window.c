@@ -383,7 +383,7 @@ BrowserApplyGCStyle(
 		0xffffff, fontPixelSize, fontFamily, AllPlanes);
 	return;
     }
-    fontPtr = X11WasmFindResource(gc->font);
+    fontPtr = ((X11WasmGC *)gc)->font;
     if ((fontPtr != NULL) && (fontPtr->type == X11_WASM_RESOURCE_FONT)) {
 	if (fontPtr->fontPixelSize > 0) {
 	    fontPixelSize = fontPtr->fontPixelSize;

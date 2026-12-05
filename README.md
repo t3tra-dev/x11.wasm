@@ -40,11 +40,12 @@ union in `all_event_masks`. Select input explicitly on the root when needed.
 `XSync(dpy, True)` discards only that connection's queued events. Closing a
 connection releases its subscriptions and applies its resource close-down mode.
 
-Core font queries can read BDF metrics from the module's filesystem. Add the
+Xlib can load BDF core fonts from the module's filesystem. Add the
 BDF files and a standard `fonts.dir` index under `/browser/fonts`, or select
 another directory with `XSetFontPath`. `XListFonts` uses the registered names,
 and `XQueryFont` returns the character metrics and properties for a font or GC.
-Text rendering uses browser fonts.
+Core text drawing uses the BDF glyph bitmaps, bearings and advances for both
+8-bit and 16-bit strings. Browser-backed font families use Canvas text rendering.
 
 ## Buffered Xlib and XCB clients
 

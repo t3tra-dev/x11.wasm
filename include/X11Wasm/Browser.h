@@ -81,7 +81,6 @@ typedef struct X11WasmResource {
     char *fontFamily;
     int fontPixelSize;
     int fontPointSize;
-    XFontStruct *fontStruct;
     int colormapInstalled;
     X11WasmProperty *propertyList;
     X11WasmColorEntry *colorList;
@@ -97,9 +96,10 @@ typedef struct X11WasmResource {
 } X11WasmResource;
 
 /* The first member is the Xlib GC handle. Server references survive
- * deletion (and subsequent reuse) of the client-supplied pixmap XIDs. */
+ * deletion (and subsequent reuse) of the client-supplied pixmap and font XIDs. */
 typedef struct {
     XGCValues values;
+    X11WasmResource *font;
     X11WasmResource *tile;
     X11WasmResource *stipple;
     X11WasmResource *clipMask;

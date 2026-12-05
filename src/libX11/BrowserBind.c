@@ -1487,7 +1487,6 @@ X11WasmDeleteResource(
 		BrowserFreeCursorSnapshot(resourcePtr);
 	    }
 	    if (resourcePtr->type == X11_WASM_RESOURCE_FONT) {
-		resourcePtr->fontStruct = NULL;
                 BrowserFreeBdfBitmaps(resourcePtr->bdfBitmaps);
                 if (resourcePtr->bdfMetrics) XFreeFontInfo(NULL, resourcePtr->bdfMetrics, 1);
 	    }
@@ -1535,8 +1534,8 @@ BrowserDeleteCloseDownResource(
 	(void)BrowserDestroyWindowResource(resourcePtr);
 	return;
     }
-    if (resourcePtr->type == X11_WASM_RESOURCE_PIXMAP) {
-        BrowserFreePixmapResource(resourcePtr);
+    if (resourcePtr->type == X11_WASM_RESOURCE_PIXMAP || resourcePtr->type == X11_WASM_RESOURCE_FONT) {
+        BrowserFreeReferencedResource(resourcePtr);
         return;
     }
     if (resourcePtr->type == X11_WASM_RESOURCE_CURSOR) {

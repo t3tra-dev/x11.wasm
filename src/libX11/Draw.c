@@ -2256,7 +2256,6 @@ XLoadQueryFont(
         ckfree(family);
         ckfree(fontName);
     }
-    resourcePtr->fontStruct = fontPtr;
     return fontPtr;
 }
 
@@ -2305,18 +2304,10 @@ XFreeFont(
     Display *display,
     XFontStruct *font)
 {
-    if (font != NULL) {
-	X11WasmResource *resourcePtr = X11WasmFindResource(font->fid);
-
-	if ((resourcePtr != NULL)
-		&& (resourcePtr->type == X11_WASM_RESOURCE_FONT)
-		&& (resourcePtr->fontStruct == font)) {
-	    resourcePtr->fontStruct = NULL;
-	    X11WasmDeleteResource(font->fid);
-	}
-	BrowserFreeFontStruct(font);
+    if (font) {
+        XUnloadFont(display, font->fid);
+        BrowserFreeFontStruct(font);
     }
-    (void)display;
     return Success;
 }
 
@@ -2325,11 +2316,8 @@ XUnloadFont(
     Display *display,
     Font font)
 {
-    if (BrowserFontResourceOrError(&display, font,
-	    X11_WASM_XREQ_CLOSE_FONT) == NULL) {
-	return Success;
-    }
-    X11WasmDeleteResource(font);
+    X11WasmResource *resource = BrowserFontResourceOrError(&display, font, X11_WASM_XREQ_CLOSE_FONT);
+    if (resource) BrowserFreeReferencedResource(resource);
     return Success;
 }
 
@@ -2888,7 +2876,7 @@ BrowserDrawUtf8Text(
 	return Success;
     }
     width = BrowserFontResourceTextWidth(
-	    (gc != NULL) ? X11WasmFindResource(gc->font) : NULL, 8,
+	    (gc != NULL) ? ((X11WasmGC *)gc)->font : NULL, 8,
 	    utf8, length);
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
@@ -2937,10 +2925,10 @@ static void
 ApplyImageTextStyle(GC gc)
 {
     if (gc) {
-        XGCValues effective = *gc;
-        effective.function = GXcopy;
-        effective.fill_style = FillSolid;
-        BrowserApplyGCStyle(&effective);
+        X11WasmGC effective = *(X11WasmGC *)gc;
+        effective.values.function = GXcopy;
+        effective.values.fill_style = FillSolid;
+        BrowserApplyGCStyle(&effective.values);
     } else {
         BrowserApplyGCStyle(NULL);
     }
@@ -2977,7 +2965,7 @@ BrowserDrawUtf8ImageString(
 	return Success;
     }
     if (gc != NULL) {
-	fontPtr = X11WasmFindResource(gc->font);
+	fontPtr = ((X11WasmGC *)gc)->font;
     }
     if ((fontPtr != NULL) && (fontPtr->fontPixelSize > 0)) {
 	BrowserFontMetricsForPixelSize(fontPtr->fontPixelSize, &charWidth,
@@ -3005,7 +2993,7 @@ DrawCoreString(Display *display, Drawable drawable, GC gc, int x, int y,
             : (twoByte ? X11_WASM_XREQ_POLY_TEXT_16 : X11_WASM_XREQ_POLY_TEXT_8);
     if (advance) *advance = 0;
     if (!text || count <= 0) return Success;
-    X11WasmResource *font = gc && BrowserIsKnownGC(gc) ? X11WasmFindResource(gc->font) : NULL;
+    X11WasmResource *font = gc && BrowserIsKnownGC(gc) ? ((X11WasmGC *)gc)->font : NULL;
     if (font && font->bdfBitmaps) {
         X11WasmResource *target = BrowserDrawableResourceOrError(&display, drawable, request);
         if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
@@ -3069,7 +3057,7 @@ DrawTextItems(Display *display, Drawable drawable, GC gc, int x, int y,
         Font font = items16 ? items16[i].font : items[i].font;
         if (font != None) {
             if (!BrowserFontResourceOrError(&display, font, request)) return Success;
-            if (gc) gc->font = font;
+            if (gc) BrowserApplyGCValues(gc, GCFont, &(XGCValues){ .font = font });
         }
         x += items16 ? items16[i].delta : items[i].delta;
         const void *text = items16 ? (const void *)items16[i].chars : (const void *)items[i].chars;

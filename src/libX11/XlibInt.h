@@ -597,9 +597,9 @@ void BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY);
 X11WasmResource *BrowserPointDrawable(X11WasmResource *window, int *x, int *y);
 void BrowserApplyGCStyle(
     GC gc);
-void BrowserReplacePixmapReference(X11WasmResource **slot, X11WasmResource *pixmap);
-void BrowserFreePixmapResource(X11WasmResource *pixmap);
-void BrowserReleaseGCPixmaps(GC gc);
+void BrowserReplaceGCReference(X11WasmResource **slot, X11WasmResource *resource);
+void BrowserFreeReferencedResource(X11WasmResource *resource);
+void BrowserReleaseGCResources(GC gc);
 void BrowserApplyGCValues(
     GC gc,
     unsigned long mask,
