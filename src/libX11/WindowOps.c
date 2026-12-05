@@ -5185,6 +5185,9 @@ BrowserXYPixmapPixelForPlaneMask(
     return packedPixel;
 }
 
+static XImage *BrowserReadDrawableImage(Display *, X11WasmResource *,
+        int, int, unsigned int, unsigned int, unsigned long, int);
+
 /* The DOM canvas holds the interior; the X window border is a separate drawable area. */
 static void
 BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image, int x, int y)
@@ -5241,7 +5244,7 @@ BrowserReadWindowChildren(Display *display, X11WasmResource *parent,
         if (left >= right || top >= bottom)
             continue;
 
-        XImage *part = XGetImage(display, child->id, left - cx, top - cy,
+        XImage *part = BrowserReadDrawableImage(display, child, left - cx, top - cy,
                 right - left, bottom - top, AllPlanes, ZPixmap);
         if (part) {
             for (int row = 0; row < part->height; row++) {
@@ -5271,10 +5274,6 @@ XGetImage(
     int format)
 {
     X11WasmResource *resourcePtr;
-    XImage *imagePtr;
-    unsigned int drawableDepth;
-    unsigned int imageDepth;
-    int dataLength;
 
     resourcePtr = BrowserDrawableResourceOrError(&display, drawable,
 	    X11_WASM_XREQ_GET_IMAGE);
@@ -5296,6 +5295,18 @@ XGetImage(
 	    x, y, width, height)) {
 	return NULL;
     }
+    return BrowserReadDrawableImage(display, resourcePtr, x, y, width, height, planeMask, format);
+}
+
+static XImage *
+BrowserReadDrawableImage(Display *display, X11WasmResource *resourcePtr, int x, int y,
+        unsigned int width, unsigned int height, unsigned long planeMask, int format)
+{
+    Drawable drawable = resourcePtr->id;
+    XImage *imagePtr;
+    unsigned int drawableDepth, imageDepth;
+    int dataLength;
+
     drawableDepth = resourcePtr->depth;
     imageDepth = (format == XYPixmap)
 	    ? BrowserXYPixmapDepthForPlaneMask(drawableDepth, planeMask)
@@ -5313,7 +5324,7 @@ XGetImage(
 	memset(imagePtr->data, 0, (unsigned int)dataLength);
 	imagePtr->obdata = (XPointer)imagePtr;
 	if (format == XYPixmap) {
-	    XImage *zImagePtr = XGetImage(display, drawable, x, y, width, height,
+	    XImage *zImagePtr = BrowserReadDrawableImage(display, resourcePtr, x, y, width, height,
                     AllPlanes, ZPixmap);
 	    unsigned int ix, iy;
 	    if (zImagePtr == NULL) {
@@ -5394,6 +5405,87 @@ XGetSubImage(
     return destImage;
 }
 
+/* Transfer disjoint rectangles of a composed window to the canvas that owns
+ * each visible pixel. The GC clip and source image are anchored in the
+ * original destination's coordinates. */
+typedef struct {
+    XImage *image;
+    GC gc;
+    int srcX, srcY, destX, destY;
+} BrowserImageTransfer;
+
+static void
+BrowserPutVisibleImage(X11WasmResource *window, BrowserImageTransfer *transfer,
+        const XRectangle *region, int originX, int originY)
+{
+    XRectangle *remaining = NULL;
+    int count = 0;
+    BrowserAppendRectangle(&remaining, &count, region);
+    for (X11WasmResource *child = window->lastChildPtr; child && count; child = child->prevSiblingPtr) {
+        if (!child->mapped || child->c_class == InputOnly)
+            continue;
+        int border = child->borderWidth;
+        int cx = child->x + border, cy = child->y + border;
+        XRectangle outer, inner, overlap;
+        BrowserSetRectangleBounds(&outer, child->x, child->y, cx + child->width + border,
+                cy + child->height + border);
+        if (!BrowserIntersectRectangles(region, &outer, &overlap))
+            continue;
+        BrowserSetRectangleBounds(&inner, cx, cy, cx + child->width, cy + child->height);
+        XRectangle *next = NULL;
+        int nextCount = 0;
+        for (int i = 0; i < count; i++) {
+            if (child->depth == window->depth &&
+                    BrowserIntersectRectangles(&remaining[i], &inner, &overlap)) {
+                overlap.x -= cx;
+                overlap.y -= cy;
+                BrowserPutVisibleImage(child, transfer, &overlap, originX + cx, originY + cy);
+            }
+            BrowserSubtractRectangle(&remaining[i], &outer, &next, &nextCount);
+        }
+        ckfree(remaining);
+        remaining = next;
+        count = nextCount;
+    }
+
+    if (count)
+        BrowserApplyGCClipAt(transfer->gc, window->id, -originX, -originY);
+    XImage *image = transfer->image;
+    for (int i = 0; i < count; i++) {
+        XRectangle *r = &remaining[i];
+        int sx = transfer->srcX + originX + r->x - transfer->destX;
+        int sy = transfer->srcY + originY + r->y - transfer->destY;
+        X11WasmJsPutImage(BrowserJsXId(window->id), image->data, BrowserImageDataLength(image),
+                sx, sy, r->x, r->y, r->width, r->height, image->bytes_per_line, image->bits_per_pixel);
+        BrowserMarkResourceDamage(window, r->x, r->y, r->width, r->height);
+    }
+    ckfree(remaining);
+}
+
+int
+BrowserCopyWithInferiors(Display *display, X11WasmResource *source, X11WasmResource *target,
+        GC gc, int sx, int sy, unsigned int width, unsigned int height, int dx, int dy,
+        unsigned long plane)
+{
+    if (!gc || gc->subwindow_mode != IncludeInferiors || (!source->firstChildPtr && !target->firstChildPtr))
+        return 0;
+    if (!BrowserNormalizeCopyArea(source, target, &sx, &sy, &width, &height, &dx, &dy))
+        return 1;
+
+    /* Snapshot before writing: source and destination can overlap, including
+     * when one window is a descendant of the other. */
+    XImage *image = BrowserReadDrawableImage(display, source, sx, sy, width, height,
+            plane ? plane : AllPlanes, plane ? XYPixmap : ZPixmap);
+    if (image) {
+        if (plane) image->format = XYBitmap;
+        XPutImage(display, target->id, gc, image, 0, 0, dx, dy, width, height);
+        XDestroyImage(image);
+        /* Subsequent exposure fills use the original destination clip. */
+        BrowserApplyGCClip(gc, target->id);
+    }
+    return 1;
+}
+
 int
 XPutImage(
     Display *display,
@@ -5440,15 +5532,19 @@ XPutImage(
     if (putImage == NULL) {
 	return Success;
     }
-    (void)X11WasmJsPutImage(BrowserJsXId(drawable),
-	    (putImage != NULL) ? putImage->data : NULL,
-	    BrowserImageDataLength(putImage), (putImage == image) ? srcX : 0,
-	    (putImage == image) ? srcY : 0, destX, destY, width, height,
-	    (putImage != NULL) ? putImage->bytes_per_line : 0,
-	    (putImage != NULL) ? putImage->bits_per_pixel : 0);
-    BrowserStorePixmapImage(resourcePtr, gc, putImage,
-	    (putImage == image) ? srcX : 0, (putImage == image) ? srcY : 0,
-	    destX, destY, width, height);
+    if (putImage != image)
+        srcX = srcY = 0;
+    if (gc && gc->subwindow_mode == IncludeInferiors && resourcePtr->firstChildPtr) {
+        BrowserImageTransfer transfer = { putImage, gc, srcX, srcY, destX, destY };
+        XRectangle region;
+        if (BrowserCopyTargetRectangle(resourcePtr, width, height, destX, destY, &region))
+            BrowserPutVisibleImage(resourcePtr, &transfer, &region, 0, 0);
+    } else {
+        (void)X11WasmJsPutImage(BrowserJsXId(drawable), putImage->data,
+                BrowserImageDataLength(putImage), srcX, srcY, destX, destY, width, height,
+                putImage->bytes_per_line, putImage->bits_per_pixel);
+        BrowserStorePixmapImage(resourcePtr, gc, putImage, srcX, srcY, destX, destY, width, height);
+    }
     if ((putImage != NULL) && (putImage != image)) {
 	(void)XDestroyImage(putImage);
     }

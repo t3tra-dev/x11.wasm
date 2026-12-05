@@ -414,6 +414,15 @@ test("XDrawPoints applies the parent clip and raster operation to the visible in
   expect(result).toBe(1);
 });
 
+test("XCopyArea snapshots overlapping inferiors and translates the parent clip", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const module = /** @type {Window & { Module?: { _X11WasmTestInferiorImageCopy?: () => number } }} */ (window).Module;
+    return module?._X11WasmTestInferiorImageCopy?.();
+  });
+  expect(result).toBe(1);
+});
+
 test("Xlib GC subwindow_mode clips visible child windows", async ({ page }) => {
   await waitForX11Runtime(page);
 

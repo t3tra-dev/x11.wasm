@@ -2971,6 +2971,37 @@ X11WasmTestInferiorPointClipping(void)
     return ok;
 }
 
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestInferiorImageCopy(void)
+{
+    Display *d = X11WasmGetDisplay(NULL);
+    Window parent = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, 8, 4, 0, 0, 0);
+    Window lower = XCreateSimpleWindow(d, parent, 2, 1, 4, 2, 0, 0, 0x11);
+    Window upper = XCreateSimpleWindow(d, parent, 3, 1, 2, 2, 0, 0, 0x22);
+    GC gc = XCreateGC(d, parent, 0, NULL);
+    XMapWindow(d, parent);
+    XMapWindow(d, lower);
+    XMapWindow(d, upper);
+    XSetSubwindowMode(d, gc, IncludeInferiors);
+    for (int x = 0; x < 8; ++x) {
+        XSetForeground(d, gc, x + 1);
+        XDrawPoint(d, parent, gc, x, 2);
+    }
+    XRectangle clip = { 0, 0, 3, 1 };
+    XSetClipRectangles(d, gc, 3, 2, &clip, 1, Unsorted);
+    XCopyArea(d, parent, parent, gc, 0, 2, 7, 1, 1, 2);
+    int ok = BrowserTestReadWindowPixel(d, lower, 0, 1) == 3 &&
+            BrowserTestReadWindowPixel(d, upper, 0, 1) == 3 &&
+            BrowserTestReadWindowPixel(d, upper, 1, 1) == 4 &&
+            BrowserTestReadWindowPixel(d, lower, 3, 1) == 5 &&
+            BrowserTestReadWindowPixel(d, parent, 6, 2) == 7;
+    XUnmapWindow(d, upper);
+    ok = ok && BrowserTestReadWindowPixel(d, lower, 1, 1) == 0x11;
+    XFreeGC(d, gc);
+    XDestroyWindow(d, parent);
+    return ok;
+}
+
 EMSCRIPTEN_KEEPALIVE unsigned int
 X11WasmTestSubwindowModeRendering(void)
 {
