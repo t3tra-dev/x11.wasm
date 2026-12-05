@@ -1061,9 +1061,10 @@ BrowserImageAddPixel(
 void
 BrowserInitGC(
     Display *display,
-    GC gc)
+    X11WasmGC *state)
 {
-    memset(gc, 0, sizeof(XGCValues));
+    GC gc = &state->values;
+    memset(state, 0, sizeof(*state));
     gc->function = GXcopy;
     gc->plane_mask = AllPlanes;
     gc->foreground = BlackPixel(display, DefaultScreen(display));
@@ -1087,6 +1088,13 @@ BrowserApplyGCValues(
     if (values == NULL) {
 	return;
     }
+    X11WasmGC *state = (X11WasmGC *)gc;
+    if (mask & GCTile)
+        BrowserReplacePixmapReference(&state->tile, X11WasmFindResource(values->tile));
+    if (mask & GCStipple)
+        BrowserReplacePixmapReference(&state->stipple, X11WasmFindResource(values->stipple));
+    if (mask & GCClipMask)
+        BrowserReplacePixmapReference(&state->clipMask, X11WasmFindResource(values->clip_mask));
 #define COPY_GC_FIELD(bit, field) \
     if (mask & (bit)) { gc->field = values->field; }
     COPY_GC_FIELD(GCFunction, function);
@@ -1188,9 +1196,14 @@ BrowserCopyGCComponents(
     GC dest,
     unsigned long mask)
 {
-    if ((src == NULL) || (dest == NULL)) {
+    if ((src == NULL) || (dest == NULL) || (src == dest)) {
 	return;
     }
+    X11WasmGC *from = (X11WasmGC *)src;
+    X11WasmGC *to = (X11WasmGC *)dest;
+    if (mask & GCTile) BrowserReplacePixmapReference(&to->tile, from->tile);
+    if (mask & GCStipple) BrowserReplacePixmapReference(&to->stipple, from->stipple);
+    if (mask & GCClipMask) BrowserReplacePixmapReference(&to->clipMask, from->clipMask);
     BrowserCopyGCValueFields(src, dest, mask);
 
     if (mask & GCClipMask) {

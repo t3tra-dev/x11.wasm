@@ -42,7 +42,7 @@ BrowserOpenConnection(const char *name)
             BrowserClearClientQueue(&x11wasm_primaryClient);
             BrowserDeleteGCClip(primary->screens->default_gc);
             BrowserDeleteGCDashes(primary->screens->default_gc);
-            BrowserInitGC(primary, primary->screens->default_gc);
+            BrowserInitGC(primary, &x11wasm_browserDisplay.defaultGC);
             x11wasm_browserDisplay.defaultGCContext = X11WasmAllocXId(primary);
         }
         primaryState = PrimaryOpen;
@@ -283,6 +283,8 @@ BrowserCloseConnection(BrowserClient *client)
     BrowserForgetClientGrabs(display);
     if (client != &x11wasm_primaryClient) {
         XFreeGC(display, DefaultGC(display, DefaultScreen(display)));
+    } else {
+        BrowserReleaseGCPixmaps(DefaultGC(display, DefaultScreen(display)));
     }
     RestoreSavedWindows(client);
     BrowserApplyCloseDownMode(client->id, client->closeMode);

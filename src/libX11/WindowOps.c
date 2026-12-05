@@ -3699,17 +3699,58 @@ XCreatePixmap(
     return (Pixmap)resourcePtr->id;
 }
 
+static void
+DestroyPixmap(X11WasmResource *pixmap)
+{
+    (void)X11WasmJsDestroyResource(BrowserJsXId(pixmap->id));
+    X11WasmDeleteResource(pixmap->id);
+}
+
+void
+BrowserReplacePixmapReference(X11WasmResource **slot, X11WasmResource *pixmap)
+{
+    X11WasmResource *previous = *slot;
+    if (previous == pixmap) return;
+    if (pixmap) pixmap->referenceCount++;
+    *slot = pixmap;
+    if (previous && --previous->referenceCount == 0 && previous->clientReleased)
+        DestroyPixmap(previous);
+}
+
+void
+BrowserReleaseGCPixmaps(GC gc)
+{
+    X11WasmGC *state = (X11WasmGC *)gc;
+    BrowserReplacePixmapReference(&state->tile, NULL);
+    BrowserReplacePixmapReference(&state->stipple, NULL);
+    BrowserReplacePixmapReference(&state->clipMask, NULL);
+}
+
+void
+BrowserFreePixmapResource(X11WasmResource *pixmap)
+{
+    if (!pixmap->referenceCount) {
+        DestroyPixmap(pixmap);
+        return;
+    }
+    /* A wire client may immediately allocate the same XID. Keep the old
+     * canvas under a server-only name until the last GC releases it. */
+    XID privateId = X11WasmAllocXId(NULL);
+    (void)X11WasmJsRenamePixmap(BrowserJsXId(pixmap->id), BrowserJsXId(privateId));
+    pixmap->id = privateId;
+    pixmap->clientReleased = 1;
+    pixmap->clientSerial = 0;
+    pixmap->temporary = pixmap->retained = 0;
+}
+
 int
 XFreePixmap(
     Display *display,
     Pixmap pixmap)
 {
-    if (BrowserPixmapResourceOrError(&display, pixmap,
-	    X11_WASM_XREQ_FREE_PIXMAP) == NULL) {
-	return Success;
-    }
-    (void)X11WasmJsDestroyResource(BrowserJsXId(pixmap));
-    X11WasmDeleteResource(pixmap);
+    X11WasmResource *resource = BrowserPixmapResourceOrError(&display, pixmap,
+            X11_WASM_XREQ_FREE_PIXMAP);
+    if (resource) BrowserFreePixmapResource(resource);
     return Success;
 }
 
@@ -3890,8 +3931,9 @@ XCreateGC(
 	    resourcePtr->depth, X11_WASM_XREQ_CREATE_GC)) {
 	return NULL;
     }
-    gc = (GC)ckalloc(sizeof(XGCValues));
-    BrowserInitGC(display, gc);
+    X11WasmGC *state = ckalloc(sizeof(*state));
+    BrowserInitGC(display, state);
+    gc = &state->values;
     BrowserApplyGCValues(gc, valueMask, values);
     gcontext = (GContext)X11WasmAllocXId(display);
     BrowserRegisterGC(display, gc, gcontext, resourcePtr->depth);
@@ -4177,47 +4219,24 @@ XSetTile(
     GC gc,
     Pixmap tile)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
-	return Success;
-    }
-    if (!BrowserValidateGCPixmapDepth(&display, tile, BrowserGCDepth(gc),
-	    X11_WASM_XREQ_CHANGE_GC, 0)) {
-	return Success;
-    }
-    gc->tile = tile;
-    return XNoOp(display);
+    XGCValues values = { .tile = tile };
+    return XChangeGC(display, gc, GCTile, &values);
 }
 
 int
-XSetStipple(
-    Display *display,
-    GC gc,
-    Pixmap stipple)
+XSetStipple(Display *display, GC gc, Pixmap stipple)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
-	return Success;
-    }
-    if (!BrowserValidateGCPixmapDepth(&display, stipple, 1U,
-	    X11_WASM_XREQ_CHANGE_GC, 0)) {
-	return Success;
-    }
-    gc->stipple = stipple;
-    return XNoOp(display);
+    XGCValues values = { .stipple = stipple };
+    return XChangeGC(display, gc, GCStipple, &values);
 }
 
-int XSetClipMask(Display *display, GC gc, Pixmap pixmap)
+int
+XSetClipMask(Display *display, GC gc, Pixmap pixmap)
 {
-    if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) == NULL) {
-	return Success;
-    }
-    if (!BrowserValidateGCPixmapDepth(&display, pixmap, 1U,
-	    X11_WASM_XREQ_CHANGE_GC, 1)) {
-	return Success;
-    }
-    gc->clip_mask = pixmap;
-    BrowserSetGCClip(gc, 0, NULL);
-    return XNoOp(display);
+    XGCValues values = { .clip_mask = pixmap };
+    return XChangeGC(display, gc, GCClipMask, &values);
 }
+
 int XSetClipOrigin(Display *display, GC gc, int x, int y)
 {
     if (BrowserGCOrError(&display, gc, X11_WASM_XREQ_CHANGE_GC) != NULL) {
@@ -4307,6 +4326,7 @@ XSetClipRectangles(
     }
     gc->clip_x_origin = clipXOrigin;
     gc->clip_y_origin = clipYOrigin;
+    BrowserReplacePixmapReference(&((X11WasmGC *)gc)->clipMask, NULL);
     gc->clip_mask = None;
     BrowserSetGCClipRects(gc, 1, rectangles, n);
     return XNoOp(display);
@@ -4326,6 +4346,7 @@ XSetRegion(
     }
     gc->clip_x_origin = 0;
     gc->clip_y_origin = 0;
+    BrowserReplacePixmapReference(&((X11WasmGC *)gc)->clipMask, NULL);
     gc->clip_mask = None;
     if ((regionPtr == NULL) || regionPtr->empty) {
 	BrowserSetGCClipRects(gc, 1, NULL, 0);

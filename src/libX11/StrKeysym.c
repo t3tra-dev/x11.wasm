@@ -566,7 +566,7 @@ BrowserGCDepth(
     X11WasmTrackedGC *gcPtr;
 
     BrowserInitDisplay();
-    if (gc == &x11wasm_browserDisplay.defaultGC) {
+    if (gc == &x11wasm_browserDisplay.defaultGC.values) {
 	return (unsigned int)DefaultDepth(&x11wasm_browserDisplay.display,
 		DefaultScreen(&x11wasm_browserDisplay.display));
     }
@@ -581,7 +581,7 @@ BrowserGCContext(
     X11WasmTrackedGC *gcPtr;
 
     BrowserInitDisplay();
-    if (gc == &x11wasm_browserDisplay.defaultGC) {
+    if (gc == &x11wasm_browserDisplay.defaultGC.values) {
 	return x11wasm_browserDisplay.defaultGCContext;
     }
     gcPtr = BrowserTrackedGC(gc);
@@ -637,6 +637,7 @@ BrowserDeleteRegisteredGC(
     if (!BrowserUnregisterGC(gc)) {
 	return 0;
     }
+    BrowserReleaseGCPixmaps(gc);
     BrowserDeleteGCClip(gc);
     BrowserDeleteGCDashes(gc);
     ckfree(gc);
@@ -651,7 +652,7 @@ BrowserIsKnownGC(
 	return 0;
     }
     BrowserInitDisplay();
-    if (gc == &x11wasm_browserDisplay.defaultGC) {
+    if (gc == &x11wasm_browserDisplay.defaultGC.values) {
 	return 1;
     }
     return BrowserTrackedGC(gc) != NULL;
