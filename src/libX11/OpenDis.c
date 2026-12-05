@@ -241,7 +241,6 @@ BrowserResolveKeyEventWindow(
     Window focusWindow = BrowserGetFocusWindow();
     Window target = None;
     Window grabWindow;
-    int grabOwnerEvents = 1;
 
     BrowserInitDisplay();
     if (BrowserWindowCanReceiveEvents(focusWindow)) {
@@ -256,16 +255,8 @@ BrowserResolveKeyEventWindow(
     }
 
     grabWindow = x11wasm_browserDisplay.keyboardGrabWindow;
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	grabOwnerEvents = x11wasm_browserDisplay.keyboardGrabOwnerEvents;
-    } else {
-	grabWindow = BrowserGetGrabWindow();
-	grabOwnerEvents = 1;
-    }
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	if (!grabOwnerEvents || !BrowserWindowInTree(target, grabWindow)) {
-	    target = grabWindow;
-	}
+    if (BrowserWindowCanReceiveEvents(grabWindow) && !x11wasm_browserDisplay.keyboardGrabOwnerEvents) {
+        target = grabWindow;
     }
     if (!BrowserWindowCanReceiveEvents(target)) {
 	target = BrowserResolveEventWindow(window);

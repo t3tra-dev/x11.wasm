@@ -1676,7 +1676,6 @@ BrowserResolvePinnedKeyEventWindow(
 {
     Window target;
     Window grabWindow;
-    int grabOwnerEvents = 1;
 
     if (!BrowserWindowCanReceiveEvents(window)) {
 	return BrowserResolveKeyEventWindow(window);
@@ -1684,16 +1683,8 @@ BrowserResolvePinnedKeyEventWindow(
     target = window;
 
     grabWindow = x11wasm_browserDisplay.keyboardGrabWindow;
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	grabOwnerEvents = x11wasm_browserDisplay.keyboardGrabOwnerEvents;
-    } else {
-	grabWindow = BrowserGetGrabWindow();
-	grabOwnerEvents = 1;
-    }
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	if (!grabOwnerEvents || !BrowserWindowInTree(target, grabWindow)) {
-	    target = grabWindow;
-	}
+    if (BrowserWindowCanReceiveEvents(grabWindow) && !x11wasm_browserDisplay.keyboardGrabOwnerEvents) {
+        target = grabWindow;
     }
     if (!BrowserWindowCanReceiveEvents(target)) {
 	target = BrowserResolveKeyEventWindow(window);
@@ -1767,9 +1758,8 @@ BrowserQueueKeyEventFieldsToTarget(
     }
     event.xkey.keycode = resolvedKeycode;
     event.xkey.same_screen = True;
-    Bool wasDown = testKey && BrowserKeycodeIsDown(resolvedKeycode, x11wasm_browserDisplay.keymap);
     BrowserUpdateKeymapState(resolvedKeycode, type == KeyPress);
-    if (testKey) BrowserApplyTestModifier(resolvedKeycode, type == KeyPress, wasDown);
+    if (testKey) BrowserApplyTestModifier(resolvedKeycode);
     forceTarget = BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
 	    && !x11wasm_browserDisplay.keyboardGrabOwnerEvents;
     deliveryTarget = forceTarget ? target
