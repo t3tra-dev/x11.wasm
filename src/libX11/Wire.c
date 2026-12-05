@@ -81,11 +81,10 @@ unsigned char *WirePacket(X11WasmWire *w, size_t n)
     return p;
 }
 
-unsigned char *WireReply(X11WasmWire *w, size_t extra)
+unsigned char *WireReplyBeforeEvents(X11WasmWire *w, size_t extra)
 {
     if (w->requestError || w->failed || extra > SIZE_MAX - 35)
         return NULL;
-    WireDrainEvents(w);
     extra = (extra + 3) & ~(size_t)3;
     unsigned char *p = WirePacket(w, 32 + extra);
     if (p) {
@@ -94,6 +93,12 @@ unsigned char *WireReply(X11WasmWire *w, size_t extra)
         WirePut32(w, p + 4, extra / 4);
     }
     return p;
+}
+
+unsigned char *WireReply(X11WasmWire *w, size_t extra)
+{
+    WireDrainEvents(w);
+    return WireReplyBeforeEvents(w, extra);
 }
 
 void WireError(X11WasmWire *w, int code, uint32_t value)

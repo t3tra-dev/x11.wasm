@@ -428,10 +428,18 @@ void WireXIState(X11WasmWire *w, const unsigned char *p, size_t n)
     case X_GetDeviceButtonMapping:
         GetButtonMapping(w, &device);
         break;
-    case X_SetDeviceButtonMapping:
-        if (WireTail(w, n, 8, p[5], 1))
-            WireXIStatus(w, XSetDeviceButtonMapping(w->display, &device, (unsigned char *)(p + 8), p[5]));
+    case X_SetDeviceButtonMapping: {
+        if (!WireTail(w, n, 8, p[5], 1))
+            return;
+        int status = XSetDeviceButtonMapping(w->display, &device, (unsigned char *)(p + 8), p[5]);
+        /* XI sends this status before the mapping notification it generated. */
+        unsigned char *reply = WireReplyBeforeEvents(w, 0);
+        if (reply) {
+            reply[1] = p[1];
+            reply[8] = status;
+        }
         break;
+    }
     case X_QueryDeviceState:
         QueryState(w, &device);
         break;

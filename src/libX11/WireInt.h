@@ -28,6 +28,7 @@ void WirePut32(const X11WasmWire *, unsigned char *, uint32_t);
 int WireAppend(WireBuffer *, const void *, size_t);
 unsigned char *WirePacket(X11WasmWire *, size_t);
 unsigned char *WireReply(X11WasmWire *, size_t);
+unsigned char *WireReplyBeforeEvents(X11WasmWire *, size_t);
 void WireError(X11WasmWire *, int, uint32_t);
 int WireEvent(X11WasmWire *, unsigned char *, XEvent *, int);
 int WireXIWriteEvent(X11WasmWire *, const XEvent *);
