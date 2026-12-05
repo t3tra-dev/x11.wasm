@@ -2268,6 +2268,7 @@ int BrowserResolveWindowColormap(
 int BrowserValidateWindowAttributeValues(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     unsigned long mask,
     XSetWindowAttributes *atts,
     unsigned char requestCode);
@@ -2279,6 +2280,7 @@ int BrowserValidateWindowEventMask(
 int BrowserValidateWindowPixmapAttribute(
     Display **displayPtr,
     unsigned int windowDepth,
+    int screen,
     Pixmap pixmap,
     unsigned char requestCode,
     int isBackground);

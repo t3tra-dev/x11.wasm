@@ -408,7 +408,7 @@ BrowserDrawableDepthsMatchOrError(
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
     if ((sourcePtr == NULL) || (targetPtr == NULL)
-	    || (sourcePtr->depth == targetPtr->depth)) {
+	    || (sourcePtr->depth == targetPtr->depth && sourcePtr->screen == targetPtr->screen)) {
 	return 1;
     }
     if (display == NULL) {
