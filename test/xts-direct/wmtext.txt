@@ -1,5 +1,4 @@
 # Xlib14 uses the suite C locale and its two XT_FONTSET BDF fonts.
-# XSetICFocus and XUnsetICFocus call variadic XGetICValues without its terminating NULL.
 Xlib14/XBaseFontNameListOfFontSet 1
 Xlib14/XCloseIM 1
 Xlib14/XContextDependentDrawing 1
@@ -16,9 +15,12 @@ Xlib14/XIMOfIC 1
 Xlib14/XLocaleOfFontSet 1
 Xlib14/XLocaleOfIM 1
 Xlib14/XOpenIM 1
+# TP 1 checks for errors from XSetICFocus with its optional focus-window check disabled.
+Xlib14/XSetICFocus 1
 Xlib14/XSetICValues 1 2 3 4
 Xlib14/XSetLocaleModifiers 1
 Xlib14/XSupportsLocale 1
+# XUnsetICFocus skips the call without XMODIFIERS, and otherwise passes an uninitialized XIC.
 Xlib14/XVaCreateNestedList 1 2 3 4
 Xlib14/XmbDrawImageString 1
 Xlib14/XmbDrawString 1
