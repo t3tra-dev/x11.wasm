@@ -384,14 +384,15 @@ BrowserDrawableResourceOrError(
     resourcePtr = X11WasmFindResource(drawable);
     if ((resourcePtr == NULL)
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))
-	    || ((resourcePtr->type == X11_WASM_RESOURCE_WINDOW)
-		    && (resourcePtr->c_class == InputOnly)
-                    && requestCode != X11_WASM_XREQ_GET_GEOMETRY
-                    && requestCode != X11_WASM_XREQ_CREATE_PIXMAP)) {
+		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))) {
 	(void)BrowserReportXError(display, BadDrawable, (XID)drawable,
 		requestCode, 0);
 	return NULL;
+    }
+    if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW && resourcePtr->c_class == InputOnly &&
+            requestCode != X11_WASM_XREQ_GET_GEOMETRY && requestCode != X11_WASM_XREQ_CREATE_PIXMAP) {
+        (void)BrowserReportXError(display, BadMatch, drawable, requestCode, 0);
+        return NULL;
     }
     return resourcePtr;
 }
