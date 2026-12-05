@@ -10461,6 +10461,9 @@ X11WasmTestXlibApis(void)
 		    || !BrowserQueueKeyEventFields(KeyRelease,
 			    x11wasm_browserDisplay.rootWindow, passiveGrabKeycode, XK_a,
 			    ShiftMask, 7, 9, 1211, 0)
+		    || !x11wasm_browserDisplay.keyboardGrabPassive
+		    || (XAllowEvents(&x11wasm_browserDisplay.display, AsyncKeyboard,
+			    CurrentTime) != Success)
 		    || (x11wasm_browserDisplay.keyboardGrabWindow != None)
 		    || x11wasm_browserDisplay.keyboardGrabPassive
 		    || (XUngrabKey(&x11wasm_browserDisplay.display, passiveGrabKeycode,

@@ -583,12 +583,17 @@ typedef struct {
     int rootX, rootY;
     Time time;
     KeySym keysym;
-    int ime, pinned;
+    int ime, pinned, testKey;
 } BrowserGrabInput;
 int BrowserHoldGrabInput(BrowserGrabDevice, const BrowserGrabInput *);
 void BrowserGrabInputDelivered(BrowserGrabDevice, const BrowserGrabInput *, int);
 void BrowserResetGrabStep(BrowserGrabDevice);
+int BrowserQueueTestKeyInput(int, Window, KeyCode, int, int, Time);
 void BrowserResumeGrabbedInput(void);
+void BrowserHoldInputProcessing(void);
+void BrowserReleaseInputProcessing(void);
+int BrowserCoreFrozenBy(Display *, int keyboard);
+void BrowserCoreThawForXI(Display *, int pointer, int keyboard);
 void BrowserAllowGrabbedInput(Display *, int);
 int BrowserReplaySkipsGrab(Window);
 void BrowserDeactivateKeyboardGrab(void);
