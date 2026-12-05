@@ -30,6 +30,8 @@ unsigned char *WirePacket(X11WasmWire *, size_t);
 unsigned char *WireReply(X11WasmWire *, size_t);
 void WireError(X11WasmWire *, int, uint32_t);
 int WireEvent(X11WasmWire *, unsigned char *, XEvent *, int);
+int WireXIWriteEvent(X11WasmWire *, const XEvent *);
+void WireXISendEvent(X11WasmWire *, const unsigned char *, size_t);
 void WireDrainEvents(X11WasmWire *);
 void WireDispatch(X11WasmWire *, const unsigned char *, size_t);
 int WireNewID(X11WasmWire *, uint32_t);
