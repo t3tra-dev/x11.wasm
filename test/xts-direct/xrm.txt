@@ -1,9 +1,17 @@
+# All A and C purposes. Upstream returns TET_UNTESTED for the 18 B and 4 D purposes.
 Xlib16/XResourceManagerString 1 2
+Xlib16/XScreenResourceString 1
+Xlib16/XrmCombineDatabase 1 2 3 4
+Xlib16/XrmCombineFileDatabase 1 2 3 4
+Xlib16/XrmEnumerateDatabase 1 2 3
+Xlib16/XrmGetDatabase 1 2
 Xlib16/XrmGetFileDatabase 1 2 3
 Xlib16/XrmGetResource 1 2
 Xlib16/XrmGetStringDatabase 1 2
+Xlib16/XrmLocaleOfDatabase 1
 Xlib16/XrmMergeDatabases 1 3 4
 Xlib16/XrmParseCommand 1 2 3 4 5 6 7 8 9 11 12
+Xlib16/XrmPermStringToQuark 1
 Xlib16/XrmPutFileDatabase 1 2
 Xlib16/XrmPutLineResource 1 2 3 4 5 6 7 8
 Xlib16/XrmPutResource 1 2 3
@@ -14,6 +22,7 @@ Xlib16/XrmQGetSearchResource 1 2
 Xlib16/XrmQPutResource 1 2 3
 Xlib16/XrmQPutStringResource 1 2 3
 Xlib16/XrmQuarkToString 1 2 3
+Xlib16/XrmSetDatabase 1 2
 Xlib16/XrmStringToBindingQuarkList 1 2 3 4 5
 Xlib16/XrmStringToQuark 1 2
 Xlib16/XrmStringToQuarkList 1 2 3

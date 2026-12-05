@@ -115,7 +115,10 @@ def main():
     archive = out / "xts-helpers.a"
     archive.unlink(missing_ok=True)
     run(["emar", "rcs", archive, *objects], env=env)
-    preamble = (upstream / "lib/mc/mcinclude.mc").read_text().strip()
+    preambles = {
+        (upstream / "lib/mc" / name).read_text().strip(): header
+        for name, header in [("mcinclude.mc", "harness.h"), ("mcxcinc.mc", "r5-harness.h")]
+    }
 
     # Build the XTS font index from the upstream BDF files.
     fonts = sorted((upstream / "fonts").glob("*.bdf"))
@@ -145,9 +148,11 @@ def main():
         refs = generated_purposes(program)
         if sorted(refs) != sorted(selected):
             raise ValueError(f"{name}: generated purposes {refs}, expected {selected}")
-        if program.count(preamble) != 1:
+        found = [(preamble, header) for preamble, header in preambles.items() if preamble in program]
+        if len(found) != 1 or program.count(found[0][0]) != 1:
             raise ValueError(f"{name}: unrecognized XTS header preamble")
-        program = program.replace(preamble, '#include "harness.h"')
+        preamble, header = found[0]
+        program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
         if (cases / category_header).exists():
             program, n = re.subn(r"(?m)^#define T_\w+[^\n]*",
