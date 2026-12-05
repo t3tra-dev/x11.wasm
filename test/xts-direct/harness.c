@@ -92,6 +92,14 @@ void delete(const char *format, ...)
     deleted = 1;
 }
 
+void notinuse(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    diagnostic(TET_NOTINUSE, format, args);
+    va_end(args);
+}
+
 void untested(const char *format, ...)
 {
     va_list args;

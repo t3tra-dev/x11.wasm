@@ -46,6 +46,7 @@ void pfcount(int, int);
 void delete(const char *, ...);
 int isdeleted(void);
 int atov(char *);
+void notinuse(const char *, ...);
 void untested(const char *, ...);
 void unsupported(const char *, ...);
 void _startcall(Display *);
