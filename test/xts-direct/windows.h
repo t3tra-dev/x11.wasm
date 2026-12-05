@@ -4,7 +4,17 @@
 #include "visual.h"
 
 /* Fixture implementations are linked from the pinned XTS sources. */
-struct buildtree;
+struct buildtree {
+    char *name, *pname;
+    Window wid;
+    struct buildtree *parent;
+    unsigned long uflags, opts;
+    int num, x, y;
+    unsigned int width, height, borderwidth;
+};
+struct valname { int val; const char *name; };
+struct buildtree *btwtobtp(struct buildtree *, Window);
+struct buildtree *btntobtp(struct buildtree *, const char *);
 struct buildtree *buildtree(Display *, Window, const char **, int);
 Window btntow(struct buildtree *, const char *);
 union regtypes;
