@@ -273,6 +273,9 @@ int WireEvent(X11WasmWire *w, unsigned char *p, XEvent *e, int encode)
         } else
             return 0;
         break;
+    case X11_WASM_SHAPE_EVENT_BASE:
+        WireShapeEvent(w, p, e, encode);
+        break;
     case MappingNotify:
         BYTE_AT(4, xmapping.request);
         BYTE_AT(5, xmapping.first_keycode);

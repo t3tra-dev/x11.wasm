@@ -16,6 +16,7 @@ x11wasm_objs = $
   $x11wasm_builddir/WireColors.o $
   $x11wasm_builddir/WireFonts.o $
   $x11wasm_builddir/WireGraphics.o $
+  $x11wasm_builddir/WireShape.o $
   $x11wasm_builddir/Connection.o $
   $x11wasm_builddir/XlibInt.o $
   $x11wasm_builddir/Context.o $
@@ -99,6 +100,7 @@ build $x11wasm_xlib_objects: phony $
   $x11wasm_builddir/WireColors.o $
   $x11wasm_builddir/WireFonts.o $
   $x11wasm_builddir/WireGraphics.o $
+  $x11wasm_builddir/WireShape.o $
   $x11wasm_builddir/Connection.o $
   $x11wasm_builddir/XlibInt.o $
   $x11wasm_builddir/Context.o $
@@ -165,6 +167,7 @@ build $x11wasm_builddir/WireControl.o: x11wasm_compile_c $x11wasm_root/src/libX1
 build $x11wasm_builddir/WireColors.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireColors.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireFonts.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireFonts.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireGraphics.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireGraphics.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireShape.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireShape.c | $x11wasm_xlib_common_deps $x11wasm_root/include/X11/extensions/shape.h $x11wasm_root/include/X11/extensions/shapeproto.h $x11wasm_root/include/X11/extensions/shapeconst.h
 build $x11wasm_builddir/Connection.o: x11wasm_compile_c $x11wasm_root/src/libX11/Connection.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/XlibInt.o: x11wasm_compile_c $x11wasm_root/src/libX11/XlibInt.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Context.o: x11wasm_compile_c $x11wasm_root/src/libX11/Context.c | $x11wasm_xlib_common_deps

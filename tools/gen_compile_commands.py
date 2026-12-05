@@ -17,6 +17,7 @@ XLIB_SOURCES = [
     "WireColors.c",
     "WireFonts.c",
     "WireGraphics.c",
+    "WireShape.c",
     "Connection.c",
     "XlibInt.c",
     "StrKeysym.c",

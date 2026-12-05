@@ -48,5 +48,7 @@ int WireValues(X11WasmWire *, const unsigned char *, size_t, size_t, uint32_t, u
 void WireFonts(X11WasmWire *, const unsigned char *, size_t);
 void WireColors(X11WasmWire *, const unsigned char *, size_t);
 void WireControl(X11WasmWire *, const unsigned char *, size_t);
+void WireShape(X11WasmWire *, const unsigned char *, size_t);
+void WireShapeEvent(X11WasmWire *, unsigned char *, XEvent *, int);
 void WireGraphics(X11WasmWire *, const unsigned char *, size_t);
 #endif

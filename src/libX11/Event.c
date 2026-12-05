@@ -647,7 +647,8 @@ XSendEvent(
 	return False;
     }
     if (((event->type < KeyPress) || (event->type >= LASTEvent))
-	    && (event->type != X11_WASM_BROWSER_WHEEL_EVENT)) {
+	    && (event->type != X11_WASM_BROWSER_WHEEL_EVENT)
+            && (event->type != X11_WASM_SHAPE_EVENT_BASE)) {
 	if (display == NULL) {
 	    display = X11WasmGetDisplay(NULL);
 	}
