@@ -5,6 +5,7 @@ Xproto/pAllowEvents 1
 Xproto/pBell 1
 Xproto/pChangeActivePointerGrab 1
 Xproto/pChangeGC 1
+Xproto/pChangeHosts 1
 Xproto/pChangeKeyboardControl 1
 Xproto/pChangeKeyboardMapping 1
 Xproto/pChangePointerControl 1
@@ -59,6 +60,7 @@ Xproto/pImageText16 1
 Xproto/pImageText8 1
 Xproto/pInstallColormap 1
 Xproto/pInternAtom 1
+Xproto/pKillClient 1
 Xproto/pListExtensions 1
 Xproto/pListFonts 1
 Xproto/pListFontsWithInfo 1
@@ -93,6 +95,7 @@ Xproto/pRecolorCursor 1
 Xproto/pReparentWindow 1
 Xproto/pRotateProperties 1
 Xproto/pSendEvent 1
+Xproto/pSetAccessControl 1
 Xproto/pSetClipRectangles 1
 Xproto/pSetCloseDownMode 1
 Xproto/pSetDashes 1
@@ -102,6 +105,8 @@ Xproto/pSetModifierMapping 1
 Xproto/pSetPointerMapping 1
 Xproto/pSetScreenSaver 1
 Xproto/pSetSelectionOwner 1
+Xproto/pStoreColors 2
+Xproto/pStoreNamedColor 2
 Xproto/pTranslateCoords 1
 Xproto/pUngrabButton 1
 Xproto/pUngrabKey 1
