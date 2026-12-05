@@ -2,10 +2,12 @@ Xlib9/XFreeFont 1
 Xlib9/XGetFontProperty 1 2
 Xlib9/XListFonts 1 2 3 4 5 6
 Xlib9/XListFontsWithInfo 1 2 3 4 5 6
+Xlib9/XLoadFont 1 2 3 4
 Xlib9/XLoadQueryFont 1 2 3 4
 Xlib9/XQueryFont 1 2 3
 Xlib9/XQueryTextExtents 1 2 12
 Xlib9/XQueryTextExtents16 1 2 13
+Xlib9/XSetFontPath 1 2 4
 Xlib9/XTextExtents 1
 Xlib9/XTextExtents16 1
 Xlib9/XTextWidth 1

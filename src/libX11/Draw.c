@@ -1,6 +1,7 @@
 #include "XlibInt.h"
 #include <math.h>
 #include <float.h>
+#include <sys/stat.h>
 
 #define BROWSER_COLOR_CHANNEL_BITS 8U
 #define BROWSER_COLOR_RED_SHIFT 16U
@@ -2215,6 +2216,63 @@ BrowserFontXLFDForFamily(
     return BrowserDupString(buffer);
 }
 
+/* Store the Canvas style with the client font information so its metrics
+ * remain usable after a GC changes fonts or the original font XID is closed. */
+typedef struct {
+    XExtData extension;
+    int pixels;
+    char family[];
+} BrowserCanvasFont;
+
+static int
+FreeCanvasFontData(XExtData *extension)
+{
+    /* The family is stored in the extension node itself. */
+    (void)extension;
+    return 0;
+}
+
+static const BrowserCanvasFont *
+CanvasFontInfo(const XFontStruct *font)
+{
+    for (XExtData *ext = font ? font->ext_data : NULL; ext; ext = ext->next) {
+        if (ext->free_private == FreeCanvasFontData) return (const BrowserCanvasFont *)ext;
+    }
+    return NULL;
+}
+
+static int
+BrowserCanvasTextWidth(int pixels, const char *family, int fallbackCharWidth,
+        const char *utf8, int length)
+{
+    if (!utf8 || length <= 0) return 0;
+    int measured = X11WasmJsMeasureText(pixels, family, utf8, length);
+    if (measured >= 0) return measured;
+    int width = fallbackCharWidth > 0 ? fallbackCharWidth : 8;
+    return length > INT_MAX / width ? INT_MAX : length * width;
+}
+
+int
+BrowserFontResourceTextWidth(X11WasmResource *resource, int fallbackCharWidth,
+        const char *utf8, int length)
+{
+    int pixels = 14;
+    const char *family = "sans-serif";
+    if (resource && resource->type == X11_WASM_RESOURCE_FONT) {
+        if (resource->fontPixelSize > 0) pixels = resource->fontPixelSize;
+        if (resource->fontFamily) family = resource->fontFamily;
+    }
+    return BrowserCanvasTextWidth(pixels, family, fallbackCharWidth, utf8, length);
+}
+
+int
+BrowserFontTextWidth(const XFontStruct *font, const char *utf8, int length)
+{
+    const BrowserCanvasFont *canvas = CanvasFontInfo(font);
+    return BrowserCanvasTextWidth(canvas ? canvas->pixels : 14,
+            canvas ? canvas->family : "sans-serif", BrowserFontCharWidth(font), utf8, length);
+}
+
 static XFontStruct *
 BrowserAllocFontStruct(
     Display *display,
@@ -2236,6 +2294,12 @@ BrowserAllocFontStruct(
 
     BrowserFontMetricsForPixelSize(pixelSize, &charWidth, &ascent, &descent);
     memset(fontPtr, 0, sizeof(XFontStruct));
+    size_t familyBytes = strlen(familyName) + 1;
+    BrowserCanvasFont *canvas = ckalloc(sizeof(*canvas) + familyBytes);
+    canvas->extension = (XExtData){ .number = -1, .free_private = FreeCanvasFontData };
+    canvas->pixels = pixelSize;
+    memcpy(canvas->family, familyName, familyBytes);
+    fontPtr->ext_data = &canvas->extension;
     fontPtr->fid = fid;
     fontPtr->direction = FontLeftToRight;
     fontPtr->min_char_or_byte2 = 0;
@@ -2313,16 +2377,7 @@ static void
 BrowserFreeFontStruct(
     XFontStruct *fontPtr)
 {
-    if (fontPtr == NULL) {
-	return;
-    }
-    if (fontPtr->properties != NULL) {
-	ckfree(fontPtr->properties);
-    }
-    if (fontPtr->per_char != NULL) {
-	ckfree(fontPtr->per_char);
-    }
-    ckfree(fontPtr);
+    XFreeFontInfo(NULL, fontPtr, 1);
 }
 
 static const char *const browserDefaultFontPath[] = {
@@ -2367,11 +2422,20 @@ BrowserClearFontPath(void)
 }
 
 static int
+BrowserIsSystemFontDirectory(const char *path)
+{
+    if (!path) return 0;
+    size_t len = strlen(browserDefaultFontPath[0]);
+    return !strncmp(path, browserDefaultFontPath[0], len) &&
+            path[len + strspn(path + len, "/")] == '\0';
+}
+
+static int
 BrowserHasSystemFontPath(void)
 {
     if (!x11wasm_browserDisplay.fontPathSet) return 1;
     for (int i = 0; i < x11wasm_browserDisplay.fontPathCount; ++i) {
-        if (!strcmp(x11wasm_browserDisplay.fontPath[i], browserDefaultFontPath[0]))
+        if (BrowserIsSystemFontDirectory(x11wasm_browserDisplay.fontPath[i]))
             return 1;
     }
     return 0;
@@ -2652,6 +2716,14 @@ XFreeFontInfo(
     if (freeInfo != NULL) {
 	if (actualCount > 0) {
 	    for (i = 0; i < actualCount; i++) {
+                XExtData *ext = freeInfo[i].ext_data;
+                while (ext) {
+                    XExtData *next = ext->next;
+                    if (ext->free_private) ext->free_private(ext);
+                    else ckfree(ext->private_data);
+                    ckfree(ext);
+                    ext = next;
+                }
 		if (freeInfo[i].properties != NULL) {
 		    ckfree(freeInfo[i].properties);
 		}
@@ -2708,7 +2780,9 @@ XSetFontPath(
 	return Success;
     }
     for (i = 0; i < ndirs; i++) {
-	if (directories[i] == NULL) {
+	struct stat info;
+        if (!directories[i] || (!BrowserIsSystemFontDirectory(directories[i]) &&
+                (stat(directories[i], &info) != 0 || !S_ISDIR(info.st_mode)))) {
 	    (void)BrowserValueOrError(&display, i, 0,
 		    X11_WASM_XREQ_SET_FONT_PATH);
 	    return Success;
@@ -2750,18 +2824,6 @@ XGetFontProperty(
 	    return True;
 	}
     }
-    if (atom == XA_UNDERLINE_POSITION) {
-	*valueReturn = (unsigned long)BrowserFontUnderlinePosition(font);
-	return True;
-    }
-    if (atom == XA_UNDERLINE_THICKNESS) {
-	*valueReturn = (unsigned long)BrowserFontUnderlineThickness(font);
-	return True;
-    }
-    if ((atom == XA_FONT) || (atom == XA_FONT_NAME)) {
-	*valueReturn = font->fid;
-	return True;
-    }
     return False;
 }
 
@@ -2772,32 +2834,13 @@ X11WasmTextRunWidths(
     int numBytes,
     int *widths)
 {
-    X11WasmResource *resourcePtr;
-
-    if ((font == NULL) || (source == NULL) || (numBytes < 0)
-	    || (widths == NULL)) {
-	return -1;
-    }
-    resourcePtr = X11WasmFindResource(font->fid);
-    if ((resourcePtr == NULL) || (resourcePtr->type != X11_WASM_RESOURCE_FONT)) {
-	return -1;
-    }
-    return X11WasmJsTextRunWidths(resourcePtr->fontPixelSize,
-	    resourcePtr->fontFamily, source, numBytes, widths);
+    const BrowserCanvasFont *canvas = CanvasFontInfo(font);
+    if (!canvas || !source || numBytes < 0 || !widths) return -1;
+    return X11WasmJsTextRunWidths(canvas->pixels, canvas->family, source, numBytes, widths);
 }
 
 /* A browser font is shaped using Canvas. Xlib callers may also supply their
  * own XFontStruct, whose character table is authoritative without a server. */
-static int
-BrowserUseFontTable(const XFontStruct *font)
-{
-    XID id = None;
-    if (!font) return 0;
-    if (font->fid == None) return 1;
-    X11WasmResource *resource = BrowserFontableResourceOrError(NULL, font->fid, 0, &id);
-    return id == None || (resource && resource->bdfMetrics);
-}
-
 static const XCharStruct *
 BrowserCharMetrics(const XFontStruct *font, unsigned code)
 {
@@ -2866,7 +2909,7 @@ XTextWidth(
     int utf8Length;
     int width;
 
-    if (BrowserUseFontTable(font))
+    if (font && !CanvasFontInfo(font))
         return BrowserMeasureCoreText(font, string, NULL, count, NULL, NULL, NULL, NULL);
     utf8 = BrowserUtf8FromLatin1OrUnicodeEscapes(string, count, &utf8Length);
     if (utf8 == NULL) {
@@ -2887,7 +2930,7 @@ XTextWidth16(
     int length;
     int width;
 
-    if (BrowserUseFontTable(font))
+    if (font && !CanvasFontInfo(font))
         return BrowserMeasureCoreText(font, NULL, string, count, NULL, NULL, NULL, NULL);
     utf8 = BrowserUtf8FromXChar2bString(string, count, &length);
     if (utf8 == NULL) {
@@ -2937,7 +2980,7 @@ XTextExtents(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
-    if (BrowserUseFontTable(font)) {
+    if (font && !CanvasFontInfo(font)) {
         BrowserMeasureCoreText(font, string, NULL, nchars, directionReturn, fontAscentReturn,
                 fontDescentReturn, overallReturn);
         return Success;
@@ -2961,7 +3004,7 @@ XTextExtents16(
     int *fontDescentReturn,
     XCharStruct *overallReturn)
 {
-    if (BrowserUseFontTable(font)) {
+    if (font && !CanvasFontInfo(font)) {
         BrowserMeasureCoreText(font, NULL, string, nchars, directionReturn, fontAscentReturn,
                 fontDescentReturn, overallReturn);
         return Success;

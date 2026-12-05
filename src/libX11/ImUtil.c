@@ -2,49 +2,6 @@
 #include "XlibInt.h"
 
 int
-BrowserFontResourceTextWidth(
-    X11WasmResource *resourcePtr,
-    int fallbackCharWidth,
-    const char *utf8,
-    int length)
-{
-    int pixelSize = 14;
-    const char *family = "sans-serif";
-    int fallback;
-    int measured;
-
-    if ((utf8 == NULL) || (length <= 0)) {
-	return 0;
-    }
-    fallback = length * ((fallbackCharWidth > 0) ? fallbackCharWidth : 8);
-    if ((resourcePtr != NULL) && (resourcePtr->type == X11_WASM_RESOURCE_FONT)) {
-	if (resourcePtr->fontPixelSize > 0) {
-	    pixelSize = resourcePtr->fontPixelSize;
-	}
-	if (resourcePtr->fontFamily != NULL) {
-	    family = resourcePtr->fontFamily;
-	}
-    }
-    measured = X11WasmJsMeasureText(pixelSize, family, utf8, length);
-    return (measured >= 0) ? measured : fallback;
-}
-
-int
-BrowserFontTextWidth(
-    const XFontStruct *fontPtr,
-    const char *utf8,
-    int length)
-{
-    X11WasmResource *resourcePtr = NULL;
-
-    if (fontPtr != NULL) {
-	resourcePtr = X11WasmFindResource(fontPtr->fid);
-    }
-    return BrowserFontResourceTextWidth(resourcePtr, BrowserFontCharWidth(fontPtr),
-	    utf8, length);
-}
-
-int
 BrowserImageDataLength(
     XImage *image)
 {

@@ -244,7 +244,7 @@ def main():
             image = upstream / group / test / f"a{number}.dat"
             if image.is_file():
                 assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
-        if re.search(r"=\s*font(?:focus)?startup\s*;|\b(?:tp)?fontstartup\s*\(", program):
+        if test == "XSetFontPath" or re.search(r"=\s*font(?:focus)?startup\s*;|\b(?:tp)?fontstartup\s*\(", program):
             if not fonts:
                 raise ValueError(f"{name}: missing XTS BDF fonts")
             for asset in [font_dir, *fonts]:

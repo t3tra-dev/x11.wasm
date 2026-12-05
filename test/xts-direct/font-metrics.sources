@@ -7,3 +7,7 @@ checkfont.c
 ../../fonts/xtfont4.c
 ../../fonts/xtfont5.c
 ../../fonts/xtfont6.c
+savimage.c
+regid.c
+dumpimage.c
+outfile.c

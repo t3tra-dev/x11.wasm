@@ -5194,7 +5194,7 @@ X11WasmTestXlibApis(void)
     int fontPathCount = -1;
     char *customFontPath[2] = {
 	(char *)"/browser/fonts",
-	(char *)"/browser/custom"
+	(char *)"/tmp"
     };
     XFontSet fontSet = NULL;
     char **missingCharsets = NULL;
@@ -9880,6 +9880,15 @@ X11WasmTestXlibApis(void)
 	    || (XTextWidth(queryFontInfo, latin1Text, 4) != latin1TextWidth)) {
 	goto cleanup;
     }
+    /* Local XFontStruct metrics take precedence even if its fid is live. */
+    XFontStruct clientMetrics = {
+        .fid = queryFontStruct->fid, .min_char_or_byte2 = 'A', .max_char_or_byte2 = 'A',
+        .min_bounds = { .width = -3, .lbearing = -5, .rbearing = 1 }
+    };
+    XCharStruct clientExtents;
+    XTextExtents(&clientMetrics, "AA", 2, NULL, NULL, NULL, &clientExtents);
+    if (clientExtents.width != -6 || clientExtents.lbearing != -8 || clientExtents.rbearing != 1)
+        goto cleanup;
     XFreeFontInfo(NULL, queryFontInfo, 1);
     queryFontInfo = NULL;
     if (XQueryTextExtents(&x11wasm_browserDisplay.display, queryFontStruct->fid,
