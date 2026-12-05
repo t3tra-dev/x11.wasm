@@ -394,3 +394,58 @@ for (const littleEndian of [true, false]) {
       cells: [1, 66, 64, 2, 256, 255], errors: [[0, 11, 85], [0, 15, 85]] });
   });
 }
+
+test("an indexed wire window reports its visual and returns the original ZPixmap indices", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const server = await createX11Server();
+    const client = server.openConnection();
+    const read = () => {
+      const data = new Uint8Array(client.pending);
+      client.readInto(data);
+      return new DataView(data.buffer);
+    };
+    const send = (opcode, detail, ...words) => {
+      const bytes = new Uint8Array(4 + words.length * 4);
+      const view = new DataView(bytes.buffer);
+      bytes[0] = opcode;
+      bytes[1] = detail;
+      view.setUint16(2, bytes.length / 4, true);
+      words.forEach((word, i) => view.setUint32(4 + i * 4, word, true));
+      client.write(bytes);
+    };
+    const setupRequest = new Uint8Array(12);
+    setupRequest[0] = 108;
+    setupRequest[2] = 11;
+    client.write(setupRequest);
+    const setup = read();
+    const base = setup.getUint32(12, true);
+    const screen = 40 + ((setup.getUint16(24, true) + 3) & ~3) + 8 * setup.getUint8(29);
+    const root = setup.getUint32(screen, true);
+    let visual = 0, position = screen + 40;
+    for (let i = 0; i < setup.getUint8(screen + 39); i++) {
+      const depth = setup.getUint8(position);
+      const count = setup.getUint16(position + 2, true);
+      position += 8;
+      for (let j = 0; j < count; j++, position += 24) {
+        if (depth === 8 && setup.getUint8(position + 4) === 3)
+          visual = setup.getUint32(position, true); // PseudoColor
+      }
+    }
+    if (!visual) throw new Error("Setup did not advertise an 8-bit PseudoColor visual");
+    const map = base + 1, windowId = base + 2, gc = base + 3;
+    send(78, 1, map, root, visual); // CreateColormap AllocAll
+    send(1, 8, windowId, root, 0, 2 | (1 << 16), 1 << 16, visual,
+         (1 << 3) | (1 << 13), 0, map); // CreateWindow with border pixel and colormap
+    send(8, 0, windowId); // MapWindow
+    send(55, 0, gc, windowId, 0); // CreateGC
+    send(72, 2, windowId, gc, 2 | (1 << 16), 0, 8 << 8, 0xf227); // PutImage ZPixmap
+    send(73, 2, windowId, 0, 2 | (1 << 16), 0xffffffff); // GetImage
+    const reply = read();
+    client.close();
+    return [reply.getUint8(0), reply.getUint8(1), reply.getUint32(8, true) === visual,
+            reply.getUint8(32), reply.getUint8(33)];
+  });
+  expect(result).toEqual([1, 8, true, 0x27, 0xf2]);
+});
