@@ -75,6 +75,20 @@ def generated_purposes(program):
     return list(map(int, re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)))
 
 
+def full_xi_plan(mc, upstream, groups, out):
+    """Generate every original XI purpose for an exploratory coverage run."""
+    plan = []
+    with TemporaryDirectory(dir=out) as temp:
+        generated = Path(temp) / "complete.c"
+        for group in groups:
+            for source in sorted((upstream / group).glob("*.m")):
+                run([mc, "-o", generated, source], cwd=temp)
+                plan.append(dict(name=f"{group}/{source.stem}", category=group.lower(),
+                                 purposes=generated_purposes(generated.read_text()),
+                                 script=f"{group}-{source.stem}.js"))
+    return plan
+
+
 def write_inventory(mc, upstream, plan, out, *, all_chapters):
     """Count unique upstream purposes. Function and macro variants may share a purpose."""
     selection = {}
@@ -145,10 +159,12 @@ def build_xproto_helpers(upstream, cases, out, flags, env, *, xinput=False):
     return archive
 
 
-def build_xi_helpers(upstream, out, flags, env):
+def build_xi_helpers(upstream, out, flags, env, *, client_tests):
     """Build upstream XI device discovery, event generation and diagnostic helpers."""
-    names = ("bitcount buildtree checkevent crechild devcntl events extenavail gettime "
-             "lookupname makecolmap nextvinf pointer regid startup winh XInput XTestExt").split()
+    names = ["lookupname", "startup", "XInput"]
+    if client_tests:
+        names.extend(("bitcount buildtree checkevent crechild devcntl events extenavail gettime "
+                      "makecolmap nextvinf pointer regid winh XTestExt").split())
     flags = [*flags, "-DINPUTEXTENSION", "-DXTESTEXTENSION", "-D_PIX_VAL_"]
     objects = []
     for name in [*names, "xi"]:
@@ -175,7 +191,10 @@ def build_xi_helpers(upstream, out, flags, env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xts-src", type=Path, required=True)
-    parser.add_argument("--category", action="append")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--category", action="append")
+    selection.add_argument("--xi-suite", choices=("XI", "XIproto"), action="append",
+                           help="run every upstream purpose, including unselected cases")
     parser.add_argument("--cases-dir", type=Path, default=HARNESS)
     parser.add_argument("--library-dir", type=Path, default=ROOT / "build/emscripten")
     parser.add_argument("--output", type=Path, default=ROOT / "build/xts-direct")
@@ -188,9 +207,13 @@ def main():
     plan_file.unlink(missing_ok=True)
     manifests = ([cases / (cat + ".txt") for cat in args.category] if args.category
                  else sorted(cases.glob("*.txt")))
-    plan = read_plan(manifests)
     upstream = xts / "xts5"
     mc = build_mc(xts, out)
+    if args.xi_suite:
+        manifests = []
+        plan = full_xi_plan(mc, upstream, dict.fromkeys(args.xi_suite), out)
+    else:
+        plan = read_plan(manifests)
     env = dict(os.environ, EM_CACHE=str(lib / "em-cache"))
     env.setdefault("BINARYEN_CORES", "1")
     flags = ["-std=gnu11", "-O1", "-Wno-deprecated-non-prototype",
@@ -235,7 +258,7 @@ def main():
 
     groups = {entry["name"].split("/")[0] for entry in plan}
     if groups & {"XI", "XIproto"}:
-        xi_archive = build_xi_helpers(upstream, out, flags, env)
+        xi_archive = build_xi_helpers(upstream, out, flags, env, client_tests="XI" in groups)
         xi_harness = out / "xi-harness.o"
         run(["emcc", *flags, "-DXTS_INPUT_FIXTURES", "-c", HARNESS / "harness.c",
              "-o", xi_harness], env=env)
@@ -332,7 +355,7 @@ def main():
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(build, plan))
-    write_inventory(mc, upstream, plan, out, all_chapters=not args.category)
+    write_inventory(mc, upstream, plan, out, all_chapters=not (args.category or args.xi_suite))
     plan_file.write_text(json.dumps(plan, indent=2) + "\n")
     print(f"Built {len(plan)} XTS programs, {sum(len(e['purposes']) for e in plan)} purposes")
 
