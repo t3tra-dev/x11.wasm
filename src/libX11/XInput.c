@@ -52,7 +52,11 @@ XGetExtensionVersion(Display *display, const char *name)
     (void)name;
     XExtensionVersion *version = malloc(sizeof(*version));
     if (version) {
-        *version = (XExtensionVersion){.present = True, .major_version = 1, .minor_version = 0};
+        *version = (XExtensionVersion){
+            .present = True,
+            .major_version = XI_Add_XChangeDeviceControl_Major,
+            .minor_version = XI_Add_XChangeDeviceControl_Minor
+        };
     }
     XNoOp(display);
     return version;

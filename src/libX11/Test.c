@@ -1,5 +1,5 @@
+#include "XiInt.h"
 #include "XIEvents.h"
-#include "XlibInt.h"
 #include <X11/extensions/XTest.h>
 
 #include <sys/stat.h>
@@ -6110,6 +6110,17 @@ X11WasmTestXlibApis(void)
 	    || (screenSaverMinor != ScreenSaverMinorVersion)) {
 	return 0;
     }
+    if (!XQueryExtension(&x11wasm_browserDisplay.display, INAME,
+            &majorOpcode, &firstEvent, &firstError)
+            || majorOpcode != BROWSER_XI_OPCODE || firstEvent != BROWSER_XI_EVENT
+            || firstError != BROWSER_XI_ERROR) {
+        goto cleanup;
+    }
+    XExtensionVersion *xiVersion = XGetExtensionVersion(&x11wasm_browserDisplay.display, INAME);
+    int supportsXI13 = xiVersion && xiVersion->present
+            && xiVersion->major_version == 1 && xiVersion->minor_version == 3;
+    XFree(xiVersion);
+    if (!supportsXI13) goto cleanup;
     extensionList = XListExtensions(&x11wasm_browserDisplay.display, &extensionCount);
     if (!XTestQueryExtension(&x11wasm_browserDisplay.display, &firstEvent,
             &firstError, &majorOpcode, &screenSaverMinor)
