@@ -88,3 +88,27 @@ test("SHAPE holes preserve the copy destination and generate GraphicsExpose", as
     return m._X11WasmTestShapeCopy();
   })).toBe(1);
 });
+
+test("root resize updates the presentation of shaped descendants", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const m = /** @type {any} */ (window).Module;
+    const backend = m.x11WasmBackend;
+    const root = backend.resources.get(backend.rootWindow);
+    // The browser host calls this same C entry point when its viewport changes.
+    m._X11WasmResizeRoot(72, 90);
+    const id = m._X11WasmTestShapeScene();
+    backend.flush();
+    const element = backend.resources.get(id).element;
+    const pos = element.getBoundingClientRect();
+    const hit = () => Number(document.elementFromPoint(pos.left+17, pos.top+10)
+      ?.closest("[data-x11-wasm-xid]")?.getAttribute("data-x11-wasm-xid"));
+    const child = Number(element.querySelector(".x11-wasm-window").dataset.x11WasmXid);
+    const small = hit();
+    m._X11WasmResizeRoot(root.width, root.height);
+    backend.flush();
+    return {small, large:hit(), id, child};
+  });
+  expect(result.small).toBe(result.id);
+  expect(result.large).toBe(result.child);
+});

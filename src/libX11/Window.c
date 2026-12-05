@@ -2496,4 +2496,5 @@ BrowserApplyChildWinGravity(
 		childPtr->borderWidth, CWX | CWY);
 	(void)BrowserQueueGravityNotify(childPtr);
     }
+    BrowserSyncWindowShapeTree(parentPtr);
 }
