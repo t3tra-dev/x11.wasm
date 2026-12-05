@@ -400,6 +400,10 @@ declare const Module: {
     state: number,
     time: number,
   ) => number;
+  _X11WasmQueueDeviceKey?: (
+    type: number, keyCode: number, keySym: number, state: number,
+    x: number, y: number, time: number,
+  ) => number;
   _X11WasmQueueKeyEventFields?: (
     type: number,
     window: number,

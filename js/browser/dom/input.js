@@ -642,6 +642,7 @@
       });
       input.addEventListener("keydown", (event) => {
         this.recordUserActivity();
+        this.queuePhysicalKey(KEY_PRESS, event);
         this.handleKeyDown(event);
       });
       input.addEventListener("keypress", (event) => {
@@ -650,6 +651,7 @@
       });
       input.addEventListener("keyup", (event) => {
         this.recordUserActivity();
+        this.queuePhysicalKey(KEY_RELEASE, event);
         this.handleKeyUp(event);
       });
       input.addEventListener("compositionstart", (event) => {
@@ -980,6 +982,19 @@
         a.altKey === b.altKey &&
         a.metaKey === b.metaKey
       );
+    },
+
+    /**
+     * @param {number} type
+     * @param {KeyboardEvent} event
+     */
+    queuePhysicalKey(type, event) {
+      const keySym = keySymForKeyboardEvent(event);
+      const keyCode = keyCodeForKeyboardEvent(event, keySym);
+      if (keyCode || keySym) {
+        this.module?._X11WasmQueueDeviceKey?.(type, keyCode, keySym, modifierState(event),
+          this.lastPointerRootX, this.lastPointerRootY, eventTime(event.timeStamp));
+      }
     },
 
     /**

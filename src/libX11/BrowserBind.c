@@ -45,12 +45,13 @@ X11WasmResizeRoot(
     return BrowserResizeRoot(width, height, 1);
 }
 
-/* DOM input feeds the core device and its independently selectable XI
- * counterpart. Core-only requests (including XTEST) use the core helpers. */
-static int
-BrowserDOMKey(int type, unsigned keycode, unsigned keysym, unsigned state, int x, int y, Time time)
+/* Report physical key transitions even when the browser delivers committed
+ * text separately, or consumes the key in its IME or clipboard handling. */
+EMSCRIPTEN_KEEPALIVE int
+X11WasmQueueDeviceKey(int type, unsigned keycode, unsigned keysym, unsigned state, int x, int y, Time time)
 {
     if (type != KeyPress && type != KeyRelease) return 0;
+    BrowserInitDisplay();
     XID id = BrowserXiCoreKeyboard == BROWSER_XI_KEYBOARD ? BROWSER_XI_CORE_KEYBOARD : BROWSER_XI_KEYBOARD;
     int offset = type == KeyPress ? XI_DeviceKeyPress : XI_DeviceKeyRelease;
     return BrowserXIInput(id, BROWSER_XI_EVENT + offset, BrowserNormalizeKeycode(keycode, keysym),
@@ -68,11 +69,8 @@ X11WasmQueueKeyEventFields(
     int y,
     unsigned int time)
 {
-    BrowserInitDisplay();
-    if (time == CurrentTime) time = x11wasm_eventTime + 1;
-    int xi = BrowserDOMKey(type, keycode, keySym, state, x, y, time);
     return BrowserQueueKeyEventFields(type, window, keycode, keySym, state,
-            x, y, time, 0) || xi;
+	    x, y, time, 0);
 }
 
 EMSCRIPTEN_KEEPALIVE int
@@ -85,11 +83,8 @@ X11WasmQueueIMKeyEventFields(
     int y,
     unsigned int time)
 {
-    BrowserInitDisplay();
-    if (time == CurrentTime) time = x11wasm_eventTime + 1;
-    int xi = BrowserDOMKey(type, keycode, NoSymbol, state, x, y, time);
     return BrowserQueueKeyEventFields(type, window, keycode, NoSymbol, state,
-            x, y, time, 1) || xi;
+	    x, y, time, 1);
 }
 
 EMSCRIPTEN_KEEPALIVE int
