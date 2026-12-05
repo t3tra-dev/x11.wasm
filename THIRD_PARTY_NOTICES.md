@@ -6,6 +6,13 @@ retain their own copyright notices and license terms. The root MIT license
 does not replace those terms. Paths in this document refer to the source
 repository.
 
+## X Color Management System
+
+`src/xcms/` and `include/X11/Xcms.h` are adapted from X.Org libX11 1.8.14.
+The Tektronix and Open Group notices are retained in the sources and in
+`LICENSES/X11.txt`. The browser port uses local colormap resources and the
+public Xlib color calls for server-dependent operations.
+
 ## X11 wire format
 
 `include/X11/Xmd.h`, `Xproto.h`, and `Xprotostr.h` are from X.Org xorgproto

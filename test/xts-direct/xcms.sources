@@ -1,0 +1,9 @@
+../libXR5/blowup.c
+../libXR5/bufdisp.c
+../libXR5/chek.c
+../libXR5/dumpbuf.c
+../libXR5/item.c
+../libXR5/message.c
+../libXR5/misc.c
+../libXR5/save.c
+../libXR5/signal.c
