@@ -55,11 +55,5 @@ static void fontfocuscleanup(void)
     if (Dsp) XSetInputFocus(Dsp, savedFocus, savedRevert, CurrentTime);
     fontcleanup();
 }
-static void setxtfontpath(void)
-{
-    char *path = "/xts/fonts";
-    XSetFontPath(Dsp, &path, 1);
-    XSync(Dsp, True);
-}
 #endif
 #endif

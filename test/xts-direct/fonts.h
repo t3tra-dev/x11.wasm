@@ -4,7 +4,7 @@
 static char **savedFontPath;
 static int savedFontPathCount;
 
-static void fontstartup(void)
+static void setxtfontpath(void)
 {
     char *path[] = {
         "/xts/fonts",
@@ -12,11 +12,16 @@ static void fontstartup(void)
         "/browser/fonts", /* The standard cursor font and browser families. */
 #endif
     };
+    XSetFontPath(Dsp, path, sizeof(path) / sizeof(path[0]));
+    XSync(Dsp, True);
+}
+
+static void fontstartup(void)
+{
     startup();
     if (Dsp) {
         savedFontPath = XGetFontPath(Dsp, &savedFontPathCount);
-        XSetFontPath(Dsp, path, sizeof(path) / sizeof(path[0]));
-        XSync(Dsp, True);
+        setxtfontpath();
     }
 }
 
