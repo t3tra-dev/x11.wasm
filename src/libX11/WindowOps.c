@@ -2471,8 +2471,10 @@ XCreateWindow(
     BrowserSyncWindowColormap(resourcePtr);
     BrowserSyncWindowAttributes(resourcePtr);
     BrowserSyncWindowStyle(resourcePtr);
+    Window id = (Window)resourcePtr->id;
     (void)BrowserQueueCreateNotify(resourcePtr);
-    return (Window)resourcePtr->id;
+    (void)BrowserCompleteRequest(display, 0);
+    return id;
 }
 
 Window

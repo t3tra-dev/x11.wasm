@@ -19,7 +19,7 @@ struct config config = {
     .fontpath = "/xts/fonts", .fontpath_good = "/",
     .fontcursor_good = XC_left_ptr, .fontcursor_bad = XC_num_glyphs,
     .bad_font_name = "xts-no-such-font", .bad_colorname = "nosuchcolor", .screen_count = 1,
-    .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths,
+    .displaymotionbuffersize = 64, .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths,
     .white_pixel = 0xffffff, .black_pixel = 0, .server_vendor = "x11.wasm",
     .displaymotionbuffersize = 64, .vendor_release = 1, .protocol_version = 11, .protocol_revision = 0,
     .does_backing_store = 0, .does_save_unders = 0, .width_mm = 271, .height_mm = 203
