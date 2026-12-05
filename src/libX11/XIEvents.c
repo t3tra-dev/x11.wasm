@@ -143,7 +143,7 @@ ChangeClasses(Display *display, Window window, int count, const XEventClass *cla
         }
         ChangeSelection(window, id, selecting ? display : NULL, mask);
     }
-    return Success;
+    return XNoOp(display);
 }
 
 int
@@ -195,7 +195,7 @@ XGetSelectedExtensionEvents(Display *display, Window window, int *count, XEventC
     }
     *list = CopyClasses(window, display, False, count);
     *all = CopyClasses(window, NULL, True, allCount);
-    return Success;
+    return XNoOp(display);
 }
 
 XEventClass *
@@ -206,7 +206,9 @@ XGetDeviceDontPropagateList(Display *display, Window window, int *count)
         BrowserXiError(display, BadWindow, window, X_GetDeviceDontPropagateList);
         return NULL;
     }
-    return CopyClasses(window, NULL, False, count);
+    XEventClass *list = CopyClasses(window, NULL, False, count);
+    XNoOp(display);
+    return list;
 }
 
 static void
@@ -408,7 +410,15 @@ BrowserXIDeliverInput(const XiRawInput *input, Display *grabClient, Window grabW
     if (BrowserXiIsPointer(id)) {
         int axes[2] = {BrowserXIDeviceAxis(id, 0), BrowserXIDeviceAxis(id, 1)};
         for (int i = 0; i < input->axesCount; i++) axes[input->firstAxis + i] = input->axes[i];
-        if (BrowserXIDeviceMode(id) == Absolute) {
+        if (offset == XI_DeviceMotionNotify && BrowserXIDeviceMode(id) == Relative) {
+            ev->axes_count = input->axesCount;
+            ev->first_axis = input->firstAxis;
+            for (int i = 0; i < input->axesCount; i++) {
+                int axis = input->firstAxis + i;
+                int64_t delta = (int64_t)axes[axis] - BrowserXIDeviceAxis(id, axis);
+                ev->axis_data[i] = delta < INT_MIN ? INT_MIN : delta > INT_MAX ? INT_MAX : (int)delta;
+            }
+        } else if (BrowserXIDeviceMode(id) == Absolute) {
             ev->axes_count = 2;
             memcpy(ev->axis_data, axes, sizeof(axes));
         }
