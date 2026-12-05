@@ -10148,6 +10148,7 @@ X11WasmTestXlibApis(void)
 	    || (exactColor.red != 0x8000)
 	    || (exactColor.green != 0xffff)
 	    || (exactColor.blue != 0)
+	    || (screenColor.red != 0x8080)
 	    || (screenColor.pixel != 0x80ff00UL)) {
 	goto cleanup;
     }

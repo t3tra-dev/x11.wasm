@@ -895,11 +895,17 @@ XAllocColor(
 	return False;
     }
     if (color != NULL) {
-	color->flags = DoRed | DoGreen | DoBlue;
-	color->pixel = ((unsigned long)(color->red >> 8) << 16)
+	XColor screenColor;
+
+	screenColor.pixel = ((unsigned long)(color->red >> 8) << 16)
 		| ((unsigned long)(color->green >> 8) << 8)
 		| (unsigned long)(color->blue >> 8);
-	BrowserRememberColor(colormap, color);
+	BrowserColorFromPixel(screenColor.pixel, &screenColor);
+	BrowserRememberColor(colormap, &screenColor);
+	color->pixel = screenColor.pixel;
+	color->red = screenColor.red;
+	color->green = screenColor.green;
+	color->blue = screenColor.blue;
     }
     return True;
 }
@@ -1081,6 +1087,7 @@ XLookupColor(
     }
     if (screenDefReturn != NULL) {
 	*screenDefReturn = color;
+	BrowserColorFromPixel(color.pixel, screenDefReturn);
     }
     return True;
 }
@@ -1105,16 +1112,7 @@ XQueryColor(
     Colormap colormap,
     XColor *color)
 {
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_QUERY_COLORS, 0)) {
-	return Success;
-    }
-    if (color != NULL) {
-	if (!BrowserLookupColorEntry(colormap, color->pixel, color)) {
-	    BrowserColorFromPixel(color->pixel, color);
-	}
-    }
-    return Success;
+    return XQueryColors(display, colormap, color, (color != NULL) ? 1 : 0);
 }
 
 int
@@ -1124,6 +1122,7 @@ XQueryColors(
     XColor *defs,
     int ncolors)
 {
+    unsigned long pixelMask;
     int i;
 
     if (!BrowserColormapOrError(&display, colormap,
@@ -1134,8 +1133,18 @@ XQueryColors(
 	    X11_WASM_XREQ_QUERY_COLORS)) {
 	return Success;
     }
+    pixelMask = BrowserDepthPlaneMask(DefaultDepth(display, DefaultScreen(display)));
     for (i = 0; i < ncolors; i++) {
-	XQueryColor(display, colormap, &defs[i]);
+	if (!BrowserValueOrError(&display, (long)defs[i].pixel,
+		(defs[i].pixel & ~pixelMask) == 0, X11_WASM_XREQ_QUERY_COLORS)) {
+	    return Success;
+	}
+    }
+    for (i = 0; i < ncolors; i++) {
+	if (!BrowserLookupColorEntry(colormap, defs[i].pixel, &defs[i])) {
+	    BrowserColorFromPixel(defs[i].pixel, &defs[i]);
+	}
+	defs[i].flags = DoRed | DoGreen | DoBlue;
     }
     return Success;
 }

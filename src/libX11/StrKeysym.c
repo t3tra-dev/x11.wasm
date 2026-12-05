@@ -1955,7 +1955,6 @@ BrowserParseHexComponent(
 {
     size_t i;
     unsigned int value = 0;
-    unsigned int maxValue = 0;
 
     for (i = 0; i < digits; i++) {
 	int digit = BrowserHexDigit(string[i]);
@@ -1964,10 +1963,8 @@ BrowserParseHexComponent(
 	    return 0;
 	}
 	value = (value << 4) | (unsigned int)digit;
-	maxValue = (maxValue << 4) | 0xfU;
     }
-    *valuePtr = (unsigned int)(((unsigned long)value * 0xffffUL
-	    + (maxValue / 2U)) / maxValue);
+    *valuePtr = value;
     return 1;
 }
 
@@ -1984,6 +1981,7 @@ BrowserParseRgbHexSpec(
     for (component = 0; component < 3; component++) {
 	const char *start = string;
 	size_t digits = 0;
+	unsigned int maxValue;
 
 	while ((digits < 4) && (BrowserHexDigit(string[digits]) >= 0)) {
 	    digits++;
@@ -1993,6 +1991,9 @@ BrowserParseRgbHexSpec(
 			&values[component])) {
 	    return 0;
 	}
+	/* rgb: scales each independently sized component to the full range. */
+	maxValue = (1U << (4 * digits)) - 1U;
+	values[component] = (values[component] * 0xffffU + maxValue / 2U) / maxValue;
 	string += digits;
 	if (component < 2) {
 	    if (*string != '/') {

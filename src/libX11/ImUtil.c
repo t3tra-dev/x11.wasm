@@ -211,6 +211,7 @@ BrowserParseColor(
     if (name[0] == '#') {
 	size_t length = strlen(name + 1);
 	size_t componentDigits = length / 3;
+	unsigned int shift;
 
 	if (((length % 3) != 0) || (componentDigits < 1)
 		|| (componentDigits > 4)) {
@@ -223,6 +224,11 @@ BrowserParseColor(
 			componentDigits, &blue)) {
 	    return 0;
 	}
+	/* The historical # forms put the supplied digits in the high bits. */
+	shift = 4U * (4U - componentDigits);
+	red <<= shift;
+	green <<= shift;
+	blue <<= shift;
     } else if (BrowserHasCasePrefix(name, "rgb:")) {
 	if (!BrowserParseRgbHexSpec(name + 4, &red, &green, &blue)) {
 	    return 0;
