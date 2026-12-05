@@ -565,8 +565,8 @@ int BrowserQueuePointerEventFields(
     int y,
     unsigned int time,
     int resetScreenSaver);
-void BrowserPhysicalPointerPosition(int *x, int *y);
-void BrowserQueuePointerWarp(int x, int y);
+int BrowserPhysicalPointerPosition(int *x, int *y);
+void BrowserQueuePointerWarp(Window root, int x, int y);
 void BrowserResumePointerInput(void);
 void BrowserQueueGrabCrossing(Window from, Window to, Time time, int mode);
 int BrowserQueuePointerCrossingEvents(
