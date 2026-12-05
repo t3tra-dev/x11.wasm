@@ -67,6 +67,7 @@ BrowserInitDisplay(void)
     state->focusTime = CurrentTime;
     state->pointerWindow = state->rootWindow;
     state->defaultColormap = 2;
+    state->installedColormap = state->defaultColormap;
     state->nextXId = 100;
     state->nextClientSerial = 2;
     state->screenSaverTimeout = X11_WASM_DEFAULT_SCREEN_SAVER_TIMEOUT;

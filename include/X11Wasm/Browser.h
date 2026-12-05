@@ -211,6 +211,7 @@ typedef struct X11WasmDisplayState {
     /* ChangeKeyboardMapping can add levels above the two browser defaults. */
     KeySym (*extraKeycodeLevels)[256];
     int keysymsPerKeycode;
+    Colormap installedColormap; /* One hardware colormap per screen. */
 } X11WasmDisplayState;
 
 MODULE_SCOPE Display *X11WasmGetDisplay(const char *displayName);

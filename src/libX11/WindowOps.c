@@ -2428,6 +2428,12 @@ XCreateWindow(
 	    valueMask, attributes, X11_WASM_XREQ_CREATE_WINDOW)) {
 	return None;
     }
+    if (windowClass == InputOutput && parentPtr->atts.colormap == None
+	    && (!(valueMask & CWColormap) || attributes == NULL
+	    || attributes->colormap == CopyFromParent)) {
+	(void)BrowserBadMatchOrError(&display, parent, X11_WASM_XREQ_CREATE_WINDOW);
+	return None;
+    }
     resourcePtr = X11WasmCreateResource(display, X11_WASM_RESOURCE_WINDOW);
     resourcePtr->parent = parent;
     resourcePtr->x = x;
@@ -2437,6 +2443,7 @@ XCreateWindow(
     resourcePtr->borderWidth = borderWidth;
     resourcePtr->depth = windowDepth;
     resourcePtr->c_class = windowClass;
+    resourcePtr->atts.colormap = (windowClass == InputOnly) ? None : parentPtr->atts.colormap;
     if (valueMask & CWEventMask) {
         BrowserSelectMask(display, resourcePtr, attributes->event_mask);
     }
@@ -2927,22 +2934,6 @@ XReconfigureWMWindow(
     return True;
 }
 
-static int
-BrowserWindowColormapInstalled(
-    X11WasmResource *resourcePtr)
-{
-    Colormap colormap;
-    X11WasmResource *colormapPtr;
-
-    if ((resourcePtr == NULL) || (resourcePtr->c_class == InputOnly)) {
-	return True;
-    }
-    colormap = (resourcePtr->atts.colormap != None)
-	    ? resourcePtr->atts.colormap : x11wasm_browserDisplay.defaultColormap;
-    colormapPtr = BrowserColormapResource(colormap);
-    return (colormapPtr == NULL) || colormapPtr->colormapInstalled;
-}
-
 int
 XGetWindowAttributes(
     Display *display,
@@ -2977,10 +2968,8 @@ XGetWindowAttributes(
     attributes->backing_pixel = resourcePtr->atts.backing_pixel;
     attributes->save_under = resourcePtr->atts.save_under;
     attributes->colormap = (resourcePtr->c_class == InputOnly) ? None
-	    : ((resourcePtr->atts.colormap != None)
-	    ? resourcePtr->atts.colormap
-	    : DefaultColormap(display, DefaultScreen(display)));
-    attributes->map_installed = BrowserWindowColormapInstalled(resourcePtr);
+	    : resourcePtr->atts.colormap;
+    attributes->map_installed = attributes->colormap == x11wasm_browserDisplay.installedColormap;
     attributes->map_state = BrowserResourceIsVisible(resourcePtr) ? IsViewable
 	    : (resourcePtr->mapped ? IsUnviewable : IsUnmapped);
     attributes->all_event_masks = resourcePtr->atts.event_mask;
@@ -3771,17 +3760,19 @@ XCreateColormap(
 	    X11_WASM_XREQ_CREATE_COLORMAP) == NULL) {
 	return None;
     }
+    if ((alloc != AllocNone) && (alloc != AllocAll)) {
+	(void)BrowserReportXError(display, BadValue, (XID)alloc,
+		X11_WASM_XREQ_CREATE_COLORMAP, 0);
+	return None;
+    }
     defaultVisual = DefaultVisual(display, DefaultScreen(display));
     if (visual == NULL) {
 	visual = defaultVisual;
     }
-    if ((visual == NULL) || (visual->visualid != defaultVisual->visualid)) {
+    if ((visual == NULL) || (visual->visualid != defaultVisual->visualid)
+	    || (alloc == AllocAll && (defaultVisual->class == TrueColor
+		|| defaultVisual->class == StaticColor || defaultVisual->class == StaticGray))) {
 	(void)BrowserReportXError(display, BadMatch, (XID)window,
-		X11_WASM_XREQ_CREATE_COLORMAP, 0);
-	return None;
-    }
-    if ((alloc != AllocNone) && (alloc != AllocAll)) {
-	(void)BrowserReportXError(display, BadValue, (XID)alloc,
 		X11_WASM_XREQ_CREATE_COLORMAP, 0);
 	return None;
     }
@@ -3796,7 +3787,6 @@ XCopyColormapAndFree(
 {
     Colormap copy;
     X11WasmResource *sourcePtr;
-    X11WasmResource *copyPtr;
 
     if (!BrowserColormapOrError(&display, colormap,
 	    X11_WASM_XREQ_COPY_COLORMAP_AND_FREE, 0)) {
@@ -3807,11 +3797,6 @@ XCopyColormapAndFree(
 	    DefaultVisual(display, DefaultScreen(display)), AllocNone);
     if (copy == None) {
 	return None;
-    }
-    copyPtr = BrowserColormapResource(copy);
-    if (copyPtr != NULL) {
-	copyPtr->colormapInstalled = (sourcePtr != NULL)
-		? sourcePtr->colormapInstalled : 1;
     }
     BrowserCopyColormapColors(colormap, copy);
     BrowserFreeColorList(sourcePtr);
@@ -3834,72 +3819,75 @@ XFreeColormap(
     return Success;
 }
 
-int
-XInstallColormap(
-    Display *display,
-    Colormap colormap)
+static void
+BrowserInstallScreenColormap(Colormap colormap)
 {
-    X11WasmResource *resourcePtr;
+    Colormap old = x11wasm_browserDisplay.installedColormap;
+    X11WasmResource *oldPtr, *newPtr;
 
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_INSTALL_COLORMAP, 0)) {
-	return Success;
+    if (old == colormap) {
+	return;
     }
-    resourcePtr = BrowserColormapResource(colormap);
-    if (resourcePtr != NULL) {
-	resourcePtr->colormapInstalled = 1;
-    }
+    x11wasm_browserDisplay.installedColormap = colormap;
+    oldPtr = BrowserColormapResource(old);
+    newPtr = BrowserColormapResource(colormap);
+    if (oldPtr != NULL) oldPtr->colormapInstalled = 0;
+    if (newPtr != NULL) newPtr->colormapInstalled = 1;
+    BrowserNotifyColormapInstallState(old, ColormapUninstalled);
     BrowserNotifyColormapInstallState(colormap, ColormapInstalled);
+}
+
+void
+BrowserReleaseColormap(Colormap colormap)
+{
+    X11WasmResource *windowPtr;
+
+    if (x11wasm_browserDisplay.installedColormap == colormap) {
+	BrowserInstallScreenColormap(x11wasm_browserDisplay.defaultColormap);
+    }
+    for (windowPtr = x11wasm_browserDisplay.resourceList; windowPtr != NULL;
+	    windowPtr = windowPtr->nextPtr) {
+	if (windowPtr->type == X11_WASM_RESOURCE_WINDOW
+		&& windowPtr->atts.colormap == colormap) {
+	    windowPtr->atts.colormap = None;
+	    BrowserSyncWindowColormap(windowPtr);
+	    BrowserNotifyWindowColormap(windowPtr, colormap);
+	}
+    }
+}
+
+int
+XInstallColormap(Display *display, Colormap colormap)
+{
+    if (BrowserColormapOrError(&display, colormap, X11_WASM_XREQ_INSTALL_COLORMAP, 0)) {
+	BrowserInstallScreenColormap(colormap);
+    }
     return Success;
 }
 
 int
-XUninstallColormap(
-    Display *display,
-    Colormap colormap)
+XUninstallColormap(Display *display, Colormap colormap)
 {
-    X11WasmResource *resourcePtr;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_UNINSTALL_COLORMAP, 0)) {
-	return Success;
+    if (BrowserColormapOrError(&display, colormap, X11_WASM_XREQ_UNINSTALL_COLORMAP, 0)
+	    && x11wasm_browserDisplay.installedColormap == colormap) {
+	BrowserInstallScreenColormap(x11wasm_browserDisplay.defaultColormap);
     }
-    resourcePtr = BrowserColormapResource(colormap);
-    if (resourcePtr != NULL) {
-	resourcePtr->colormapInstalled = 0;
-    }
-    BrowserNotifyColormapInstallState(colormap, ColormapUninstalled);
     return Success;
 }
 
 Colormap *
-XListInstalledColormaps(
-    Display *display,
-    Window window,
-    int *countReturn)
+XListInstalledColormaps(Display *display, Window window, int *countReturn)
 {
-    X11WasmResource *windowPtr;
-    Colormap colormap;
     Colormap *colormaps;
 
-    windowPtr = BrowserWindowResourceOrError(&display, window,
-	    X11_WASM_XREQ_LIST_INSTALLED_COLORMAPS);
-    if (windowPtr == NULL) {
-	if (countReturn != NULL) {
-	    *countReturn = 0;
-	}
+    if (!BrowserWindowResourceOrError(&display, window,
+	    X11_WASM_XREQ_LIST_INSTALLED_COLORMAPS)) {
+	if (countReturn != NULL) *countReturn = 0;
 	return NULL;
     }
-    colormap = (windowPtr->atts.colormap != None)
-	    ? windowPtr->atts.colormap : x11wasm_browserDisplay.defaultColormap;
-    if (!BrowserWindowColormapInstalled(windowPtr)) {
-	colormap = x11wasm_browserDisplay.defaultColormap;
-    }
     colormaps = (Colormap *)ckalloc(sizeof(Colormap));
-    colormaps[0] = colormap;
-    if (countReturn != NULL) {
-	*countReturn = 1;
-    }
+    colormaps[0] = x11wasm_browserDisplay.installedColormap;
+    if (countReturn != NULL) *countReturn = 1;
     return colormaps;
 }
 

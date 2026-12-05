@@ -4287,31 +4287,14 @@ int XSetWindowBorderWidth(Display *display, Window window, unsigned int width)
 }
 int XSetWindowColormap(Display *display, Window window, Colormap colormap)
 {
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-
-    if (resourcePtr != NULL) {
-	if (resourcePtr->c_class == InputOnly) {
-	    (void)BrowserBadMatchOrError(&display, (XID)window,
-		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-	    return Success;
-	}
-	if (BrowserColormapOrError(&display, colormap,
-		    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES, 1)) {
-	    Colormap oldColormap = resourcePtr->atts.colormap;
-
-	    resourcePtr->atts.colormap = colormap;
-	    BrowserSyncWindowColormap(resourcePtr);
-	    BrowserNotifyWindowColormap(resourcePtr, oldColormap);
-	}
-    }
-    return Success;
+    XSetWindowAttributes atts = { .colormap = colormap };
+    return XChangeWindowAttributes(display, window, CWColormap, &atts);
 }
 int XChangeWindowAttributes(Display *display, Window window, unsigned long mask, XSetWindowAttributes *atts)
 {
     X11WasmResource *r = BrowserWindowResourceOrError(&display, window,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-    Colormap oldColormap = None;
+    Colormap oldColormap = None, colormap = None;
 
     if (r == NULL) {
 	return Success;
@@ -4321,11 +4304,22 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	return Success;
     }
     if (!BrowserValidateWindowAttributeValues(&display, r->depth, mask, atts,
-	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
+	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES) || atts == NULL) {
 	return Success;
     }
     if (mask & CWColormap) {
 	oldColormap = r->atts.colormap;
+	colormap = atts->colormap;
+	if (colormap == CopyFromParent) {
+	    X11WasmResource *parentPtr = X11WasmFindResource(r->parent);
+	    colormap = (parentPtr != NULL) ? parentPtr->atts.colormap
+		    : x11wasm_browserDisplay.defaultColormap;
+	    if (colormap == None) {
+		(void)BrowserBadMatchOrError(&display, window,
+			X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
+		return Success;
+	    }
+	}
     }
     if ((mask & CWEventMask) && !BrowserSelectMask(display, r, atts->event_mask)) {
         return Success;
@@ -4335,6 +4329,7 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	BrowserSyncWindowEventMask(r);
     }
     if (mask & CWColormap) {
+	r->atts.colormap = colormap;
 	BrowserSyncWindowColormap(r);
 	BrowserNotifyWindowColormap(r, oldColormap);
     }
@@ -4884,7 +4879,8 @@ XFreeColors(
     int npixels,
     unsigned long planes)
 {
-    (void)planes;
+    unsigned long pixelMask, firstInvalid = 0;
+    int i;
     if (!BrowserColormapOrError(&display, colormap,
 	    X11_WASM_XREQ_FREE_COLORS, 0)) {
 	return Success;
@@ -4893,6 +4889,19 @@ XFreeColors(
 	    X11_WASM_XREQ_FREE_COLORS)) {
 	return Success;
     }
-    BrowserForgetColors(colormap, pixels, npixels, planes);
+    pixelMask = BrowserDepthPlaneMask(DefaultDepth(display, DefaultScreen(display)));
+    for (i = 0; i < npixels; i++) {
+	unsigned long fullPixel = pixels[i] | planes;
+	if (fullPixel & ~pixelMask) {
+	    firstInvalid = fullPixel;
+	    break;
+	}
+    }
+    /* Free all valid combinations even when another pixel is out of range. */
+    BrowserForgetColors(colormap, pixels, npixels, planes & pixelMask);
+    if (firstInvalid) {
+	(void)BrowserReportXError(display, BadValue, (XID)firstInvalid,
+		X11_WASM_XREQ_FREE_COLORS, 0);
+    }
     return Success;
 }

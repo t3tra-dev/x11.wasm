@@ -1199,7 +1199,8 @@ XAllocColorCells(
 	    X11_WASM_XREQ_ALLOC_COLOR_CELLS, 0)) {
 	return False;
     }
-    if (!BrowserValueOrError(&display, (long)nplanes,
+    if (!BrowserValidateBool(&display, contig, X11_WASM_XREQ_ALLOC_COLOR_CELLS)
+	    || !BrowserValueOrError(&display, (long)nplanes,
 	    nplanes <= (unsigned int)INT_MAX,
 	    X11_WASM_XREQ_ALLOC_COLOR_CELLS)
 	    || !BrowserValueOrError(&display, (long)npixels,
@@ -1257,7 +1258,8 @@ XAllocColorPlanes(
 	    X11_WASM_XREQ_ALLOC_COLOR_PLANES, 0)) {
 	return False;
     }
-    if (!BrowserValidateCountedList(&display, pixelsReturn, ncolors,
+    if (!BrowserValidateBool(&display, contig, X11_WASM_XREQ_ALLOC_COLOR_PLANES)
+	    || !BrowserValidateCountedList(&display, pixelsReturn, ncolors,
 	    X11_WASM_XREQ_ALLOC_COLOR_PLANES)
 	    || !BrowserValueOrError(&display, ncolors, ncolors > 0,
 		    X11_WASM_XREQ_ALLOC_COLOR_PLANES)

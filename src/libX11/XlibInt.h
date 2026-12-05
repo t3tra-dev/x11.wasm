@@ -1355,6 +1355,7 @@ void BrowserQueueNewlyVisibleExposes(
     Window excludeSubtree);
 void BrowserRefreshVisibilityTree(
     X11WasmResource *resourcePtr);
+void BrowserReleaseColormap(Colormap colormap);
 void BrowserNotifyWindowColormap(
     X11WasmResource *resourcePtr,
     Colormap oldColormap);

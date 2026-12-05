@@ -16,6 +16,7 @@ static unsigned long visualsupported(Display *dpy, unsigned long mask)
     return mask ? classes & mask : classes;
 }
 
+unsigned int bitcount(unsigned long value);
 int maxsize(XVisualInfo *vi);
 
 static void resetsupvis(unsigned long mask)
@@ -54,6 +55,11 @@ static Colormap badcolormap(Display *dpy, Window window)
     else
         XFreeColormap(dpy, map);
     return map;
+}
+
+static void badvis(Visual *visual)
+{
+    visual->visualid = (VisualID)0xffffffff;
 }
 
 static char *color_config_var(const char *name)
