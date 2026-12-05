@@ -141,7 +141,7 @@ extern Bool XrmQGetSearchList(
 extern Bool XrmQGetSearchResource(
     XrmSearchList list,
     XrmName name,
-    XrmClass class,
+    XrmClass resource_class,
     XrmRepresentation *type_return,
     XrmValue *value_return);
 extern Bool XrmEnumerateDatabase(
