@@ -764,11 +764,20 @@ BrowserDrawPoint(
 	    gc, requestCode)) {
 	return 0;
     }
-    BrowserApplyGCStyle(gc);
-    BrowserApplyGCClip(gc, drawable);
-    (void)X11WasmJsDrawRectangle(BrowserJsXId(drawable), BrowserGCPixel(gc),
-	    x, y, 1, 1, 1);
-    BrowserMarkResourceDamage(resourcePtr, x, y, 1, 1);
+    int targetX = x, targetY = y;
+    if (gc && gc->subwindow_mode == IncludeInferiors && resourcePtr->firstChildPtr) {
+        resourcePtr = BrowserPointDrawable(resourcePtr, &targetX, &targetY);
+        if (!resourcePtr)
+            return 1;
+    }
+    /* PolyPoint uses the foreground pixel regardless of the GC fill style. */
+    (void)X11WasmJsSetDrawStyle(gc ? gc->function : GXcopy, 1, LineSolid,
+            CapButt, JoinMiter, 0, 4, NULL, 0, FillSolid, None, None, 0, 0,
+            0, 14, "sans-serif", gc ? gc->plane_mask : AllPlanes);
+    BrowserApplyGCClipAt(gc, resourcePtr->id, targetX - x, targetY - y);
+    (void)X11WasmJsDrawRectangle(BrowserJsXId(resourcePtr->id), BrowserGCPixel(gc),
+            targetX, targetY, 1, 1, 1);
+    BrowserMarkResourceDamage(resourcePtr, targetX, targetY, 1, 1);
     return 1;
 }
 

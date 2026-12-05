@@ -23,6 +23,6 @@ Xlib8/XSetLineAttributes 1 3 4 5 6
 Xlib8/XSetPlaneMask 1 3
 Xlib8/XSetState 3 4
 Xlib8/XSetStipple 1 3 5 6
-Xlib8/XSetSubwindowMode 3 4
+Xlib8/XSetSubwindowMode 1 3 4
 Xlib8/XSetTSOrigin 1 3
 Xlib8/XSetTile 1 3 5 6
