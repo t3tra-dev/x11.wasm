@@ -229,6 +229,7 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
+    BrowserResumePointerInput();
 }
 
 static int BrowserQueueFocusEventPath(Window source, Window dest, Time time, int mode);
@@ -247,6 +248,7 @@ BrowserDeactivateKeyboardGrab(void)
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
+    BrowserResumePointerInput();
 }
 
 void
@@ -1825,10 +1827,12 @@ xsendPropagationCleanup:
 	    || (received.xcrossing.y != 1)) {
 	return 0;
     }
-    if (!BrowserPopEvent(&received, NULL)
+    if (XPending(display) != 0
+	    || XWarpPointer(display, None, focusWindow, 0, 0, 0, 0, 2, 1) != Success
+	    || !BrowserPopEvent(&received, NULL)
 	    || (received.type != MotionNotify)
 	    || (received.xany.window != focusWindow)
-	    || (received.xmotion.x != 1)
+	    || (received.xmotion.x != 2)
 	    || (received.xmotion.y != 1)
 	    || (x11wasm_browserDisplay.pointerWindow != focusWindow)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
@@ -1897,6 +1901,7 @@ XGrabKeyboard(
     x11wasm_browserDisplay.keyboardGrabTime = BrowserRequestEffectiveTime(time);
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
+    BrowserResumePointerInput();
     return GrabSuccess;
 }
 EMSCRIPTEN_KEEPALIVE int
@@ -1981,9 +1986,15 @@ XGrabPointer(
     x11wasm_browserDisplay.pointerGrabKeyboardMode = keyboardMode;
     x11wasm_browserDisplay.pointerGrabTime = BrowserRequestEffectiveTime(time);
     x11wasm_browserDisplay.pointerGrabPassive = 0;
+    if (pointerMode == GrabModeAsync && x11wasm_browserDisplay.keyboardGrabClient == display
+	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
+	x11wasm_browserDisplay.keyboardGrabPointerMode = GrabModeAsync;
+	BrowserSyncKeyboardGrabState();
+    }
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
+    BrowserResumePointerInput();
     return GrabSuccess;
 }
 
@@ -2039,6 +2050,7 @@ XAllowEvents(
 	    BrowserSyncKeyboardGrabState();
 	}
     }
+    BrowserResumePointerInput();
     return XNoOp(display);
 }
 
@@ -2320,6 +2332,8 @@ XWarpPointer(
 	return Success;
     }
 
+    int physicalX, physicalY;
+    BrowserPhysicalPointerPosition(&physicalX, &physicalY);
     if (src != None) {
 	int pointerX = 0;
 	int pointerY = 0;
@@ -2331,8 +2345,8 @@ XWarpPointer(
 	if (sourcePtr == NULL) {
 	    return Success;
 	}
-	BrowserWindowCoordinatesFromRoot(src, x11wasm_browserDisplay.pointerX,
-		x11wasm_browserDisplay.pointerY, &pointerX, &pointerY);
+	BrowserWindowCoordinatesFromRoot(src, physicalX,
+		physicalY, &pointerX, &pointerY);
 	if ((pointerX < 0) || (pointerY < 0)
 		|| (pointerX >= (int)sourcePtr->width)
 		|| (pointerY >= (int)sourcePtr->height)) {
@@ -2361,18 +2375,11 @@ XWarpPointer(
 	rootX += destX;
 	rootY += destY;
     } else {
-	rootX = x11wasm_browserDisplay.pointerX + destX;
-	rootY = x11wasm_browserDisplay.pointerY + destY;
+	rootX = physicalX + destX;
+	rootY = physicalY + destY;
     }
 
-    (void)BrowserQueuePointerCrossingEvents(x11wasm_browserDisplay.pointerState,
-	    rootX, rootY, CurrentTime);
-    (void)BrowserQueuePointerEventFields(MotionNotify,
-	    x11wasm_browserDisplay.rootWindow, 0, x11wasm_browserDisplay.pointerState, rootX,
-	    rootY, CurrentTime, 0);
-    (void)X11WasmJsWarpPointer(x11wasm_browserDisplay.pointerX,
-	    x11wasm_browserDisplay.pointerY, (unsigned int)x11wasm_browserDisplay.pointerWindow,
-	    (unsigned int)x11wasm_eventTime);
+    BrowserQueuePointerWarp(rootX, rootY);
     return Success;
 }
 

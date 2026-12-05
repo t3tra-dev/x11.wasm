@@ -1517,10 +1517,13 @@ X11WasmTestDomInputSelectionMasks(void)
 	    || (event.xcrossing.window != ownerTarget)
 	    || (event.xcrossing.x != 2)
 	    || (event.xcrossing.y != 3)
+	    || XPending(display) != 0
+	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
+		    0, Button1Mask, ownerTargetRootX + 3, ownerTargetRootY + 3, 1031)
 	    || !BrowserPopMatchingEvent(ownerTarget, PointerMotionMask, &event)
 	    || (event.type != MotionNotify)
 	    || (event.xmotion.window != ownerTarget)
-	    || (event.xmotion.x != 2)
+	    || (event.xmotion.x != 3)
 	    || (event.xmotion.y != 3)
 	    || (XEventsQueued(display, QueuedAlready) != 0)) {
 	result = 17;
@@ -2068,6 +2071,67 @@ cleanup:
     return result;
 }
 
+/* The initial warp precedes the grab. A synchronous grab may only hold
+ * subsequent input, including raw browser button modifiers and timestamps. */
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestFrozenPointerQueue(void)
+{
+    Display *owner = XOpenDisplay(NULL);
+    Display *other = XOpenDisplay(NULL);
+    Window root = DefaultRootWindow(owner);
+    Window w = XCreateSimpleWindow(other, root, 20, 20, 80, 80, 0, 0, 0);
+    long mask = ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
+    int previousX, previousY, x, y;
+    Window rootReturn, childReturn;
+    unsigned int buttons;
+    XEvent event;
+    int ok = 0;
+
+    XMapWindow(other, w);
+    XWarpPointer(owner, None, w, 0, 0, 0, 0, 1, 1);
+    XSelectInput(other, w, mask);
+    XSync(other, True);
+    XWarpPointer(owner, None, w, 0, 0, 0, 0, 2, 3);
+    if (XGrabPointer(owner, w, False, mask, GrabModeSync, GrabModeAsync,
+	    None, None, CurrentTime) != GrabSuccess) goto done;
+    if (!XCheckTypedEvent(other, MotionNotify, &event)) goto done;
+    XQueryPointer(other, root, &rootReturn, &childReturn, &previousX, &previousY, &x, &y, &buttons);
+    Time t = x11wasm_eventTime + 10;
+    X11WasmQueuePointerEvent(ButtonPress, w, Button1, ShiftMask, previousX + 1, previousY, t);
+    X11WasmQueuePointerEvent(MotionNotify, w, 0, ShiftMask | Button1Mask, previousX + 2, previousY, t + 1);
+    X11WasmQueuePointerEvent(ButtonRelease, w, Button1, ShiftMask | Button1Mask, previousX + 3, previousY, t + 2);
+    XWarpPointer(owner, None, None, 0, 0, 0, 0, 2, 4);
+    XAllowEvents(other, AsyncPointer, CurrentTime);
+    XQueryPointer(other, root, &rootReturn, &childReturn, &x, &y, NULL, NULL, &buttons);
+    if (x != previousX || y != previousY || buttons != 0 || XPending(owner) || XPending(other)) goto done;
+    XAllowEvents(owner, AsyncPointer, CurrentTime);
+    if (XPending(owner) != 4 || XPending(other) != 0) goto done;
+    XNextEvent(owner, &event);
+    if (event.type != ButtonPress || event.xbutton.window != w || event.xbutton.button != Button1
+	    || event.xbutton.time != t || event.xbutton.state != ShiftMask
+	    || event.xbutton.x_root != previousX + 1) goto done;
+    XNextEvent(owner, &event);
+    if (event.type != MotionNotify || event.xmotion.time != t + 1
+	    || event.xmotion.state != (ShiftMask | Button1Mask) || event.xmotion.x_root != previousX + 2) goto done;
+    XNextEvent(owner, &event);
+    if (event.type != ButtonRelease || event.xbutton.button != Button1 || event.xbutton.time != t + 2
+	    || event.xbutton.state != (ShiftMask | Button1Mask) || event.xbutton.x_root != previousX + 3) goto done;
+    XNextEvent(owner, &event);
+    if (event.type != MotionNotify || event.xmotion.x_root != previousX + 5
+	    || event.xmotion.y_root != previousY + 4) goto done;
+    /* On close, the held event belongs to the subscriber on the surviving connection. */
+    XGrabPointer(owner, w, False, mask, GrabModeSync, GrabModeAsync, None, None, CurrentTime);
+    X11WasmQueuePointerEvent(MotionNotify, w, 0, 0, previousX, previousY, t + 8);
+    XCloseDisplay(owner);
+    owner = NULL;
+    ok = XCheckTypedEvent(other, MotionNotify, &event) && event.xmotion.time == t + 8
+	    && event.xmotion.display == other && event.xmotion.window == w;
+done:
+    if (owner) XCloseDisplay(owner);
+    XCloseDisplay(other);
+    return ok;
+}
+
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestCrossingEventHierarchy(void)
 {
@@ -2273,12 +2337,15 @@ X11WasmTestCrossingEventHierarchy(void)
 	result = 23;
 	goto cleanup;
     }
-    if (!BrowserPopEvent(&event, NULL)
-	    || (event.type != MotionNotify)
-	    || (event.xmotion.window != child)
-	    || (event.xmotion.x != 4)
-	    || (event.xmotion.y != 4)) {
-	result = 24;
+    if (XPending(display) != 0
+            || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
+                    0, 0, childRootX + 5, childRootY + 5, 2005)
+            || !BrowserPopEvent(&event, NULL)
+            || (event.type != MotionNotify)
+            || (event.xmotion.window != child)
+            || (event.xmotion.x != 5)
+            || (event.xmotion.y != 5)) {
+        result = 24;
 	goto cleanup;
     }
     if (XEventsQueued(display, QueuedAlready) != 0) {
@@ -3881,6 +3948,11 @@ BrowserTestPointerSubwindow(
     XEvent event;
     int localX, localY;
 
+    if (type == MotionNotify) {
+        /* Start inside the same source window, after any crossing. */
+        XWarpPointer(&x11wasm_browserDisplay.display, None,
+                x11wasm_browserDisplay.rootWindow, 0, 0, 0, 0, x - 1, y);
+    }
     BrowserClearEventQueue();
     BrowserWindowCoordinatesFromRoot(target, x, y, &localX, &localY);
     return X11WasmQueuePointerEvent(type, 0, type == MotionNotify ? 0 : 1,
@@ -10364,6 +10436,9 @@ X11WasmTestXlibApis(void)
 		    || !X11WasmQueuePointerEvent(ButtonRelease,
 			    x11wasm_browserDisplay.rootWindow, Button1,
 			    ShiftMask | Button1Mask, 7, 9, 1201)
+		    || !x11wasm_browserDisplay.pointerGrabPassive
+		    || (XAllowEvents(&x11wasm_browserDisplay.display, AsyncPointer,
+			    CurrentTime) != Success)
 		    || (x11wasm_browserDisplay.pointerGrabWindow != None)
 		    || x11wasm_browserDisplay.pointerGrabPassive
 		    || (XUngrabButton(&x11wasm_browserDisplay.display, Button1,

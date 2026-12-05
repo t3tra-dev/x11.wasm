@@ -1400,6 +1400,16 @@ test("blocking Xlib reads yield until a matching enqueue and preserve other even
   expect(results.notifications).toBeGreaterThanOrEqual(6);
 });
 
+test("synchronous pointer grabs retain input order, positions, modifiers and timestamps", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const module = /** @type {{_X11WasmTestFrozenPointerQueue: () => number}} */ (
+      /** @type {any} */ (window).Module);
+    return module._X11WasmTestFrozenPointerQueue();
+  });
+  expect(result).toBe(1);
+});
+
 test("Xlib connections share resources and isolate events and ownership", async ({ page }) => {
   await waitForX11Runtime(page);
   const line = await page.evaluate(() => {

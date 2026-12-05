@@ -795,6 +795,8 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
     const exposureMask = 1 << 15;
     const pointerMotionMask = 1 << 6;
 
+    // Cross into the source window before generating the timestamped motion.
+    module._X11WasmQueuePointerEvent(motionNotify, windowId, 0, 0, 11, 14, pointerTime - 1);
     return {
       pointerSeed: module._X11WasmQueuePointerEvent(
         motionNotify,
@@ -1222,13 +1224,14 @@ test("X passive grabs activate on queued input", async ({ page }) => {
 
   const metadata = await page.evaluate((grabWindowId) => {
     const module =
-      /** @type {Window & { Module?: { _XGrabButton?: Function, _XUngrabButton?: Function, _XGrabKey?: Function, _XUngrabKey?: Function, _X11WasmQueuePointerEvent?: Function, _X11WasmQueueKeyEvent?: Function, x11WasmBackend?: X11WasmBackendSnapshot & { rootWindow?: number } } }} */ (
+      /** @type {Window & { Module?: { _XAllowEvents?: Function, _XGrabButton?: Function, _XUngrabButton?: Function, _XGrabKey?: Function, _XUngrabKey?: Function, _X11WasmQueuePointerEvent?: Function, _X11WasmQueueKeyEvent?: Function, x11WasmBackend?: X11WasmBackendSnapshot & { rootWindow?: number } } }} */ (
         window
       ).Module;
     const backend = module?.x11WasmBackend;
     const root = document.getElementById("x11-wasm-root");
     if (
-      !module?._XGrabButton ||
+      !module?._XAllowEvents ||
+      !module._XGrabButton ||
       !module._XUngrabButton ||
       !module._XGrabKey ||
       !module._XUngrabKey ||
@@ -1294,6 +1297,9 @@ test("X passive grabs activate on queued input", async ({ page }) => {
       11,
       301,
     );
+    const frozenRelease = root.getAttribute("data-x11-wasm-pointer-grab-active");
+    const asyncPointer = 0;
+    module._XAllowEvents(0, asyncPointer, 0);
     const afterPointerRelease = {
       active: root.getAttribute("data-x11-wasm-pointer-grab-active"),
       rootWindow: root.getAttribute("data-x11-wasm-pointer-grab-window"),
@@ -1354,6 +1360,7 @@ test("X passive grabs activate on queued input", async ({ page }) => {
       afterKeyboardRelease,
       afterPointerPress,
       afterPointerRelease,
+      frozenRelease,
       keyboardGrab,
       keyboardPress,
       keyboardRelease,
@@ -1385,6 +1392,7 @@ test("X passive grabs activate on queued input", async ({ page }) => {
       rootWindow: String(windowId),
       window: windowId,
     },
+    frozenRelease: "1",
     afterPointerRelease: {
       active: "0",
       rootWindow: null,

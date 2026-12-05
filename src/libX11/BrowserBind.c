@@ -656,6 +656,106 @@ X11WasmManagerCloseWindow(
 	    "WM_DELETE_WINDOW", -1, time);
 }
 
+/* Frozen devices retain raw input. Window selection and coordinate
+ * translation take place when input processing resumes under the then
+ * active grab. A synthetic SendEvent never passes through this queue. */
+typedef struct BrowserPendingPointerInput {
+    int type;
+    Window window;
+    int detail;
+    unsigned int state;
+    int rootX, rootY;
+    Time time;
+    struct BrowserPendingPointerInput *next;
+} BrowserPendingPointerInput;
+
+enum { BrowserPointerWarp = -1 };
+static BrowserPendingPointerInput *pendingPointerHead, *pendingPointerTail;
+static int deliveringPendingPointer;
+
+static int
+BrowserPointerIsFrozen(void)
+{
+    return (x11wasm_browserDisplay.pointerGrabClient
+		&& x11wasm_browserDisplay.pointerGrabPointerMode == GrabModeSync)
+	    || (x11wasm_browserDisplay.keyboardGrabClient
+		&& x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync);
+}
+
+static int
+BrowserDeferPointerInput(int type, Window window, int detail, unsigned int state,
+	int x, int y, Time time)
+{
+    if (!BrowserPointerIsFrozen()) return 0;
+    BrowserPendingPointerInput *input = ckalloc(sizeof(*input));
+    if (time == CurrentTime) time = x11wasm_eventTime + 1;
+    if ((int32_t)(time - x11wasm_eventTime) > 0) x11wasm_eventTime = time;
+    *input = (BrowserPendingPointerInput){type, window, detail, state, x, y, time, NULL};
+    if (pendingPointerTail) pendingPointerTail->next = input;
+    else pendingPointerHead = input;
+    pendingPointerTail = input;
+    return 1;
+}
+
+void
+BrowserPhysicalPointerPosition(int *x, int *y)
+{
+    *x = pendingPointerTail ? pendingPointerTail->rootX : x11wasm_browserDisplay.pointerX;
+    *y = pendingPointerTail ? pendingPointerTail->rootY : x11wasm_browserDisplay.pointerY;
+}
+
+static void
+BrowserApplyPointerWarp(int x, int y, Time time)
+{
+    unsigned int state = x11wasm_browserDisplay.pointerState;
+    (void)BrowserQueuePointerEventFields(MotionNotify, x11wasm_browserDisplay.rootWindow,
+	    0, state, x, y, time, 0);
+    (void)X11WasmJsWarpPointer(x11wasm_browserDisplay.pointerX,
+	    x11wasm_browserDisplay.pointerY, (unsigned int)x11wasm_browserDisplay.pointerWindow,
+	    (unsigned int)x11wasm_eventTime);
+}
+
+void
+BrowserQueuePointerWarp(int x, int y)
+{
+    if (!BrowserDeferPointerInput(BrowserPointerWarp, None, 0, 0, x, y, CurrentTime))
+	BrowserApplyPointerWarp(x, y, CurrentTime);
+}
+
+void
+BrowserResumePointerInput(void)
+{
+    if (deliveringPendingPointer || !pendingPointerHead) return;
+    deliveringPendingPointer = 1;
+    Time now = x11wasm_eventTime;
+    while (pendingPointerHead && !BrowserPointerIsFrozen()) {
+	BrowserPendingPointerInput *input = pendingPointerHead;
+	pendingPointerHead = input->next;
+	if (!pendingPointerHead) pendingPointerTail = NULL;
+	switch (input->type) {
+	case BrowserPointerWarp:
+	    BrowserApplyPointerWarp(input->rootX, input->rootY, input->time);
+	    break;
+	case EnterNotify:
+	case LeaveNotify:
+	    (void)X11WasmQueueCrossingEvent(input->type, input->window, input->state,
+		    input->rootX, input->rootY, input->time);
+	    break;
+	case X11_WASM_BROWSER_WHEEL_EVENT:
+	    (void)X11WasmQueueWheelEvent(input->window, input->detail, input->state,
+		    input->rootX, input->rootY, input->time);
+	    break;
+	default:
+	    (void)X11WasmQueuePointerEvent(input->type, input->window, input->detail,
+		    input->state, input->rootX, input->rootY, input->time);
+	    break;
+	}
+	ckfree(input);
+    }
+    if ((int32_t)(now - x11wasm_eventTime) > 0) x11wasm_eventTime = now;
+    deliveringPendingPointer = 0;
+}
+
 static void
 BrowserQueueImplicitPointerCrossingEvents(
     int type,
@@ -768,6 +868,15 @@ BrowserQueuePointerEventFieldsWithState(
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
     x = rootX;
     y = rootY;
+    if (type == MotionNotify
+            && BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
+                    x11wasm_browserDisplay.pointerY, NULL, NULL)
+                != BrowserHitTestRoot(rootX, rootY, NULL, NULL)) {
+        /* A single jump across a window boundary generates a crossing.
+         * MotionNotify requires both endpoints in the same window. */
+        BrowserRecordPointerMotion(rootX, rootY, time ? time : x11wasm_eventTime);
+        return BrowserQueuePointerCrossingEvents(state, rootX, rootY, time);
+    }
     BrowserQueueImplicitPointerCrossingEvents(type, state, rootX, rootY, time);
     if (type == ButtonPress) {
 	Window passiveWindow = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
@@ -930,6 +1039,7 @@ X11WasmQueuePointerEvent(
 	return 0;
     }
     BrowserInitDisplay();
+    if (BrowserDeferPointerInput(type, window, button, state, x, y, time)) return 1;
     mappedState = BrowserMappedPointerState(state);
     if (type == MotionNotify) {
 	return BrowserQueuePointerEventFieldsWithState(type, window, button,
@@ -1156,7 +1266,7 @@ X11WasmQueueCrossingEvent(
 	return 0;
     }
     BrowserInitDisplay();
-    (void)window;
+    if (BrowserDeferPointerInput(type, window, 0, state, x, y, time)) return 1;
     /* DOM out/over notifications describe one transition, not two endpoints. */
     return BrowserQueuePointerCrossingEvents(BrowserMappedPointerState(state),
 	    x, y, time) != 0;
@@ -1238,6 +1348,7 @@ X11WasmQueueWheelEvent(
 	return 0;
     }
     BrowserInitDisplay();
+    if (BrowserDeferPointerInput(X11_WASM_BROWSER_WHEEL_EVENT, window, delta, state, x, y, time)) return 1;
     state = BrowserMappedPointerState(state);
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
     x = rootX;
