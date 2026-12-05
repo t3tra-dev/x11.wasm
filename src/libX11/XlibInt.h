@@ -641,6 +641,7 @@ X11WasmResource *BrowserDrawableRectangle(X11WasmResource *window, int *x, int *
 void BrowserApplyGCStyleAt(GC gc, int offsetX, int offsetY);
 void BrowserPaintStyledRectangle(X11WasmResource *resource, GC gc, GC style, unsigned long pixel,
         int x, int y, unsigned int width, unsigned int height);
+void BrowserStrokeArcs(X11WasmResource *resource, GC gc, XArc *arcs, int count);
 void BrowserPaintFilledRectangle(X11WasmResource *resource, GC gc, unsigned long pixel,
         int x, int y, unsigned int width, unsigned int height);
 void BrowserApplyGCStyle(
