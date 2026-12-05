@@ -16,16 +16,7 @@ static unsigned long visualsupported(Display *dpy, unsigned long mask)
     return mask ? classes & mask : classes;
 }
 
-static int maxsize(XVisualInfo *vi)
-{
-    if (vi->class != DirectColor && vi->class != TrueColor)
-        return vi->colormap_size;
-    int red = __builtin_popcountl(vi->red_mask);
-    int green = __builtin_popcountl(vi->green_mask);
-    int blue = __builtin_popcountl(vi->blue_mask);
-    int bits = red < green ? red : green;
-    return 1 << (bits < blue ? bits : blue);
-}
+int maxsize(XVisualInfo *vi);
 
 static void resetsupvis(unsigned long mask)
 {
@@ -74,3 +65,28 @@ static char *color_config_var(const char *name)
     return NULL;
 }
 #define tet_getvar color_config_var
+
+#ifdef T_XCreateFontCursor
+static char **savedFontPath;
+static int savedFontPathCount;
+
+static void fontstartup(void)
+{
+    char *path = "/browser/fonts"; /* The port's built-in cursor font. */
+    startup();
+    if (Dsp) {
+        savedFontPath = XGetFontPath(Dsp, &savedFontPathCount);
+        XSetFontPath(Dsp, &path, 1);
+        XSync(Dsp, True);
+    }
+}
+
+static void fontcleanup(void)
+{
+    if (Dsp) {
+        XSetFontPath(Dsp, savedFontPath, savedFontPathCount);
+        XFreeFontPath(savedFontPath);
+    }
+    cleanup();
+}
+#endif
