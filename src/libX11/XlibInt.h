@@ -1072,7 +1072,7 @@ X11WasmResource *BrowserFontableResourceOrError(
     Display **displayPtr,
     XID fontable,
     unsigned char requestCode,
-    int *validPtr);
+    XID *resolvedId);
 void BrowserForgetColors(
     Colormap colormap,
     unsigned long *pixels,
