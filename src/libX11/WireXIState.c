@@ -46,8 +46,8 @@ static void GetModifierMapping(X11WasmWire *w, XDevice *device)
     unsigned char *reply = WireXIReply(w, count);
     if (reply) {
         reply[8] = map->max_keypermod;
-        if (count)
-            memcpy(reply + 32, map->modifiermap, count);
+        for (size_t i = 0; i < count; ++i)
+            reply[32 + i] = map->modifiermap[i];
     }
     XFreeModifiermap(map);
 }
@@ -303,7 +303,7 @@ done:
 
 static void ChangeFeedback(X11WasmWire *w, XDevice *device, const unsigned char *p, size_t n)
 {
-    if (n < 16) {
+    if (n < 16 || U16(14) != n - 12) {
         WireError(w, BadLength, 0);
         return;
     }
@@ -314,8 +314,7 @@ static void ChangeFeedback(X11WasmWire *w, XDevice *device, const unsigned char 
     }
     unsigned long mask = U32(4);
     int id = p[13];
-    /* As in Xorg, validate the outer request against its class layout. XI1
-     * clients can leave the string control's length at the fixed header size. */
+    /* The inner length is a byte count; check it before reading class-specific fields. */
     size_t length = n - 12;
     p += 12;
     switch (feedbackClass) {
@@ -422,8 +421,15 @@ void WireXIState(X11WasmWire *w, const unsigned char *p, size_t n)
     case X_SetDeviceModifierMapping: {
         if (!WireTail(w, n, 8, p[5] * 8, 1))
             return;
-        XModifierKeymap map = {.max_keypermod = p[5], .modifiermap = (KeyCode *)(p + 8)};
-        WireXIStatus(w, XSetDeviceModifierMapping(w->display, &device, &map));
+        XModifierKeymap *map = XNewModifiermap(p[5]);
+        if (!map) {
+            WireError(w, BadAlloc, 0);
+            return;
+        }
+        for (size_t i = 0; i < (size_t)p[5] * 8; ++i)
+            map->modifiermap[i] = p[8 + i];
+        WireXIStatus(w, XSetDeviceModifierMapping(w->display, &device, map));
+        XFreeModifiermap(map);
         break;
     }
     case X_GetDeviceButtonMapping:

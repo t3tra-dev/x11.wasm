@@ -1451,6 +1451,7 @@ BrowserActivatePassiveButtonGrab(
 	if (!confine || !BrowserResourceIsVisible(confine)
 		|| !BrowserVisibilityVisibleRect(confine, &bounds, False)) return 0;
     }
+    x11wasm_browserDisplay.pointerState = state | BrowserPointerButtonMask(button);
     BrowserEnterPointerGrab(grabPtr->window, grabPtr->confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
     x11wasm_browserDisplay.pointerGrabWindow = grabPtr->window;
