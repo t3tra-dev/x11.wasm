@@ -155,7 +155,8 @@ void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
             unsigned off = 8 + i * stride;
             if (store) {
                 colors[i] = Color(w, p + off + 4);
-                colors[i].flags = p[off + 10];
+                /* COLORITEM carries three one-bit booleans and five unused bits. */
+                colors[i].flags = p[off + 10] & (DoRed | DoGreen | DoBlue);
             }
             colors[i].pixel = U32(off);
         }
@@ -176,7 +177,7 @@ void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
         if (!WireTail(w, n, 16, U16(12), 1))
             return;
         char *name = WireString(p + 16, U16(12));
-        XStoreNamedColor(d, id, name, U32(8), p[1]);
+        XStoreNamedColor(d, id, name, U32(8), p[1] & (DoRed | DoGreen | DoBlue));
         free(name);
         break;
     }

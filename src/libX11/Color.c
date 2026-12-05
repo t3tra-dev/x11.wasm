@@ -244,6 +244,7 @@ ResolveRGB(X11WasmResource *map, const XColor *color, unsigned short rgb[3])
     if (map->visual->class == GrayScale) {
         unsigned int gray = (30U * rgb[0] + 59U * rgb[1] + 11U * rgb[2]) / 100;
         rgb[0] = rgb[1] = rgb[2] = gray;
+        return;
     }
     for (int i = 0; i < 3; i++) rgb[i] = (rgb[i] >> 8) * 257U;
 }

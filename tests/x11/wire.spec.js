@@ -308,3 +308,144 @@ test("GC tiles and fonts survive owner close and reuse of freed XIDs", async ({ 
   expect(result.copied).toBe(result.small);
   expect(result.changed).toBe(result.large);
 });
+
+for (const littleEndian of [true, false]) {
+  test(`indexed colormap wire replies and allocation errors (${littleEndian ? "LSB" : "MSB"})`, async ({ page }) => {
+    await page.goto("/");
+    const result = await page.evaluate(async le => {
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const server = await createX11Server({ screens: [{ root: document.body, defaultVisual: "PseudoColor" }] });
+      const client = server.openConnection();
+      function request(opcode, size) {
+        const packet = new DataView(new ArrayBuffer(size));
+        packet.setUint8(0, opcode);
+        packet.setUint16(2, size / 4, le);
+        return packet;
+      }
+      function send(view) { client.write(new Uint8Array(view.buffer)); }
+      function read() {
+        const bytes = new Uint8Array(client.pending);
+        client.readInto(bytes);
+        return new DataView(bytes.buffer);
+      }
+      const prefix = new DataView(new ArrayBuffer(12));
+      prefix.setUint8(0, le ? 108 : 66);
+      prefix.setUint16(2, 11, le);
+      send(prefix);
+      const setup = read();
+      const rootOffset = 40 + ((setup.getUint16(24, le) + 3) & ~3) + 8 * setup.getUint8(29);
+      const cmap = setup.getUint32(12, le) + 1;
+      const create = request(78, 16); // CreateColormap, AllocNone
+      create.setUint32(4, cmap, le);
+      create.setUint32(8, setup.getUint32(rootOffset, le), le);
+      create.setUint32(12, setup.getUint32(rootOffset + 32, le), le);
+      send(create);
+
+      const planes = request(87, 16); // AllocColorPlanes
+      planes.setUint32(4, cmap, le);
+      planes.setUint16(8, 2, le);
+      for (const off of [10, 12, 14]) planes.setUint16(off, 1, le);
+      send(planes);
+      const planeReply = read();
+      const masks = [12, 16, 20].map(off => planeReply.getUint32(off, le));
+      const bases = [32, 36].map(off => planeReply.getUint32(off, le));
+      const union = masks.reduce((a, b) => a | b, 0);
+      const free = request(88, 20); // FreeColors
+      free.setUint32(4, cmap, le);
+      free.setUint32(8, union, le);
+      bases.forEach((base, i) => free.setUint32(12 + 4 * i, base, le));
+      send(free);
+
+      const cells = request(86, 12); // AllocColorCells, allocating the entire 8-bit palette
+      cells.setUint32(4, cmap, le);
+      cells.setUint16(8, 64, le);
+      cells.setUint16(10, 2, le);
+      send(cells);
+      const cellReply = read();
+      const mask1 = cellReply.getUint32(32 + 4 * 64, le), mask2 = cellReply.getUint32(36 + 4 * 64, le);
+      const allocated = new Set();
+      for (let i = 0; i < 64; ++i) {
+        const base = cellReply.getUint32(32 + 4 * i, le);
+        for (const subset of [0, mask1, mask2, mask1 | mask2]) allocated.add(base | subset);
+      }
+
+      function namedError(name) {
+        const text = new TextEncoder().encode(name);
+        const named = request(85, 12 + ((text.length + 3) & ~3)); // AllocNamedColor
+        named.setUint32(4, cmap, le);
+        named.setUint16(8, text.length, le);
+        new Uint8Array(named.buffer, 12).set(text);
+        send(named);
+        const error = read();
+        return [error.getUint8(0), error.getUint8(1), error.getUint8(10)];
+      }
+      const errors = [namedError("red"), namedError("no-such-color")];
+      client.close();
+      return {
+        planes: [planeReply.getUint8(0), planeReply.getUint32(4, le), planeReply.getUint16(8, le)],
+        masksValid: new Set(masks).size === 3 && masks.every(m => m && !(m & (m - 1))),
+        basesValid: bases[0] !== bases[1] && bases.every(pixel => !(pixel & union)),
+        cells: [cellReply.getUint8(0), cellReply.getUint32(4, le), cellReply.getUint16(8, le),
+          cellReply.getUint16(10, le), allocated.size, Math.max(...allocated)],
+        errors,
+      };
+    }, littleEndian);
+    expect(result).toEqual({ planes: [1, 2, 2], masksValid: true, basesValid: true,
+      cells: [1, 66, 64, 2, 256, 255], errors: [[0, 11, 85], [0, 15, 85]] });
+  });
+}
+
+test("an indexed wire window reports its visual and returns the original ZPixmap indices", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const server = await createX11Server();
+    const client = server.openConnection();
+    const read = () => {
+      const data = new Uint8Array(client.pending);
+      client.readInto(data);
+      return new DataView(data.buffer);
+    };
+    const send = (opcode, detail, ...words) => {
+      const bytes = new Uint8Array(4 + words.length * 4);
+      const view = new DataView(bytes.buffer);
+      bytes[0] = opcode;
+      bytes[1] = detail;
+      view.setUint16(2, bytes.length / 4, true);
+      words.forEach((word, i) => view.setUint32(4 + i * 4, word, true));
+      client.write(bytes);
+    };
+    const setupRequest = new Uint8Array(12);
+    setupRequest[0] = 108;
+    setupRequest[2] = 11;
+    client.write(setupRequest);
+    const setup = read();
+    const base = setup.getUint32(12, true);
+    const screen = 40 + ((setup.getUint16(24, true) + 3) & ~3) + 8 * setup.getUint8(29);
+    const root = setup.getUint32(screen, true);
+    let visual = 0, position = screen + 40;
+    for (let i = 0; i < setup.getUint8(screen + 39); i++) {
+      const depth = setup.getUint8(position);
+      const count = setup.getUint16(position + 2, true);
+      position += 8;
+      for (let j = 0; j < count; j++, position += 24) {
+        if (depth === 8 && setup.getUint8(position + 4) === 3)
+          visual = setup.getUint32(position, true); // PseudoColor
+      }
+    }
+    if (!visual) throw new Error("Setup did not advertise an 8-bit PseudoColor visual");
+    const map = base + 1, windowId = base + 2, gc = base + 3;
+    send(78, 1, map, root, visual); // CreateColormap AllocAll
+    send(1, 8, windowId, root, 0, 2 | (1 << 16), 1 << 16, visual,
+         (1 << 3) | (1 << 13), 0, map); // CreateWindow with border pixel and colormap
+    send(8, 0, windowId); // MapWindow
+    send(55, 0, gc, windowId, 0); // CreateGC
+    send(72, 2, windowId, gc, 2 | (1 << 16), 0, 8 << 8, 0xf227); // PutImage ZPixmap
+    send(73, 2, windowId, 0, 2 | (1 << 16), 0xffffffff); // GetImage
+    const reply = read();
+    client.close();
+    return [reply.getUint8(0), reply.getUint8(1), reply.getUint32(8, true) === visual,
+            reply.getUint8(32), reply.getUint8(33)];
+  });
+  expect(result).toEqual([1, 8, true, 0x27, 0xf2]);
+});
