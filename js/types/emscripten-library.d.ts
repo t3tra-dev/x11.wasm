@@ -617,7 +617,6 @@ declare const Module: {
   _X11WasmTestVisibilityObscuredApis?: () => number;
   _X11WasmTestExposeNewlyVisibleApis?: () => number;
   _X11WasmTestSubstructureNotifyApis?: () => number;
-  _X11WasmTestMapViewableExposeApis?: () => number;
   _X11WasmTestMapRequestRedirectApis?: () => number;
   _X11WasmTestXlibApis?: () => number;
   _X11WasmTestColormapApis?: () => number;

@@ -6,6 +6,7 @@ checktile.c
 crechild.c
 dset.c
 dumpimage.c
+exposechk.c
 makecolmap.c
 outfile.c
 pattern.c

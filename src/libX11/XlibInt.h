@@ -629,7 +629,9 @@ void BrowserAppendRectangle(
 void BrowserApplyChildWinGravity(
     X11WasmResource *parentPtr,
     unsigned int oldWidth,
-    unsigned int oldHeight);
+    unsigned int oldHeight,
+    int deltaX,
+    int deltaY);
 void BrowserApplyGCClip(
     GC gc,
     Drawable drawable);

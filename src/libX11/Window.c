@@ -1586,6 +1586,9 @@ BrowserQueueExpose(
     return BrowserQueueEvent(&event);
 }
 
+static void BrowserQueueNewlyVisibleExposeForWindow(X11WasmResource *resourcePtr,
+    BrowserVisibilitySnapshot *snapshotPtr);
+
 void
 BrowserQueueViewableExposeTree(
     X11WasmResource *resourcePtr)
@@ -1597,11 +1600,15 @@ BrowserQueueViewableExposeTree(
 	    || !BrowserResourceIsVisible(resourcePtr)) {
 	return;
     }
-    (void)BrowserQueueExpose(resourcePtr, 0, 0, resourcePtr->width,
-	    resourcePtr->height);
+    BrowserQueueNewlyVisibleExposeForWindow(resourcePtr, NULL);
     for (childPtr = resourcePtr->firstChildPtr; childPtr != NULL;
 	    childPtr = childPtr->nextSiblingPtr) {
 	if (childPtr->mapped) {
+            /* A mapped inferior becomes viewable when its ancestor maps. */
+            if (childPtr->c_class == InputOutput && childPtr->atts.backing_store != Always) {
+                (void)X11WasmJsClearArea(BrowserJsXId(childPtr->id), 0, 0,
+                        childPtr->width, childPtr->height);
+            }
 	    BrowserQueueViewableExposeTree(childPtr);
 	}
     }
@@ -2600,7 +2607,9 @@ void
 BrowserApplyChildWinGravity(
     X11WasmResource *parentPtr,
     unsigned int oldWidth,
-    unsigned int oldHeight)
+    unsigned int oldHeight,
+    int deltaX,
+    int deltaY)
 {
     X11WasmResource *childPtr;
     int deltaWidth;
@@ -2626,10 +2635,15 @@ BrowserApplyChildWinGravity(
 	    (void)BrowserUnmapWindowResource(childPtr, True);
 	    continue;
 	}
-	xOffset = BrowserWinGravityHorizontalOffset(childPtr->atts.win_gravity,
-		deltaWidth);
-	yOffset = BrowserWinGravityVerticalOffset(childPtr->atts.win_gravity,
-		deltaHeight);
+	if (childPtr->atts.win_gravity == StaticGravity) {
+	    xOffset = -deltaX;
+	    yOffset = -deltaY;
+	} else {
+	    xOffset = BrowserWinGravityHorizontalOffset(childPtr->atts.win_gravity,
+		    deltaWidth);
+	    yOffset = BrowserWinGravityVerticalOffset(childPtr->atts.win_gravity,
+		    deltaHeight);
+	}
 	if ((xOffset == 0) && (yOffset == 0)) {
 	    continue;
 	}

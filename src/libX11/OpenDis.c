@@ -53,7 +53,7 @@ BrowserResizeScreen(
 	(void)BrowserQueueConfigureNotify(root, None);
 	(void)BrowserQueueExpose(root, 0, 0, width, height);
     }
-    BrowserApplyChildWinGravity(root, oldWidth, oldHeight);
+    BrowserApplyChildWinGravity(root, oldWidth, oldHeight, 0, 0);
     return 1;
 }
 

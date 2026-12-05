@@ -8,14 +8,6 @@ Xlib3/XDisplayHeight 1
 Xlib3/XListDepths 1 2
 Xlib3/XListPixmapFormats 1
 Xlib3/XQLength 1
-Xlib4/XCirculateSubwindows 5
-Xlib4/XCreateSimpleWindow 1 2 3 6 7 10 11 12
-Xlib4/XDestroyWindow 4
-Xlib4/XMapRaised 5 6
-Xlib4/XMapWindow 6 7 8
-Xlib4/XMoveWindow 5 7 8
-Xlib4/XRestackWindows 5 6
-Xlib4/XSetWindowBorderWidth 4 6 7
 Xlib5/XChangeProperty 1 2 3 4 5 6 7 8 10 11 12 13
 Xlib5/XConvertSelection 1 2 3 4 5
 Xlib5/XDeleteProperty 1 2 3 4

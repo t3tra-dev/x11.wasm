@@ -2850,6 +2850,8 @@ BrowserConfigureWindow(
 	}
 	changes = &effectiveChanges;
     }
+    int oldOriginX = resourcePtr->x + (int)resourcePtr->borderWidth;
+    int oldOriginY = resourcePtr->y + (int)resourcePtr->borderWidth;
     oldWidth = resourcePtr->width;
     oldHeight = resourcePtr->height;
     sizeChanged = ((valueMask & CWWidth)
@@ -2881,7 +2883,9 @@ BrowserConfigureWindow(
 	(void)BrowserQueueConfigureNotify(resourcePtr, above);
     }
     if (sizeChanged) {
-	BrowserApplyChildWinGravity(resourcePtr, oldWidth, oldHeight);
+	BrowserApplyChildWinGravity(resourcePtr, oldWidth, oldHeight,
+		resourcePtr->x + (int)resourcePtr->borderWidth - oldOriginX,
+		resourcePtr->y + (int)resourcePtr->borderWidth - oldOriginY);
     }
     BrowserRefreshVisibilityTree(visibilityRootPtr);
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
