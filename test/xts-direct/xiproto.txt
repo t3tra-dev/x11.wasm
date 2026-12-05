@@ -1,0 +1,39 @@
+# Upstream Xst runs the selected purposes in their specified byte orders.
+# ChangeDeviceControl TP1 sends a native-endian resolution-control header on its swapped connection.
+# ChangeFeedbackControl TP1 sets STRINGCTL length to 8 for four keysyms (the wire length is 24).
+XIproto/AllowDeviceEvents 1 2 3
+XIproto/ChangeDeviceControl 2 3
+XIproto/ChangeDeviceDontPropagateList 1 2 3
+XIproto/ChangeDeviceKeyMapping 1 2 3
+XIproto/ChangeFeedbackControl 2 3
+XIproto/ChangeKeyboardDevice 1 2 3 4
+XIproto/ChangePointerDevice 1 2 3 4
+XIproto/CloseDevice 1 2 3
+XIproto/DeviceBell 1 2 3
+XIproto/GetDeviceButtonMapping 1 2 3
+XIproto/GetDeviceControl 1 2 3
+XIproto/GetDeviceDontPropagateList 1 2 3
+XIproto/GetDeviceFocus 1 2 3
+XIproto/GetDeviceKeyMapping 1 2 3
+XIproto/GetDeviceModifierMapping 1 2 3
+XIproto/GetDeviceMotionEvents 1 2 3
+XIproto/GetExtensionVersion 1 2 3
+XIproto/GetFeedbackControl 1 2 3
+XIproto/GetSelectedExtensionEvents 1 2 3
+XIproto/GrabDevice 1 2 3
+XIproto/GrabDeviceButton 1 2 3
+XIproto/GrabDeviceKey 1 2 3
+XIproto/ListInputDevices 1 2 3
+XIproto/Miscellaneous 1
+XIproto/OpenDevice 1 2 3
+XIproto/QueryDeviceState 1 2 3
+XIproto/SelectExtensionEvent 1 2 3
+XIproto/SendExtensionEvent 1 2 3
+XIproto/SetDeviceButtonMapping 1 2 3
+XIproto/SetDeviceFocus 1 2 3
+XIproto/SetDeviceMode 1 2 3
+XIproto/SetDeviceModifierMapping 1 2 3
+XIproto/SetDeviceValuators 1 2 3
+XIproto/UngrabDevice 1 2 3
+XIproto/UngrabDeviceButton 1 2 3
+XIproto/UngrabDeviceKey 1 2 3
