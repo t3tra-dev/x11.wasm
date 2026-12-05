@@ -3994,7 +3994,6 @@ XGetGCValues(
     if (!BrowserGCGetValueMaskIsValid(valuemask)) {
 	return False;
     }
-    memset(valuesReturn, 0, sizeof(*valuesReturn));
     BrowserCopyGCValueFields(gc, valuesReturn, valuemask);
     return True;
 }

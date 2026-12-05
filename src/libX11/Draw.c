@@ -1,4 +1,6 @@
 #include "XlibInt.h"
+#include <math.h>
+#include <float.h>
 
 #define BROWSER_COLOR_CHANNEL_BITS 8U
 #define BROWSER_COLOR_RED_SHIFT 16U
@@ -416,6 +418,178 @@ int XDrawArcs(Display *d, Drawable dr, GC g, XArc *a, int n)
     }
     return XNoOp(d);
 }
+typedef struct { double x, y; } StrokePoint;
+typedef struct { int y, left, right; } StrokeSpan;
+typedef struct {
+    StrokeSpan *spans;
+    size_t count, capacity;
+    int width, height;
+} StrokeRaster;
+
+static int
+BrowserStrokeSpan(StrokeRaster *raster, int y, double xmin, double xmax)
+{
+    if (xmin >= xmax || xmax <= 0 || xmin >= raster->width) return 1;
+    /* Intersecting a slanted edge through an integer pixel can leave a
+     * few round-off bits on either side of that pixel. */
+    double tolerance = 8 * DBL_EPSILON * (1 + raster->width + raster->height);
+    int left = (int)fmax(0, ceil(xmin - tolerance));
+    int right = (int)fmin(raster->width, ceil(xmax - tolerance));
+    if (left >= right) return 1;
+    if (raster->count == raster->capacity) {
+        size_t capacity = raster->capacity ? raster->capacity * 2 : 32;
+        if (capacity > SIZE_MAX / sizeof(StrokeSpan)) return 0;
+        StrokeSpan *spans = realloc(raster->spans, capacity * sizeof(StrokeSpan));
+        if (!spans) return 0;
+        raster->spans = spans;
+        raster->capacity = capacity;
+    }
+    raster->spans[raster->count++] = (StrokeSpan){y, left, right};
+    return 1;
+}
+
+static int
+BrowserStrokeDisk(StrokeRaster *raster, StrokePoint p, double radius)
+{
+    int first = (int)fmin(raster->height, fmax(0, ceil(p.y - radius)));
+    for (int y = first; y < raster->height && y < p.y + radius; y++) {
+        double dy = y - p.y;
+        double extent = sqrt(fmax(0, radius * radius - dy * dy));
+        /* The center of the uppermost pixel is on the closed top edge. */
+        if (extent == 0 && dy < 0) {
+            if (!BrowserStrokeSpan(raster, y, p.x, p.x + 1)) return 0;
+        } else if (!BrowserStrokeSpan(raster, y, p.x - extent, p.x + extent)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* A wide line covers integer pixel centers. Edges include their upper or
+ * left boundary and exclude their lower or right boundary (X11 PolyLine). */
+static int
+BrowserStrokePolygon(StrokeRaster *raster, const StrokePoint *vertices, int count)
+{
+    double ymin = vertices[0].y, ymax = ymin;
+    for (int i = 1; i < count; i++) {
+        ymin = fmin(ymin, vertices[i].y);
+        ymax = fmax(ymax, vertices[i].y);
+    }
+    int first = (int)fmin(raster->height, fmax(0, ceil(ymin)));
+    for (int y = first; y < raster->height && y < ymax; y++) {
+        double xmin = raster->width, xmax = 0;
+        for (int i = 0, j = count - 1; i < count; j = i++) {
+            StrokePoint a = vertices[j], b = vertices[i];
+            if ((a.y <= y && y < b.y) || (b.y <= y && y < a.y)) {
+                double x = a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y);
+                xmin = fmin(xmin, x);
+                xmax = fmax(xmax, x);
+            }
+        }
+        if (!BrowserStrokeSpan(raster, y, xmin, xmax)) return 0;
+    }
+    return 1;
+}
+
+static int
+BrowserStrokeJoin(StrokeRaster *raster, StrokePoint p, StrokePoint a,
+        StrokePoint b, int join, double radius)
+{
+    if (join == JoinRound) return BrowserStrokeDisk(raster, p, radius);
+    double turn = a.x * b.y - a.y * b.x;
+    if (turn == 0) return 1;
+    double side = turn > 0 ? -radius : radius;
+    StrokePoint n = {-side * a.y, side * a.x}, m = {-side * b.y, side * b.x};
+    StrokePoint vertices[4] = {p, {p.x + n.x, p.y + n.y}, {p.x + m.x, p.y + m.y}};
+    double dot = a.x * b.x + a.y * b.y;
+    /* X11 uses a bevel below the 11-degree interior-angle cutoff. */
+    if (join == JoinMiter && dot > -0.981627183447664) {
+        vertices[3] = vertices[2];
+        vertices[2] = (StrokePoint){p.x + (n.x + m.x) / (1 + dot),
+                                    p.y + (n.y + m.y) / (1 + dot)};
+        return BrowserStrokePolygon(raster, vertices, 4);
+    }
+    return BrowserStrokePolygon(raster, vertices, 3);
+}
+
+static int
+BrowserCompareStrokeSpans(const void *a, const void *b)
+{
+    const StrokeSpan *left = a, *right = b;
+    return left->y == right->y ? left->left - right->left : left->y - right->y;
+}
+
+static int
+BrowserWideButtLine(GC gc)
+{
+    return gc && gc->line_width > 0 && gc->line_style == LineSolid &&
+            (gc->cap_style == CapButt || gc->cap_style == CapNotLast);
+}
+
+static int
+BrowserDrawWidePath(Display **display, X11WasmResource *resource, GC gc,
+        StrokePoint first, const XPoint *points, int count, int mode,
+        const StrokePoint *singleEnd, unsigned char request)
+{
+    StrokeRaster raster = {.width = resource->width, .height = resource->height};
+    StrokePoint p = first, previous = {0, 0}, initial = {0, 0};
+    int have_segment = 0, ok = 1;
+    double radius = gc->line_width / 2.0;
+    for (int i = 1; i < count && ok; ++i) {
+        StrokePoint q;
+        if (singleEnd) {
+            q = *singleEnd;
+        } else {
+            q = (StrokePoint){points[i].x, points[i].y};
+            if (mode == CoordModePrevious) { q.x += p.x; q.y += p.y; }
+        }
+        double dx = q.x - p.x, dy = q.y - p.y;
+        if (!dx && !dy) continue;
+        double length = hypot(dx, dy);
+        StrokePoint direction = {dx / length, dy / length};
+        double nx = -direction.y * radius, ny = direction.x * radius;
+        StrokePoint corners[] = {{p.x + nx, p.y + ny}, {q.x + nx, q.y + ny},
+                                 {q.x - nx, q.y - ny}, {p.x - nx, p.y - ny}};
+        ok = BrowserStrokePolygon(&raster, corners, 4);
+        if (have_segment && ok) {
+            ok = BrowserStrokeJoin(&raster, p, previous, direction, gc->join_style, radius);
+        } else {
+            initial = direction;
+        }
+        have_segment = 1;
+        previous = direction;
+        p = q;
+    }
+    if (ok && have_segment && p.x == first.x && p.y == first.y)
+        ok = BrowserStrokeJoin(&raster, first, previous, initial, gc->join_style, radius);
+
+    if (!ok) {
+        (void)BrowserReportXError(*display, BadAlloc, resource->id, request, 0);
+    } else if (raster.count) {
+        /* Adjacent and intersecting wide segments apply the GC only once. */
+        qsort(raster.spans, raster.count, sizeof(StrokeSpan), BrowserCompareStrokeSpans);
+        BrowserApplyGCStyle(gc);
+        BrowserApplyGCClip(gc, resource->id);
+        int left = raster.width, right = 0;
+        for (size_t i = 0; i < raster.count;) {
+            StrokeSpan span = raster.spans[i++];
+            while (i < raster.count && raster.spans[i].y == span.y &&
+                    raster.spans[i].left <= span.right) {
+                if (raster.spans[i].right > span.right) span.right = raster.spans[i].right;
+                ++i;
+            }
+            X11WasmJsDrawRectangle(BrowserJsXId(resource->id), BrowserGCPixel(gc),
+                                   span.left, span.y, span.right - span.left, 1, 1);
+            if (span.left < left) left = span.left;
+            if (span.right > right) right = span.right;
+        }
+        BrowserMarkResourceDamage(resource, left, raster.spans[0].y, right - left,
+                1 + raster.spans[raster.count - 1].y - raster.spans[0].y);
+    }
+    free(raster.spans);
+    return ok;
+}
+
 static int
 BrowserDrawLine(
     Display **displayPtr,
@@ -441,6 +615,11 @@ BrowserDrawLine(
     if (!BrowserDrawableGCDepthMatchesOrError(displayPtr, resourcePtr, drawable,
 	    gc, requestCode)) {
 	return 0;
+    }
+    if (BrowserWideButtLine(gc)) {
+        StrokePoint end = {x2, y2};
+        return BrowserDrawWidePath(displayPtr, resourcePtr, gc, (StrokePoint){x1, y1},
+                                   NULL, 2, CoordModeOrigin, &end, requestCode);
     }
     BrowserApplyGCStyle(gc);
     BrowserApplyGCClip(gc, drawable);
@@ -485,15 +664,23 @@ int XDrawLines(Display *d, Drawable dr, GC g, XPoint *p, int n, int m)
     if ((p == NULL) || (n <= 1)) {
 	return Success;
     }
-    if (BrowserDrawableResourceOrError(&d, dr,
-	    X11_WASM_XREQ_POLY_LINE) == NULL) {
-	return Success;
+    X11WasmResource *resource = BrowserDrawableResourceOrError(&d, dr,
+            X11_WASM_XREQ_POLY_LINE);
+    if (!resource) {
+        return Success;
     }
     if (!BrowserValidateCoordMode(&d, m, X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
     }
     if (!BrowserOptionalGCOrError(&d, g, X11_WASM_XREQ_POLY_LINE)) {
 	return Success;
+    }
+    if (BrowserWideButtLine(g)) {
+        if (BrowserDrawableGCDepthMatchesOrError(&d, resource, dr, g, X11_WASM_XREQ_POLY_LINE) &&
+                BrowserDrawWidePath(&d, resource, g, (StrokePoint){p[0].x, p[0].y},
+                                    p, n, m, NULL, X11_WASM_XREQ_POLY_LINE))
+            return XNoOp(d);
+        return Success;
     }
     x = p[0].x;
     y = p[0].y;
