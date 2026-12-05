@@ -1,4 +1,5 @@
 #include "XIEvents.h"
+#include "XIGrabs.h"
 #include "XIDevice.h"
 
 typedef struct BrowserTypedEventMatch {
@@ -231,6 +232,7 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
+    BrowserXICoreGrabEnded(0);
     BrowserResumeGrabbedInput();
 }
 
@@ -254,6 +256,7 @@ BrowserDeactivateKeyboardGrab(void)
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
+    BrowserXICoreGrabEnded(1);
     BrowserResumeGrabbedInput();
 }
 
@@ -1912,6 +1915,9 @@ XGrabKeyboard(
 	    && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    int status = BrowserXIGrabStatus(display, BrowserXiCoreKeyboard);
+    if (status != GrabSuccess) return status;
+    BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserKeyboardDevice);
     Window previous = x11wasm_browserDisplay.keyboardGrabClient
 	    ? x11wasm_browserDisplay.keyboardGrabWindow : x11wasm_browserDisplay.focusWindow;
@@ -1929,7 +1935,8 @@ XGrabKeyboard(
         BrowserSyncPointerGrabState();
     }
     BrowserSyncKeyboardGrabState();
-    BrowserResumeGrabbedInput();
+    BrowserXICoreGrabEnded(1);
+    BrowserReleaseInputProcessing();
     return GrabSuccess;
 }
 EMSCRIPTEN_KEEPALIVE int
@@ -2004,6 +2011,9 @@ XGrabPointer(
 	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    int status = BrowserXIGrabStatus(display, BrowserXiCorePointer);
+    if (status != GrabSuccess) return status;
+    BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserPointerDevice);
     BrowserEnterPointerGrab(resolvedGrabWindow, confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = display;
@@ -2023,7 +2033,8 @@ XGrabPointer(
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
-    BrowserResumeGrabbedInput();
+    BrowserXICoreGrabEnded(0);
+    BrowserReleaseInputProcessing();
     return GrabSuccess;
 }
 
