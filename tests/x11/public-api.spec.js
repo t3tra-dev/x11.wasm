@@ -69,7 +69,7 @@ test("JavaScript clients use independent canvases on two X screens", async ({ pa
     pixels: [[18, 52, 86, 255], [205, 171, 137, 255]], separate: true });
 });
 
-test("QueryPointer and MotionNotify preserve the physical screen across grabs", async ({ page }) => {
+test("Pointer queries, motion history and grab events keep the physical screen", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createX11Server } = await import(new URL("/index.js", location.href).href);
@@ -109,6 +109,15 @@ test("QueryPointer and MotionNotify preserve the physical screen across grabs", 
         return [reply.getUint8(0), reply.getUint8(1), reply.getUint32(8, true) === ids[1],
           reply.getInt16(16, true), reply.getInt16(18, true)];
       });
+      const history = ids.map(id => {
+        const packet = request(39, 16, id); // GetMotionEvents
+        packet.setUint32(8, 1, true); // From startup through CurrentTime.
+        client.write(new Uint8Array(packet.buffer));
+        const reply = read();
+        return Array.from({ length: reply.getUint32(8, true) }, (_, i) => [
+          reply.getInt16(36 + i * 8, true), reply.getInt16(38 + i * 8, true),
+        ]);
+      });
       const events = ids.map((id, index) => {
         const grab = request(26, 24, id); // GrabPointer, owner_events = False
         grab.setUint16(8, 1 << 6, true); // PointerMotionMask
@@ -123,7 +132,7 @@ test("QueryPointer and MotionNotify preserve the physical screen across grabs", 
           event.getInt16(20, true), event.getInt16(22, true),
           event.getInt16(24, true), event.getInt16(26, true)];
       });
-      return { queries, events };
+      return { queries, history, events };
     } finally {
       client.close();
       displays.forEach(display => display.close());
@@ -131,6 +140,7 @@ test("QueryPointer and MotionNotify preserve the physical screen across grabs", 
   });
   expect(result).toEqual({
     queries: [[1, 0, true, 41, 32], [1, 1, true, 41, 32]],
+    history: [[], [[41, 32]]],
     events: [[6, true, true, 0, 42, 33, 0, 0], [6, true, true, 1, 43, 33, 43, 33]],
   });
 });
