@@ -237,6 +237,7 @@ Region BrowserEffectiveShape(X11WasmResource *w, int kind)
 
 static void ShapeChanged(X11WasmResource *w, int kind)
 {
+    BrowserWindowShapeChanged(w, kind);
     XEvent event;
     BrowserSetCommonEventFields(&event, X11_WASM_SHAPE_EVENT_BASE + ShapeNotify, w->id, CurrentTime);
     XShapeEvent *shape = (XShapeEvent *)&event;
@@ -254,9 +255,18 @@ static void ShapeChanged(X11WasmResource *w, int kind)
 
 static void SetShape(X11WasmResource *w, int kind, Region region)
 {
+    X11WasmResource *parent = BrowserWindowParentResource(w);
+    X11WasmResource *scope = parent ? parent : w;
+    BrowserVisibilitySnapshot before;
+    int visible = kind != ShapeInput && BrowserResourceIsVisible(w) && w->c_class != InputOnly;
+    if (visible) BrowserCaptureVisibilitySnapshot(scope, &before);
     XDestroyRegion(w->clientShape[kind]);
     w->clientShape[kind] = region;
     ShapeChanged(w, kind);
+    if (visible) {
+        BrowserQueueNewlyVisibleExposes(scope, &before, None);
+        BrowserFreeVisibilitySnapshot(&before);
+    }
 }
 
 static void ApplyRectangles(Display *display, X11WasmResource *w, int kind, int op,

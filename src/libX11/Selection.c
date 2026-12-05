@@ -1403,6 +1403,23 @@ X11WasmResource *
 BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y, int *width, int *height)
 {
     X11WasmResource *child;
+    if (window->hasPresentedShape) {
+        int px = *x, py = *y;
+        for (X11WasmResource *p = window; p->parentPtr; ) {
+            px += p->x + (int)p->borderWidth;
+            py += p->y + (int)p->borderWidth;
+            p = p->parentPtr;
+            if (px < 0) BrowserLimitRun(width, -px);
+            if (py < 0) BrowserLimitRun(height, -py);
+            if (px < 0 || py < 0 || px >= (int)p->width || py >= (int)p->height)
+                return NULL;
+            BrowserLimitRun(width, (int)p->width - px);
+            BrowserLimitRun(height, (int)p->height - py);
+            if (!BrowserShapeRun(p->clientShape[ShapeBounding], px, py, width, height) ||
+                    !BrowserShapeRun(p->clientShape[ShapeClip], px, py, width, height))
+                return NULL;
+        }
+    }
     while ((child = BrowserTopChildAt(window, *x, *y, False, width, height)) != NULL) {
         *x -= child->x + (int)child->borderWidth;
         *y -= child->y + (int)child->borderWidth;

@@ -286,3 +286,111 @@ main(
     SetStatus("running");
     return 0;
 }
+
+/* Browser-facing SHAPE scene. Pixel, pointer and event checks use public Xlib
+ * calls so the test can compare the actual DOM composition independently. */
+static Window shapeParent, shapeChild, shapeGrandchild;
+static GC shapeGc;
+
+EMSCRIPTEN_KEEPALIVE Window
+X11WasmTestShapeScene(void)
+{
+    Display *d = appDisplay;
+    Window root = DefaultRootWindow(d);
+    XSetWindowAttributes attrs = {.override_redirect = True, .background_pixel = 0x009900};
+    shapeParent = XCreateWindow(d, root, 60, 50, 48, 36, 0, CopyFromParent, InputOutput,
+            CopyFromParent, CWOverrideRedirect | CWBackPixel, &attrs);
+    shapeChild = XCreateSimpleWindow(d, shapeParent, 3, 2, 28, 24, 0, 0xff00ff, 0x112233);
+    shapeGrandchild = XCreateSimpleWindow(d, shapeChild, 0, 2, 4, 10, 0, 0, 0xeeaa00);
+    XMapWindow(d, shapeParent);
+    XMapWindow(d, shapeChild);
+    XMapWindow(d, shapeGrandchild);
+    shapeGc = XCreateGC(d, shapeParent, 0, NULL);
+    XRectangle bounds[] = {{0,0,6,24},{12,0,20,24}};
+    XRectangle clip = {0,6,32,14}, input = {0,0,16,24};
+    XShapeCombineRectangles(d, shapeChild, ShapeBounding, 0, 0, bounds, 2, ShapeSet, Unsorted);
+    XShapeCombineRectangles(d, shapeChild, ShapeClip, 0, 0, &clip, 1, ShapeSet, Unsorted);
+    XShapeCombineRectangles(d, shapeChild, ShapeInput, 0, 0, &input, 1, ShapeSet, Unsorted);
+    XSetForeground(d, shapeGc, 0x009900);
+    XFillRectangle(d, shapeParent, shapeGc, 0, 0, 48, 36);
+    XSetForeground(d, shapeGc, 0x2266ff);
+    XFillRectangle(d, shapeChild, shapeGc, 0, 0, 28, 24);
+    XSetForeground(d, shapeGc, 0xeeaa00);
+    XFillRectangle(d, shapeGrandchild, shapeGc, 0, 0, 4, 10);
+    XSetSubwindowMode(d, shapeGc, IncludeInferiors);
+    XSetForeground(d, shapeGc, 0xffff00);
+    XFillRectangle(d, shapeParent, shapeGc, 2, 16, 40, 2);
+    XSync(d, False);
+    return shapeParent;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestShapePixel(int x, int y)
+{
+    XImage *image = XGetImage(appDisplay, shapeParent, x, y, 1, 1, AllPlanes, ZPixmap);
+    int pixel = image ? (int)XGetPixel(image, 0, 0) : -1;
+    if (image) XDestroyImage(image);
+    return pixel;
+}
+
+EMSCRIPTEN_KEEPALIVE Window
+X11WasmTestShapeHit(int x, int y)
+{
+    int dx, dy;
+    Window child;
+    Window w = shapeParent;
+    while (XTranslateCoordinates(appDisplay, shapeParent, w, x, y, &dx, &dy, &child) && child)
+        w = child;
+    return w;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestShapeExposes(void)
+{
+    Display *d = appDisplay;
+    XRectangle right = {12,0,20,24}, left = {0,0,6,24};
+    XSelectInput(d, shapeParent, ExposureMask);
+    XSelectInput(d, shapeChild, ExposureMask);
+    XSync(d, True);
+    XShapeCombineRectangles(d, shapeChild, ShapeBounding, 0, 0, &right, 1, ShapeSet, Unsorted);
+    XEvent e;
+    if (!XCheckWindowEvent(d, shapeParent, ExposureMask, &e) ||
+            e.xexpose.x != 3 || e.xexpose.y != 2 || e.xexpose.width != 6 ||
+            e.xexpose.height != 24 || e.xexpose.count != 0 ||
+            XCheckWindowEvent(d, shapeChild, ExposureMask, &e)) return 0;
+    XShapeCombineRectangles(d, shapeChild, ShapeBounding, 0, 0, &left, 1, ShapeUnion, Unsorted);
+    Region actual = XCreateRegion(), expected = XCreateRegion(), obscured = XCreateRegion();
+    XRectangle reclaimed = {0,6,6,14}, grandchild = {0,2,4,10};
+    XUnionRectWithRegion(&reclaimed, expected, expected);
+    XUnionRectWithRegion(&grandchild, obscured, obscured);
+    XSubtractRegion(expected, obscured, expected);
+    int remaining = -1, ordered = True;
+    while (XCheckWindowEvent(d, shapeChild, ExposureMask, &e)) {
+        if (remaining >= 0 && e.xexpose.count != remaining - 1) ordered = False;
+        remaining = e.xexpose.count;
+        XRectangle r = {e.xexpose.x, e.xexpose.y, e.xexpose.width, e.xexpose.height};
+        XUnionRectWithRegion(&r, actual, actual);
+    }
+    int ok = remaining == 0 && ordered && XEqualRegion(actual, expected)
+            && !XCheckWindowEvent(d, shapeParent, ExposureMask, &e);
+    XDestroyRegion(actual);
+    XDestroyRegion(expected);
+    XDestroyRegion(obscured);
+    return ok;
+}
+
+EMSCRIPTEN_KEEPALIVE void
+X11WasmTestShapeResize(int removeClip)
+{
+    Display *d = appDisplay;
+    if (removeClip) {
+        XShapeCombineMask(d, shapeChild, ShapeClip, 0, 0, None, ShapeSet);
+        XShapeCombineRectangles(d, shapeChild, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+    } else {
+        XResizeWindow(d, shapeChild, 34, 24);
+    }
+    XSetSubwindowMode(d, shapeGc, ClipByChildren);
+    XSetForeground(d, shapeGc, 0x2266ff);
+    XFillRectangle(d, shapeChild, shapeGc, 0, 0, 34, 24);
+    XSync(d, False);
+}

@@ -39,6 +39,7 @@ declare module "@playwright/test" {
   }
 
   export interface Locator {
+    screenshot(): Promise<{ toString(encoding: "base64"): string }>;
     click(options?: unknown): Promise<void>;
     focus(options?: unknown): Promise<void>;
     textContent(): Promise<string | null>;

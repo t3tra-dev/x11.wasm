@@ -1,4 +1,5 @@
 #include "XlibInt.h"
+#include <X11/extensions/shapeconst.h>
 #include <sys/param.h>
 #include <X11/Xresource.h>
 
@@ -5194,7 +5195,7 @@ static XImage *BrowserReadDrawableImage(Display *, X11WasmResource *,
 static void
 BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image, int x, int y)
 {
-    if (x >= 0 && y >= 0 && x + image->width <= (int)window->width &&
+    if (!window->clientShape[ShapeClip] && x >= 0 && y >= 0 && x + image->width <= (int)window->width &&
             y + image->height <= (int)window->height)
         return;
     unsigned long pixel;
@@ -5216,7 +5217,10 @@ BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image
         int py = y + row;
         for (int col = 0; col < image->width; col++) {
             int px = x + col;
-            if (px >= 0 && px < (int)window->width && py >= 0 && py < (int)window->height)
+            if (window->clientShape[ShapeBounding] &&
+                    !XPointInRegion(window->clientShape[ShapeBounding], px, py)) continue;
+            if (px >= 0 && px < (int)window->width && py >= 0 && py < (int)window->height &&
+                    (!window->clientShape[ShapeClip] || XPointInRegion(window->clientShape[ShapeClip], px, py)))
                 continue;
             if (pattern) {
                 int tx = ((px + offsetX) % pattern->width + pattern->width) % pattern->width;
@@ -5250,13 +5254,22 @@ BrowserReadWindowChildren(Display *display, X11WasmResource *parent,
                 right - left, bottom - top, AllPlanes, ZPixmap);
         if (part) {
             for (int row = 0; row < part->height; row++) {
-                if (part->bits_per_pixel == 32 && image->bits_per_pixel == 32) {
+                if (!child->clientShape[ShapeBounding] && !parent->clientShape[ShapeClip] &&
+                        !parent->clientShape[ShapeBounding] && part->bits_per_pixel == 32 &&
+                        image->bits_per_pixel == 32) {
                     memcpy(image->data + (top - y + row) * image->bytes_per_line + (left - x) * 4,
                             part->data + row * part->bytes_per_line, part->width * 4);
                 } else {
-                    for (int col = 0; col < part->width; col++)
-                        BrowserImagePutPixel(image, left - x + col, top - y + row,
-                                BrowserImageGetPixel(part, col, row));
+                    for (int col = 0; col < part->width; col++) {
+                        int px = left + col, py = top + row;
+                        if ((child->clientShape[ShapeBounding] &&
+                                !XPointInRegion(child->clientShape[ShapeBounding], px - cx, py - cy)) ||
+                                (parent->clientShape[ShapeClip] &&
+                                !XPointInRegion(parent->clientShape[ShapeClip], px, py)) ||
+                                (parent->clientShape[ShapeBounding] &&
+                                !XPointInRegion(parent->clientShape[ShapeBounding], px, py))) continue;
+                        BrowserImagePutPixel(image, px - x, py - y, BrowserImageGetPixel(part, col, row));
+                    }
                 }
             }
             XDestroyImage(part);
@@ -5418,50 +5431,31 @@ typedef struct {
 
 static void
 BrowserPutVisibleImage(X11WasmResource *window, BrowserImageTransfer *transfer,
-        const XRectangle *region, int originX, int originY)
+        const XRectangle *region)
 {
-    XRectangle *remaining = NULL;
-    int count = 0;
-    BrowserAppendRectangle(&remaining, &count, region);
-    for (X11WasmResource *child = window->lastChildPtr; child && count; child = child->prevSiblingPtr) {
-        if (!child->mapped || child->c_class == InputOnly)
-            continue;
-        int border = child->borderWidth;
-        int cx = child->x + border, cy = child->y + border;
-        XRectangle outer, inner, overlap;
-        BrowserSetRectangleBounds(&outer, child->x, child->y, cx + child->width + border,
-                cy + child->height + border);
-        if (!BrowserIntersectRectangles(region, &outer, &overlap))
-            continue;
-        BrowserSetRectangleBounds(&inner, cx, cy, cx + child->width, cy + child->height);
-        XRectangle *next = NULL;
-        int nextCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (child->depth == window->depth &&
-                    BrowserIntersectRectangles(&remaining[i], &inner, &overlap)) {
-                overlap.x -= cx;
-                overlap.y -= cy;
-                BrowserPutVisibleImage(child, transfer, &overlap, originX + cx, originY + cy);
-            }
-            BrowserSubtractRectangle(&remaining[i], &outer, &next, &nextCount);
-        }
-        ckfree(remaining);
-        remaining = next;
-        count = nextCount;
-    }
-
-    if (count)
-        BrowserApplyGCClipAt(transfer->gc, window->id, -originX, -originY);
+    int right = region->x + region->width, bottom = region->y + region->height;
     XImage *image = transfer->image;
-    for (int i = 0; i < count; i++) {
-        XRectangle *r = &remaining[i];
-        int sx = transfer->srcX + originX + r->x - transfer->destX;
-        int sy = transfer->srcY + originY + r->y - transfer->destY;
-        X11WasmJsPutImage(BrowserJsXId(window->id), image->data, BrowserImageDataLength(image),
-                sx, sy, r->x, r->y, r->width, r->height, image->bytes_per_line, image->bits_per_pixel);
-        BrowserMarkResourceDamage(window, r->x, r->y, r->width, r->height);
+    for (int y = region->y; y < bottom;) {
+        int band = bottom - y;
+        for (int x = region->x; x < right && band > 1;) {
+            int tx = x, ty = y, run = right - x;
+            BrowserDrawableRectangle(window, &tx, &ty, &run, &band);
+            x += run;
+        }
+        for (int x = region->x; x < right;) {
+            int tx = x, ty = y, run = right - x;
+            X11WasmResource *target = BrowserDrawableRectangle(window, &tx, &ty, &run, NULL);
+            if (target) {
+                BrowserApplyGCClipAt(transfer->gc, target->id, tx - x, ty - y);
+                X11WasmJsPutImage(BrowserJsXId(target->id), image->data, BrowserImageDataLength(image),
+                        transfer->srcX + x - transfer->destX, transfer->srcY + y - transfer->destY,
+                        tx, ty, run, band, image->bytes_per_line, image->bits_per_pixel);
+                BrowserMarkResourceDamage(target, tx, ty, run, band);
+            }
+            x += run;
+        }
+        y += band;
     }
-    ckfree(remaining);
 }
 
 int
@@ -5540,7 +5534,7 @@ XPutImage(
         BrowserImageTransfer transfer = { putImage, gc, srcX, srcY, destX, destY };
         XRectangle region;
         if (BrowserCopyTargetRectangle(resourcePtr, width, height, destX, destY, &region))
-            BrowserPutVisibleImage(resourcePtr, &transfer, &region, 0, 0);
+            BrowserPutVisibleImage(resourcePtr, &transfer, &region);
     } else {
         (void)X11WasmJsPutImage(BrowserJsXId(drawable), putImage->data,
                 BrowserImageDataLength(putImage), srcX, srcY, destX, destY, width, height,
