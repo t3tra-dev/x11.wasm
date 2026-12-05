@@ -18,12 +18,6 @@ void regdisable(void);
 void regenable(void);
 const char *reverttoname(int);
 
-/* The final sentinel in the upstream XSendEvent type table is excluded by
- * its core-event tests. XGE is outside the direct ABI's event range. */
-#if defined(T_XSendEvent) && !defined(GenericEvent)
-#define GenericEvent 35
-#endif
-
 #if defined(T_XCheckIfEvent) || defined(T_XIfEvent) || defined(T_XPeekIfEvent)
 typedef Bool (*Predicate)(Display *, XEvent *, XPointer);
 #endif
