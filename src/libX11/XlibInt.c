@@ -211,7 +211,8 @@ const X11WasmExtensionInfo x11wasm_browserExtensions[] = {
 	X11_WASM_BIG_REQUESTS_EXTENSION_NAME,
 	X11_WASM_BIG_REQUESTS_MAJOR_OPCODE,
 	0,
-	0
+	0,
+	True
     },
     { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0, True },
     {

@@ -259,8 +259,13 @@ static size_t FrameSize(X11WasmWire *w)
     }
     if (n < 4)
         return 4;
-    size_t length = (size_t)WireU16(w, p + 2) * 4;
-    return length ? length : 4;
+    uint16_t words = WireU16(w, p + 2);
+    if (words) return (size_t)words * 4;
+    if (!w->bigRequests) return 4;
+    if (n < 8) return 8;
+    uint32_t extended = WireU32(w, p + 4);
+    if (extended < 2 || extended > X11_WASM_EXTENDED_MAX_REQUEST_SIZE) return 8;
+    return (size_t)extended * 4;
 }
 
 static double WireNow(void)
@@ -312,6 +317,14 @@ static int ServiceClient(X11WasmWire *w)
         if (w->delayTimer || (owner && owner != w->display
                 && !BrowserClientForDisplay(w->display)->imperviousToServerGrabs))
             break;
+        if (w->discardBytes) {
+            size_t available = w->input.end - w->input.start;
+            size_t drop = w->discardBytes < available ? (size_t)w->discardBytes : available;
+            w->input.start += drop;
+            w->discardBytes -= drop;
+            processed = 1;
+            continue;
+        }
         size_t frame = FrameSize(w);
         if (!frame || frame > w->input.end - w->input.start)
             break;
@@ -324,10 +337,25 @@ static int ServiceClient(X11WasmWire *w)
             w->opcode = request[0];
             w->minor = w->opcode >= 128 ? request[1] : 0;
             w->requestError = 0;
-            if (!WireU16(w, request + 2))
-                WireError(w, BadLength, 0);
-            else
+            if (WireU16(w, request + 2)) {
                 WireDispatch(w, request, frame);
+            } else if (!w->bigRequests) {
+                WireError(w, BadLength, 0);
+            } else {
+                uint32_t words = WireU32(w, request + 4);
+                if (words < 2 || words > X11_WASM_EXTENDED_MAX_REQUEST_SIZE) {
+                    if (words > 2) w->discardBytes = (uint64_t)words * 4 - 8;
+                    WireError(w, BadLength, 0);
+                } else {
+                    /* All requests use their ordinary field offsets after the
+                     * extended length word is removed. Handlers use frame size
+                     * for validation and can accept more than 65535 words. */
+                    memcpy(request + 4, request, 2);
+                    WirePut16(w, request + 6, words - 1 <= UINT16_MAX ? words - 1 : 0);
+                    WireDispatch(w, request + 4, frame - 4);
+                    WirePut32(w, request + 4, words);
+                }
+            }
             if (w->resumeTime && !w->requestError) {
                 w->sequence--;
                 break;
@@ -362,11 +390,20 @@ EMSCRIPTEN_KEEPALIVE int X11WasmWireWrite(X11WasmWire *w, const void *data, size
 {
     if (!w || !w->display || w->failed || (!data && length))
         return 0;
-    if (!WireAppend(&w->input, data, length)) {
-        w->failed = 1;
-        return 0;
+    const unsigned char *bytes = data;
+    for (;;) {
+        /* Inspect headers and discard rejected frames incrementally, including
+         * when the transport supplies their entire payload in one write. */
+        size_t chunk = length > 65536 ? 65536 : length;
+        if (!WireAppend(&w->input, bytes, chunk)) {
+            w->failed = 1;
+            return 0;
+        }
+        WireServiceConnections();
+        if (length == chunk || w->failed || !w->display) break;
+        bytes += chunk;
+        length -= chunk;
     }
-    WireServiceConnections();
     /* A rejected setup is also a successful write: read its failure reply. */
     return 1;
 }
