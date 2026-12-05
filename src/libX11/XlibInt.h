@@ -428,19 +428,20 @@ typedef struct X11WasmICAttributeSet {
     int lineSpace;
     int hasCursor;
     Cursor cursor;
+    Colormap colormap;
+    Atom stdColormap;
+    Pixmap backgroundPixmap;
 } X11WasmICAttributeSet;
+
+typedef struct X11WasmIMArg {
+    char *name;
+    XPointer value;
+} X11WasmIMArg;
 
 typedef struct X11WasmNestedList {
     unsigned int marker;
-    X11WasmICAttributeSet values;
-    XRectangle *areaReturnPtr;
-    XRectangle *areaNeededReturnPtr;
-    XPoint *spotLocationReturnPtr;
-    unsigned long *foregroundReturnPtr;
-    unsigned long *backgroundReturnPtr;
-    XFontSet *fontSetReturnPtr;
-    int *lineSpaceReturnPtr;
-    Cursor *cursorReturnPtr;
+    size_t count;
+    X11WasmIMArg args[];
 } X11WasmNestedList;
 
 struct _XIM {
@@ -458,6 +459,9 @@ struct _XIC {
     Window focusWindow;
     XIMStyle inputStyle;
     long filterEvents;
+    char *resourceName;
+    char *resourceClass;
+    XIMCallback geometryCallback;
     X11WasmICAttributeSet preedit;
     X11WasmICAttributeSet status;
     int focused;

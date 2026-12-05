@@ -2,6 +2,9 @@
 #define XTS_DIRECT_WMTEXT_H
 
 #include "visual.h"
+#ifdef T_XSetICValues
+#include "fonts.h"
+#endif
 #include <locale.h>
 #include <X11/Xresource.h>
 
@@ -66,27 +69,6 @@ int nextlclmod(char **modifier)
     modifierIndex++;
     *modifier = "@im=none";
     return 1;
-}
-
-XrmDatabase rm_db_open(void)
-{
-    return XrmGetStringDatabase("");
-}
-
-XIM im_open(XrmDatabase db)
-{
-    return XOpenIM(Dsp, db, NULL, NULL);
-}
-
-void cleanup_locale(XIMStyles *styles, XFontSet fs, XIM im, XrmDatabase db)
-{
-    XFree(styles);
-    if (fs)
-        XFreeFontSet(Dsp, fs);
-    if (im)
-        XCloseIM(im);
-    if (db)
-        XrmDestroyDatabase(db);
 }
 
 #ifdef T_XIconifyWindow

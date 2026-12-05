@@ -10,7 +10,7 @@ static XPixmapFormatValues *pixmapFormats;
 static XVisualInfo pixmapVisual;
 static int windowVisualCount, pixmapFormatCount, visualIndex;
 
-static void resetvinf(int flags)
+void resetvinf(int flags)
 {
     XVisualInfo screen = { .screen = DefaultScreen(Dsp) };
 
@@ -37,12 +37,12 @@ static void resetvinf(int flags)
     }
 }
 
-static int nvinf(void)
+int nvinf(void)
 {
     return windowVisualCount + pixmapFormatCount;
 }
 
-static int nextvinf(XVisualInfo **visual)
+int nextvinf(XVisualInfo **visual)
 {
     if (visualIndex >= nvinf())
         return 0;

@@ -5319,13 +5319,13 @@ X11WasmTestXlibApis(void)
     Window icFocusWindowReturn = None;
     XIMStyle icInputStyleReturn = 0;
     XPoint preeditSpot;
-    XPoint preeditSpotReturn;
+    XPoint *preeditSpotReturn = NULL;
     XRectangle preeditArea;
-    XRectangle preeditAreaReturn;
+    XRectangle *preeditAreaReturn = NULL;
     XRectangle preeditAreaNeeded;
-    XRectangle preeditAreaNeededReturn;
+    XRectangle *preeditAreaNeededReturn = NULL;
     XRectangle statusArea;
-    XRectangle statusAreaReturn;
+    XRectangle *statusAreaReturn = NULL;
     XFontSet preeditFontSetReturn = NULL;
     unsigned long preeditForeground = 0x00112233UL;
     unsigned long preeditForegroundReturn = 0;
@@ -5504,11 +5504,8 @@ X11WasmTestXlibApis(void)
     memset(&filterEvent, 0, sizeof(filterEvent));
     memset(&matchedVisualInfo, 0, sizeof(matchedVisualInfo));
     memset(&preeditArea, 0, sizeof(preeditArea));
-    memset(&preeditAreaReturn, 0, sizeof(preeditAreaReturn));
     memset(&preeditAreaNeeded, 0, sizeof(preeditAreaNeeded));
-    memset(&preeditAreaNeededReturn, 0, sizeof(preeditAreaNeededReturn));
     memset(&statusArea, 0, sizeof(statusArea));
-    memset(&statusAreaReturn, 0, sizeof(statusAreaReturn));
     memset(lookupBuffer, 0, sizeof(lookupBuffer));
     memset(image16Data, 0, sizeof(image16Data));
     memset(bitmapImageData, 0, sizeof(bitmapImageData));
@@ -8815,10 +8812,6 @@ X11WasmTestXlibApis(void)
     preeditAttributes = NULL;
     XFree(statusAttributes);
     statusAttributes = NULL;
-    memset(&preeditSpotReturn, 0x7f, sizeof(preeditSpotReturn));
-    memset(&preeditAreaReturn, 0x7f, sizeof(preeditAreaReturn));
-    memset(&preeditAreaNeededReturn, 0x7f, sizeof(preeditAreaNeededReturn));
-    memset(&statusAreaReturn, 0x7f, sizeof(statusAreaReturn));
     preeditFontSetReturn = NULL;
     preeditForegroundReturn = 0;
     preeditBackgroundReturn = 0;
@@ -8845,22 +8838,22 @@ X11WasmTestXlibApis(void)
 		    XNStatusAttributes, statusAttributes, NULL) != NULL)
 	    || (icInputStyleReturn
 		    != (XIMPreeditPosition | XIMStatusNothing))
-	    || (preeditAreaReturn.x != 1) || (preeditAreaReturn.y != 2)
-	    || (preeditAreaReturn.width != 80)
-	    || (preeditAreaReturn.height != 20)
-	    || (preeditAreaNeededReturn.x != 3)
-	    || (preeditAreaNeededReturn.y != 4)
-	    || (preeditAreaNeededReturn.width != 90)
-	    || (preeditAreaNeededReturn.height != 30)
-	    || (preeditSpotReturn.x != 9) || (preeditSpotReturn.y != 13)
+	    || !preeditAreaReturn || (preeditAreaReturn->x != 1) || (preeditAreaReturn->y != 2)
+	    || (preeditAreaReturn->width != 80)
+	    || (preeditAreaReturn->height != 20)
+	    || !preeditAreaNeededReturn || (preeditAreaNeededReturn->x != 3)
+	    || (preeditAreaNeededReturn->y != 4)
+	    || (preeditAreaNeededReturn->width != 90)
+	    || (preeditAreaNeededReturn->height != 30)
+	    || !preeditSpotReturn || (preeditSpotReturn->x != 9) || (preeditSpotReturn->y != 13)
 	    || (preeditForegroundReturn != preeditForeground)
 	    || (preeditBackgroundReturn != preeditBackground)
 	    || (preeditFontSetReturn != fontSet)
 	    || (preeditLineSpaceReturn != preeditLineSpace)
 	    || (preeditCursorReturn != testCursor)
-	    || (statusAreaReturn.x != 5) || (statusAreaReturn.y != 6)
-	    || (statusAreaReturn.width != 70)
-	    || (statusAreaReturn.height != 16)
+	    || !statusAreaReturn || (statusAreaReturn->x != 5) || (statusAreaReturn->y != 6)
+	    || (statusAreaReturn->width != 70)
+	    || (statusAreaReturn->height != 16)
 	    || (statusBackgroundReturn != statusBackground)) {
 	goto cleanup;
     }
@@ -8871,6 +8864,8 @@ X11WasmTestXlibApis(void)
     (void)XFreeCursor(&x11wasm_browserDisplay.display, testCursor);
     testCursor = None;
 
+    XFree(preeditSpotReturn);
+    preeditSpotReturn = NULL;
     preeditSpot.x = 21;
     preeditSpot.y = 34;
     preeditAttributes = XVaCreateNestedList(0, XNSpotLocation, &preeditSpot,
@@ -8881,7 +8876,6 @@ X11WasmTestXlibApis(void)
     }
     XFree(preeditAttributes);
     preeditAttributes = NULL;
-    memset(&preeditSpotReturn, 0, sizeof(preeditSpotReturn));
     preeditFontSetReturn = NULL;
     preeditAttributes = XVaCreateNestedList(0,
 	    XNSpotLocation, &preeditSpotReturn,
@@ -8889,7 +8883,7 @@ X11WasmTestXlibApis(void)
 	    NULL);
     if ((XGetICValues(inputContext, XNPreeditAttributes, preeditAttributes,
 		    NULL) != NULL)
-	    || (preeditSpotReturn.x != 21) || (preeditSpotReturn.y != 34)
+	    || !preeditSpotReturn || (preeditSpotReturn->x != 21) || (preeditSpotReturn->y != 34)
 	    || (preeditFontSetReturn != fontSet)) {
 	goto cleanup;
     }
@@ -10767,6 +10761,10 @@ cleanup:
     if (polygonRegion != NULL) {
 	XDestroyRegion(polygonRegion);
     }
+    XFree(preeditSpotReturn);
+    XFree(preeditAreaReturn);
+    XFree(preeditAreaNeededReturn);
+    XFree(statusAreaReturn);
     if (preeditAttributes != NULL) {
 	XFree(preeditAttributes);
     }

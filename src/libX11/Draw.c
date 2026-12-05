@@ -4214,12 +4214,9 @@ BrowserICAllowsLookup(
     if ((event->window == None) || (focusWindow == None)) {
 	return 0;
     }
-    if ((event->state & X11_WASM_PINNED_KEY_EVENT_STATE)
-	    && (event->window == focusWindow)) {
-	return 1;
-    }
-    if (inputContext->focused && (x11wasm_focusedInputContext == inputContext)
-	    && (event->window == focusWindow)) {
+    /* Lookup operates on a previously delivered event. Its IC may have
+     * lost the keyboard focus by the time the client consumes that event. */
+    if (event->window == focusWindow) {
 	return 1;
     }
     if ((event->type == KeyPress) || (event->type == KeyRelease)) {

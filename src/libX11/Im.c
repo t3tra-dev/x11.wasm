@@ -476,21 +476,21 @@ X11WasmTestXICLookupFocus(void)
     lookupEvent.window = x11wasm_browserDisplay.rootWindow;
     lookupEvent.keycode = BrowserKeycodeFromKeySym(XK_a);
 
-    lookupSym = XK_a;
-    lookupStatus = XLookupBoth;
+    lookupSym = NoSymbol;
+    lookupStatus = 0;
     lookupLength = Xutf8LookupString(inputContext, &lookupEvent, buffer,
 	    (int)sizeof(buffer), &lookupSym, &lookupStatus);
-    if ((lookupLength != 0) || (lookupStatus != XLookupNone)
-	    || (lookupSym != NoSymbol)) {
+    if ((lookupLength != 1) || (lookupStatus != XLookupBoth)
+	    || (lookupSym != XK_a) || (buffer[0] != 'a')) {
 	goto cleanup;
     }
-    lookupSym = XK_a;
-    lookupStatus = XLookupBoth;
+    lookupSym = NoSymbol;
+    lookupStatus = 0;
     lookupLength = XwcLookupString(inputContext, &lookupEvent, wideBuffer,
 	    (int)(sizeof(wideBuffer) / sizeof(wideBuffer[0])), &lookupSym,
 	    &lookupStatus);
-    if ((lookupLength != 0) || (lookupStatus != XLookupNone)
-	    || (lookupSym != NoSymbol)) {
+    if ((lookupLength != 1) || (lookupStatus != XLookupBoth)
+	    || (lookupSym != XK_a) || (wideBuffer[0] != L'a')) {
 	goto cleanup;
     }
 
@@ -592,8 +592,8 @@ X11WasmTestXICLookupFocus(void)
     lookupStatus = XLookupBoth;
     lookupLength = XmbLookupString(inputContext, &lookupEvent, buffer,
 	    (int)sizeof(buffer), &lookupSym, &lookupStatus);
-    if ((lookupLength != 0) || (lookupStatus != XLookupNone)
-	    || (lookupSym != NoSymbol)) {
+    if ((lookupLength != 1) || (lookupStatus != XLookupBoth)
+	    || (lookupSym != XK_a) || (buffer[0] != 'a')) {
 	goto cleanup;
     }
 
@@ -784,114 +784,99 @@ BrowserNestedListFromXVa(
     return listPtr;
 }
 
+/* Nested lists hold the original argument words. Whether a word is a
+ * value or an output address depends on the operation consuming the list. */
+typedef struct {
+    const char *name;
+    size_t offset;
+    size_t size;
+    size_t presentOffset;
+    Bool indirect;
+} ICAttribute;
+
+#define IC_FIELD_SIZE(field) sizeof(((X11WasmICAttributeSet *)0)->field)
+#define IC_ATTR(name, field, present, indirect) \
+    { name, offsetof(X11WasmICAttributeSet, field), IC_FIELD_SIZE(field), \
+      offsetof(X11WasmICAttributeSet, present), indirect }
+#define IC_XID(name, field) \
+    { name, offsetof(X11WasmICAttributeSet, field), IC_FIELD_SIZE(field), SIZE_MAX, False }
+
+static const ICAttribute icAttributes[] = {
+    IC_ATTR(XNArea, area, hasArea, True),
+    IC_ATTR(XNAreaNeeded, areaNeeded, hasAreaNeeded, True),
+    IC_ATTR(XNSpotLocation, spotLocation, hasSpotLocation, True),
+    IC_ATTR(XNForeground, foreground, hasForeground, False),
+    IC_ATTR(XNBackground, background, hasBackground, False),
+    IC_ATTR(XNFontSet, fontSet, hasFontSet, False),
+    IC_ATTR(XNLineSpace, lineSpace, hasLineSpace, False),
+    IC_ATTR(XNCursor, cursor, hasCursor, False),
+    IC_XID(XNColormap, colormap),
+    IC_XID(XNStdColormap, stdColormap),
+    IC_XID(XNBackgroundPixmap, backgroundPixmap),
+};
+
+static const ICAttribute *
+BrowserFindICAttribute(const char *name)
+{
+    for (size_t i = 0; i < sizeof(icAttributes) / sizeof(icAttributes[0]); ++i) {
+        if (strcmp(name, icAttributes[i].name) == 0)
+            return &icAttributes[i];
+    }
+    return NULL;
+}
+
+static void *
+BrowserCopyICValue(const void *value, size_t size)
+{
+    void *copy = ckalloc(size);
+    memcpy(copy, value, size);
+    return copy;
+}
+
 char *
-BrowserApplyICAttributes(
-    X11WasmICAttributeSet *attributesPtr,
-    XVaNestedList list,
+BrowserApplyICAttributes(X11WasmICAttributeSet *attributes, XVaNestedList list,
     char *name)
 {
-    X11WasmNestedList *listPtr = BrowserNestedListFromXVa(list);
+    X11WasmNestedList *nested = BrowserNestedListFromXVa(list);
+    if (!list) return NULL;
+    if (!nested || !attributes) return name;
 
-    if (list == NULL) {
-	return NULL;
-    }
-    if ((attributesPtr == NULL) || (listPtr == NULL)) {
-	return name;
-    }
-    if (listPtr->values.hasArea) {
-	attributesPtr->area = listPtr->values.area;
-	attributesPtr->hasArea = 1;
-    }
-    if (listPtr->values.hasAreaNeeded) {
-	attributesPtr->areaNeeded = listPtr->values.areaNeeded;
-	attributesPtr->hasAreaNeeded = 1;
-    }
-    if (listPtr->values.hasSpotLocation) {
-	attributesPtr->spotLocation = listPtr->values.spotLocation;
-	attributesPtr->hasSpotLocation = 1;
-    }
-    if (listPtr->values.hasForeground) {
-	attributesPtr->foreground = listPtr->values.foreground;
-	attributesPtr->hasForeground = 1;
-    }
-    if (listPtr->values.hasBackground) {
-	attributesPtr->background = listPtr->values.background;
-	attributesPtr->hasBackground = 1;
-    }
-    if (listPtr->values.hasFontSet) {
-	attributesPtr->fontSet = listPtr->values.fontSet;
-	attributesPtr->hasFontSet = 1;
-    }
-    if (listPtr->values.hasLineSpace) {
-	attributesPtr->lineSpace = listPtr->values.lineSpace;
-	attributesPtr->hasLineSpace = 1;
-    }
-    if (listPtr->values.hasCursor) {
-	attributesPtr->cursor = listPtr->values.cursor;
-	attributesPtr->hasCursor = 1;
+    for (size_t i = 0; i < nested->count; ++i) {
+        X11WasmIMArg *arg = &nested->args[i];
+        const ICAttribute *field = BrowserFindICAttribute(arg->name);
+        if (!field || (field->indirect && !arg->value)) return name;
+        void *dest = (char *)attributes + field->offset;
+        if (field->indirect) {
+            memcpy(dest, arg->value, field->size);
+        } else {
+            /* XIDs, ints and opaque handles each occupy one Wasm32 word. */
+            memcpy(dest, &arg->value, field->size);
+        }
+        if (field->presentOffset != SIZE_MAX)
+            *(int *)((char *)attributes + field->presentOffset) = 1;
     }
     return NULL;
 }
 
 char *
-BrowserReadICAttributes(
-    X11WasmICAttributeSet *attributesPtr,
-    XVaNestedList list,
+BrowserReadICAttributes(X11WasmICAttributeSet *attributes, XVaNestedList list,
     char *name)
 {
-    X11WasmNestedList *listPtr = BrowserNestedListFromXVa(list);
+    X11WasmNestedList *nested = BrowserNestedListFromXVa(list);
+    if (!list) return NULL;
+    if (!nested || !attributes) return name;
 
-    if (list == NULL) {
-	return NULL;
-    }
-    if ((attributesPtr == NULL) || (listPtr == NULL)) {
-	return name;
-    }
-    if ((listPtr->values.hasArea) && (listPtr->areaReturnPtr != NULL)) {
-	if (attributesPtr->hasArea) {
-	    *listPtr->areaReturnPtr = attributesPtr->area;
-	} else {
-	    memset(listPtr->areaReturnPtr, 0, sizeof(XRectangle));
-	}
-    }
-    if ((listPtr->values.hasAreaNeeded)
-	    && (listPtr->areaNeededReturnPtr != NULL)) {
-	if (attributesPtr->hasAreaNeeded) {
-	    *listPtr->areaNeededReturnPtr = attributesPtr->areaNeeded;
-	} else {
-	    memset(listPtr->areaNeededReturnPtr, 0, sizeof(XRectangle));
-	}
-    }
-    if ((listPtr->values.hasSpotLocation)
-	    && (listPtr->spotLocationReturnPtr != NULL)) {
-	if (attributesPtr->hasSpotLocation) {
-	    *listPtr->spotLocationReturnPtr = attributesPtr->spotLocation;
-	} else {
-	    memset(listPtr->spotLocationReturnPtr, 0, sizeof(XPoint));
-	}
-    }
-    if ((listPtr->values.hasForeground)
-	    && (listPtr->foregroundReturnPtr != NULL)) {
-	*listPtr->foregroundReturnPtr = attributesPtr->hasForeground
-		? attributesPtr->foreground : 0UL;
-    }
-    if ((listPtr->values.hasBackground)
-	    && (listPtr->backgroundReturnPtr != NULL)) {
-	*listPtr->backgroundReturnPtr = attributesPtr->hasBackground
-		? attributesPtr->background : 0UL;
-    }
-    if ((listPtr->values.hasFontSet) && (listPtr->fontSetReturnPtr != NULL)) {
-	*listPtr->fontSetReturnPtr = attributesPtr->hasFontSet
-		? attributesPtr->fontSet : NULL;
-    }
-    if ((listPtr->values.hasLineSpace)
-	    && (listPtr->lineSpaceReturnPtr != NULL)) {
-	*listPtr->lineSpaceReturnPtr = attributesPtr->hasLineSpace
-		? attributesPtr->lineSpace : 0;
-    }
-    if ((listPtr->values.hasCursor) && (listPtr->cursorReturnPtr != NULL)) {
-	*listPtr->cursorReturnPtr = attributesPtr->hasCursor
-		? attributesPtr->cursor : None;
+    for (size_t i = 0; i < nested->count; ++i) {
+        X11WasmIMArg *arg = &nested->args[i];
+        const ICAttribute *field = BrowserFindICAttribute(arg->name);
+        if (!field || !arg->value) return name;
+        void *source = (char *)attributes + field->offset;
+        if (field->indirect) {
+            void *copy = BrowserCopyICValue(source, field->size);
+            memcpy(arg->value, &copy, sizeof(copy));
+        } else {
+            memcpy(arg->value, source, field->size);
+        }
     }
     return NULL;
 }
@@ -1121,6 +1106,55 @@ XUnregisterIMInstantiateCallback(
     return False;
 }
 
+static char *
+BrowserSetICValue(XIC ic, char *name, XPointer value)
+{
+    if (strcmp(name, XNInputStyle) == 0) {
+        XIMStyle style = (XIMStyle)(uintptr_t)value;
+        if (!BrowserIMSupportsStyle(ic->inputMethod, style)) return name;
+        ic->inputStyle = style;
+    } else if (strcmp(name, XNClientWindow) == 0) {
+        ic->clientWindow = (Window)(uintptr_t)value;
+    } else if (strcmp(name, XNFocusWindow) == 0) {
+        ic->focusWindow = (Window)(uintptr_t)value;
+    } else if (strcmp(name, XNResourceName) == 0 || strcmp(name, XNResourceClass) == 0) {
+        char **dest = strcmp(name, XNResourceName) == 0 ? &ic->resourceName : &ic->resourceClass;
+        char *copy = value ? BrowserDupString(value) : NULL;
+        ckfree(*dest);
+        *dest = copy;
+    } else if (strcmp(name, XNGeometryCallback) == 0 && value) {
+        ic->geometryCallback = *(XIMCallback *)value;
+    } else if (strcmp(name, XNPreeditAttributes) == 0) {
+        return BrowserApplyICAttributes(&ic->preedit, value, name);
+    } else if (strcmp(name, XNStatusAttributes) == 0) {
+        return BrowserApplyICAttributes(&ic->status, value, name);
+    } else {
+        return name;
+    }
+    return NULL;
+}
+
+static char *
+BrowserICValues(XIC ic, va_list args, char *(*apply)(XIC, char *, XPointer))
+{
+    char *name;
+    while ((name = va_arg(args, char *)) != NULL) {
+        XPointer value = va_arg(args, XPointer);
+        if (strcmp(name, XNVaNestedList) == 0) {
+            X11WasmNestedList *list = BrowserNestedListFromXVa(value);
+            if (!list) return name;
+            for (size_t i = 0; i < list->count; ++i) {
+                char *failure = apply(ic, list->args[i].name, list->args[i].value);
+                if (failure) return failure;
+            }
+        } else {
+            char *failure = apply(ic, name, value);
+            if (failure) return failure;
+        }
+    }
+    return NULL;
+}
+
 XIC
 XCreateIC(
     XIM inputMethod,
@@ -1128,7 +1162,7 @@ XCreateIC(
 {
     XIC inputContext;
     va_list args;
-    char *name;
+    char *failed;
 
     if (inputMethod == NULL) {
 	return NULL;
@@ -1141,28 +1175,11 @@ XCreateIC(
 	    | FocusChangeMask;
 
     va_start(args, inputMethod);
-    while ((name = va_arg(args, char *)) != NULL) {
-	if (strcmp(name, XNInputStyle) == 0) {
-	    inputContext->inputStyle = va_arg(args, XIMStyle);
-	} else if (strcmp(name, XNClientWindow) == 0) {
-	    inputContext->clientWindow = va_arg(args, Window);
-	} else if (strcmp(name, XNFocusWindow) == 0) {
-	    inputContext->focusWindow = va_arg(args, Window);
-	} else if (strcmp(name, XNPreeditAttributes) == 0) {
-	    (void)BrowserApplyICAttributes(&inputContext->preedit,
-		    va_arg(args, XVaNestedList), name);
-	} else if (strcmp(name, XNStatusAttributes) == 0) {
-	    (void)BrowserApplyICAttributes(&inputContext->status,
-		    va_arg(args, XVaNestedList), name);
-	} else {
-	    (void)va_arg(args, XPointer);
-	}
-    }
+    failed = BrowserICValues(inputContext, args, BrowserSetICValue);
     va_end(args);
-
-    if (!BrowserIMSupportsStyle(inputMethod, inputContext->inputStyle)) {
-	ckfree(inputContext);
-	return NULL;
+    if (failed) {
+        XDestroyIC(inputContext);
+        return NULL;
     }
     return inputContext;
 }
@@ -1190,62 +1207,50 @@ XDestroyIC(
 	    x11wasm_focusedInputContext = NULL;
 	}
 	BrowserClearICPreeditText(inputContext);
+	ckfree(inputContext->resourceName);
+	ckfree(inputContext->resourceClass);
 	ckfree(inputContext);
     }
 }
 
+static char *
+BrowserGetICValue(XIC ic, char *name, XPointer output)
+{
+    if (strcmp(name, XNPreeditAttributes) == 0)
+        return BrowserReadICAttributes(&ic->preedit, output, name);
+    if (strcmp(name, XNStatusAttributes) == 0)
+        return BrowserReadICAttributes(&ic->status, output, name);
+    if (!output) return name;
+
+    if (strcmp(name, XNFilterEvents) == 0) {
+        *(long *)output = ic->filterEvents;
+    } else if (strcmp(name, XNInputStyle) == 0) {
+        *(XIMStyle *)output = ic->inputStyle;
+    } else if (strcmp(name, XNClientWindow) == 0) {
+        *(Window *)output = ic->clientWindow;
+    } else if (strcmp(name, XNFocusWindow) == 0) {
+        *(Window *)output = ic->focusWindow;
+    } else if (strcmp(name, XNResourceName) == 0 || strcmp(name, XNResourceClass) == 0) {
+        const char *str = strcmp(name, XNResourceName) == 0 ?
+                ic->resourceName : ic->resourceClass;
+        *(char **)output = str ? BrowserDupString(str) : NULL;
+    } else if (strcmp(name, XNGeometryCallback) == 0) {
+        *(XIMCallback **)output = BrowserCopyICValue(&ic->geometryCallback, sizeof(XIMCallback));
+    } else {
+        return name;
+    }
+    return NULL;
+}
+
 char *
-XGetICValues(
-    XIC inputContext,
-    ...)
+XGetICValues(XIC ic, ...)
 {
     va_list args;
-    char *name;
-    char *failedName = NULL;
-
-    if (inputContext == NULL) {
-	return (char *)"inputContext";
-    }
-    va_start(args, inputContext);
-    while ((name = va_arg(args, char *)) != NULL) {
-	XPointer valuePtr = va_arg(args, XPointer);
-
-	if (strcmp(name, XNFilterEvents) == 0) {
-	    if (valuePtr != NULL) {
-		*((long *)valuePtr) = inputContext->filterEvents;
-	    }
-	} else if (strcmp(name, XNInputStyle) == 0) {
-	    if (valuePtr != NULL) {
-		*((XIMStyle *)valuePtr) = inputContext->inputStyle;
-	    }
-	} else if (strcmp(name, XNClientWindow) == 0) {
-	    if (valuePtr != NULL) {
-		*((Window *)valuePtr) = inputContext->clientWindow;
-	    }
-	} else if (strcmp(name, XNFocusWindow) == 0) {
-	    if (valuePtr != NULL) {
-		*((Window *)valuePtr) = inputContext->focusWindow;
-	    }
-	} else if (strcmp(name, XNPreeditAttributes) == 0) {
-	    char *failed = BrowserReadICAttributes(&inputContext->preedit,
-		    (XVaNestedList)valuePtr, name);
-
-	    if ((failed != NULL) && (failedName == NULL)) {
-		failedName = failed;
-	    }
-	} else if (strcmp(name, XNStatusAttributes) == 0) {
-	    char *failed = BrowserReadICAttributes(&inputContext->status,
-		    (XVaNestedList)valuePtr, name);
-
-	    if ((failed != NULL) && (failedName == NULL)) {
-		failedName = failed;
-	    }
-	} else if (failedName == NULL) {
-	    failedName = name;
-	}
-    }
+    if (!ic) return (char *)"inputContext";
+    va_start(args, ic);
+    char *failed = BrowserICValues(ic, args, BrowserGetICValue);
     va_end(args);
-    return failedName;
+    return failed;
 }
 
 char *
@@ -1254,47 +1259,13 @@ XSetICValues(
     ...)
 {
     va_list args;
-    char *name;
     char *failedName = NULL;
 
     if (inputContext == NULL) {
 	return (char *)"inputContext";
     }
     va_start(args, inputContext);
-    while ((name = va_arg(args, char *)) != NULL) {
-	if (strcmp(name, XNInputStyle) == 0) {
-	    XIMStyle style = va_arg(args, XIMStyle);
-
-	    if (BrowserIMSupportsStyle(inputContext->inputMethod, style)) {
-		inputContext->inputStyle = style;
-	    } else if (failedName == NULL) {
-		failedName = name;
-	    }
-	} else if (strcmp(name, XNClientWindow) == 0) {
-	    inputContext->clientWindow = va_arg(args, Window);
-	} else if (strcmp(name, XNFocusWindow) == 0) {
-	    inputContext->focusWindow = va_arg(args, Window);
-	} else if (strcmp(name, XNPreeditAttributes) == 0) {
-	    char *failed = BrowserApplyICAttributes(&inputContext->preedit,
-		    va_arg(args, XVaNestedList), name);
-
-	    if ((failed != NULL) && (failedName == NULL)) {
-		failedName = failed;
-	    }
-	} else if (strcmp(name, XNStatusAttributes) == 0) {
-	    char *failed = BrowserApplyICAttributes(&inputContext->status,
-		    va_arg(args, XVaNestedList), name);
-
-	    if ((failed != NULL) && (failedName == NULL)) {
-		failedName = failed;
-	    }
-	} else {
-	    (void)va_arg(args, XPointer);
-	    if (failedName == NULL) {
-		failedName = name;
-	    }
-	}
-    }
+    failedName = BrowserICValues(inputContext, args, BrowserSetICValue);
     va_end(args);
     BrowserSyncInputContext(inputContext);
     return failedName;
@@ -1407,83 +1378,49 @@ XSetIMValues(
 }
 
 XVaNestedList
-XVaCreateNestedList(
-    int unused,
-    ...)
+XVaCreateNestedList(int unused, ...)
 {
-    X11WasmNestedList *listPtr;
+    (void)unused;
     va_list args;
     char *name;
+    size_t count = 0;
 
-    (void)unused;
-    listPtr = (X11WasmNestedList *)ckalloc(sizeof(X11WasmNestedList));
-    memset(listPtr, 0, sizeof(X11WasmNestedList));
-    listPtr->marker = X11_WASM_NESTED_LIST_MARKER;
     va_start(args, unused);
     while ((name = va_arg(args, char *)) != NULL) {
-	if (strcmp(name, XNArea) == 0) {
-	    XRectangle *areaPtr = va_arg(args, XRectangle *);
-
-	    if (areaPtr != NULL) {
-		listPtr->values.area = *areaPtr;
-		listPtr->areaReturnPtr = areaPtr;
-		listPtr->values.hasArea = 1;
-	    }
-	} else if (strcmp(name, XNAreaNeeded) == 0) {
-	    XRectangle *areaPtr = va_arg(args, XRectangle *);
-
-	    if (areaPtr != NULL) {
-		listPtr->values.areaNeeded = *areaPtr;
-		listPtr->areaNeededReturnPtr = areaPtr;
-		listPtr->values.hasAreaNeeded = 1;
-	    }
-	} else if (strcmp(name, XNSpotLocation) == 0) {
-	    XPoint *spotPtr = va_arg(args, XPoint *);
-
-	    if (spotPtr != NULL) {
-		listPtr->values.spotLocation = *spotPtr;
-		listPtr->spotLocationReturnPtr = spotPtr;
-		listPtr->values.hasSpotLocation = 1;
-	    }
-	} else if (strcmp(name, XNForeground) == 0) {
-	    unsigned long foreground = va_arg(args, unsigned long);
-
-	    listPtr->values.foreground = foreground;
-	    listPtr->foregroundReturnPtr = (unsigned long *)(uintptr_t)foreground;
-	    listPtr->values.hasForeground = 1;
-	} else if (strcmp(name, XNBackground) == 0) {
-	    unsigned long background = va_arg(args, unsigned long);
-
-	    listPtr->values.background = background;
-	    listPtr->backgroundReturnPtr = (unsigned long *)(uintptr_t)background;
-	    listPtr->values.hasBackground = 1;
-	} else if (strcmp(name, XNFontSet) == 0) {
-	    XPointer value = va_arg(args, XPointer);
-
-	    if (value != NULL) {
-		listPtr->values.fontSet = (XFontSet)value;
-		listPtr->fontSetReturnPtr = (XFontSet *)value;
-		listPtr->values.hasFontSet = 1;
-	    }
-	} else if (strcmp(name, XNLineSpace) == 0) {
-	    int lineSpace = va_arg(args, int);
-
-	    listPtr->values.lineSpace = lineSpace;
-	    listPtr->lineSpaceReturnPtr =
-		    (int *)(uintptr_t)(unsigned int)lineSpace;
-	    listPtr->values.hasLineSpace = 1;
-	} else if (strcmp(name, XNCursor) == 0) {
-	    Cursor cursor = va_arg(args, Cursor);
-
-	    listPtr->values.cursor = cursor;
-	    listPtr->cursorReturnPtr = (Cursor *)(uintptr_t)cursor;
-	    listPtr->values.hasCursor = 1;
-	} else {
-	    (void)va_arg(args, XPointer);
-	}
+        XPointer value = va_arg(args, XPointer);
+        size_t added = 1;
+        if (strcmp(name, XNVaNestedList) == 0) {
+            X11WasmNestedList *nested = BrowserNestedListFromXVa(value);
+            added = nested ? nested->count : 0;
+        }
+        if (added > (SIZE_MAX - sizeof(X11WasmNestedList)) / sizeof(X11WasmIMArg) - count) {
+            va_end(args);
+            return NULL;
+        }
+        count += added;
     }
     va_end(args);
-    return (XVaNestedList)listPtr;
+    if (!count) return NULL;
+
+    X11WasmNestedList *result = ckalloc(sizeof(*result) + count * sizeof(*result->args));
+    result->marker = X11_WASM_NESTED_LIST_MARKER;
+    result->count = count;
+    size_t index = 0;
+    va_start(args, unused);
+    while ((name = va_arg(args, char *)) != NULL) {
+        XPointer value = va_arg(args, XPointer);
+        if (strcmp(name, XNVaNestedList) == 0) {
+            X11WasmNestedList *nested = BrowserNestedListFromXVa(value);
+            if (nested) {
+                memcpy(result->args + index, nested->args, nested->count * sizeof(*nested->args));
+                index += nested->count;
+            }
+        } else {
+            result->args[index++] = (X11WasmIMArg){name, value};
+        }
+    }
+    va_end(args);
+    return (XVaNestedList)result;
 }
 
 XFontSet
