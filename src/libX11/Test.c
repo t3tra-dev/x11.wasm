@@ -2132,6 +2132,7 @@ X11WasmTestGrabbedInputOrder(void)
     Window child = XCreateSimpleWindow(childClient, parent, 10, 10, 40, 40, 0, 0, 0);
     unsigned int key = XKeysymToKeycode(owner, XK_a);
     XEvent event;
+    XDevice *extension = NULL;
     int result = 1;
 
     XMapWindow(childClient, parent);
@@ -2149,12 +2150,19 @@ X11WasmTestGrabbedInputOrder(void)
             || event.xkey.time != t || event.xkey.x != 13 || event.xkey.y != 14) goto done;
     XAllowEvents(childClient, ReplayKeyboard, CurrentTime);
     if (XPending(childClient)) goto done;
+    /* The other client freezes the keyboard before ReplayKeyboard. The
+     * triggering press must stay ahead of the queued release, with the
+     * ancestor exclusion intact, until that independent grab is lifted. */
+    if (XGrabPointer(childClient, child, False, ButtonPressMask, GrabModeAsync,
+            GrabModeSync, None, None, CurrentTime) != GrabSuccess) goto done;
+    (void)BrowserQueueKeyEventFields(KeyRelease, child, key, XK_a, ShiftMask, 33, 34, t + 1, 0);
     XAllowEvents(owner, ReplayKeyboard, CurrentTime);
+    if (XPending(owner) || XPending(childClient)) goto done;
+    XUngrabPointer(childClient, CurrentTime);
     if (!XCheckTypedEvent(childClient, KeyPress, &event) || event.xkey.window != child
             || event.xkey.display != childClient || event.xkey.keycode != key
             || event.xkey.state != ShiftMask || event.xkey.time != t
             || event.xkey.x != 3 || event.xkey.y != 4) goto done;
-    (void)BrowserQueueKeyEventFields(KeyRelease, child, key, XK_a, ShiftMask, 33, 34, t + 1, 0);
     XAllowEvents(childClient, AsyncKeyboard, CurrentTime);
     if (!XCheckTypedEvent(childClient, KeyRelease, &event) || event.xkey.time != t + 1) goto done;
 
@@ -2181,8 +2189,32 @@ X11WasmTestGrabbedInputOrder(void)
     XNextEvent(childClient, &event);
     if (event.type != KeyRelease || event.xkey.time != t + 2 || event.xkey.state != Button1Mask) goto done;
     XNextEvent(childClient, &event);
-    if (event.type == ButtonRelease && event.xbutton.time == t + 3) result = 0;
+    if (event.type != ButtonRelease || event.xbutton.time != t + 3) goto done;
+
+    /* XI SyncAll re-freezes all devices when the client receives a core key.
+     * Releasing that core grab must release its freeze on the other devices. */
+    result = 3;
+    owner = XOpenDisplay(NULL);
+    extension = XOpenDevice(owner, BROWSER_XI_POINTER);
+    if (!extension || XGrabKeyboard(owner, child, False, GrabModeAsync, GrabModeAsync,
+            CurrentTime) != GrabSuccess) goto done;
+    if (XGrabDevice(owner, extension, child, False, 0, NULL, GrabModeSync, GrabModeSync,
+            CurrentTime) != GrabSuccess) goto done;
+    if (XGrabPointer(childClient, child, False, ButtonPressMask, GrabModeAsync,
+            GrabModeAsync, None, None, CurrentTime) != GrabFrozen) goto done;
+    XAllowDeviceEvents(owner, extension, SyncAll, CurrentTime);
+    XSync(owner, True);
+    XSync(childClient, True);
+    t = x11wasm_eventTime + 5;
+    BrowserQueueTestKeyInput(KeyPress, child, key, 33, 34, t);
+    BrowserQueueCorePointerInput(ButtonPress, child, Button1, 0, 33, 34, t + 1);
+    if (!XCheckTypedEvent(owner, KeyPress, &event) || event.xkey.time != t
+            || XPending(childClient)) goto done;
+    XUngrabKeyboard(owner, CurrentTime);
+    if (!XCheckTypedEvent(childClient, ButtonPress, &event) || event.xbutton.time != t + 1) goto done;
+    result = 0;
 done:
+    if (extension) XCloseDevice(owner, extension);
     if (owner) XCloseDisplay(owner);
     XCloseDisplay(childClient);
     return result;

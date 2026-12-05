@@ -592,8 +592,9 @@ typedef struct {
     Time time;
     KeySym keysym;
     int ime, pinned, testKey;
+    uint64_t order;
 } BrowserGrabInput;
-int BrowserHoldGrabInput(BrowserGrabDevice, const BrowserGrabInput *);
+int BrowserHoldGrabInput(BrowserGrabDevice, BrowserGrabInput *);
 void BrowserGrabInputDelivered(BrowserGrabDevice, const BrowserGrabInput *, int);
 void BrowserResetGrabStep(BrowserGrabDevice);
 int BrowserQueueTestKeyInput(int, Window, KeyCode, int, int, Time);

@@ -220,6 +220,8 @@ BrowserDeactivatePointerGrab(void)
 {
     Window previous = x11wasm_browserDisplay.pointerGrabWindow;
     BrowserResetGrabStep(BrowserPointerDevice);
+    x11wasm_browserDisplay.pointerCaptureWindow = None;
+    BrowserSyncPointerState();
     x11wasm_browserDisplay.pointerGrabClient = NULL;
     x11wasm_browserDisplay.pointerGrabWindow = None;
     x11wasm_browserDisplay.pointerGrabConfineWindow = None;
