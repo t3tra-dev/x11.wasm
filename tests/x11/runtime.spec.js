@@ -1457,3 +1457,13 @@ test("blocking on the second connection preserves the first connection's event",
   });
   expect(result).toEqual([1, 1]);
 });
+
+test("a server grab defers other direct clients' close-downs until ungrab", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const ok = await page.evaluate(() => {
+    const mod = /** @type {{_X11WasmTestGrabbedClientClose: () => number}} */ (
+      /** @type {any} */ (window).Module);
+    return mod._X11WasmTestGrabbedClientClose();
+  });
+  expect(ok).toBe(1);
+});

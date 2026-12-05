@@ -81,6 +81,43 @@ RecordError(Display *display, XErrorEvent *error)
 /* Return the failing assertion's line number to the browser harness. */
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
 
+static int
+RootHasChild(Display *display, Window wanted)
+{
+    Window root, parent, *children = NULL;
+    unsigned count = 0;
+    int found = 0;
+    if (XQueryTree(display, DefaultRootWindow(display), &root, &parent, &children, &count)) {
+        for (unsigned i = 0; i < count; ++i) {
+            if (children[i] == wanted) {
+                found = 1;
+                break;
+            }
+        }
+    }
+    XFree(children);
+    return found;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestGrabbedClientClose(void)
+{
+    Display *owner = XOpenDisplay(":0");
+    Display *first = XOpenDisplay(":0"), *second = XOpenDisplay(":0");
+    Window a = XCreateSimpleWindow(first, DefaultRootWindow(first), 0, 0, 1, 1, 0, 0, 0);
+    Window b = XCreateSimpleWindow(second, DefaultRootWindow(second), 0, 0, 1, 1, 0, 0, 0);
+    XGrabServer(owner);
+    XCloseDisplay(first);
+    XCloseDisplay(second);
+    int ok = RootHasChild(owner, a) && RootHasChild(owner, b);
+    XKillClient(owner, a);
+    ok = ok && !RootHasChild(owner, a) && RootHasChild(owner, b);
+    XUngrabServer(owner);
+    ok = ok && !RootHasChild(owner, b);
+    XCloseDisplay(owner);
+    return ok;
+}
+
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestShapeOperations(void)
 {

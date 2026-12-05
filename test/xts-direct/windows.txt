@@ -23,6 +23,11 @@ Xlib5/XQueryTree 1 2 3
 Xlib5/XRotateWindowProperties 1 2 3 4 5 6
 Xlib5/XSetSelectionOwner 1 2 3 4 5 6 8 9
 Xlib5/XTranslateCoordinates 1 2 3 4 5
+# The seven host/access-control BadAccess purposes require an unauthorized
+# client. The browser server accepts local clients. XEnableAccessControl 1
+# and XSetAccessControl 1 unconditionally return UNTESTED upstream.
+# The 19 omitted screen-saver purposes finish as UNTESTED, including the
+# touch tests. XGrabServer 1 and XUngrabServer 1 require concurrent tet_fork.
 Xlib10/XAddHost 1 3
 Xlib10/XAddHosts 1 3
 Xlib10/XAddToSaveSet 1 2 3 4 5 6 7 8

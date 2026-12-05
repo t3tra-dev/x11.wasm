@@ -337,6 +337,14 @@ BrowserRestoreRetainedSaveSets(unsigned long owner, Bool temporaryOnly)
 }
 
 int
+BrowserServerGrabBlocks(Display *display)
+{
+    Display *owner = x11wasm_browserDisplay.serverGrabClient;
+    return owner && display && owner != display &&
+        !BrowserClientForDisplay(display)->imperviousToServerGrabs;
+}
+
+int
 BrowserIsLastConnection(BrowserClient *client)
 {
     if (client == &x11wasm_primaryClient) return !client->next;

@@ -19,7 +19,7 @@ struct X11WasmWire {
     uint64_t discardBytes;
     int bigRequests;
     uint32_t base;
-    int ready, msb, failed, requestError;
+    int ready, msb, failed, requestError, closePending;
     unsigned char opcode, minor;
     int delayTimer;
     double resumeTime;

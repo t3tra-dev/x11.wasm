@@ -3106,7 +3106,9 @@ int XUngrabServer(Display *display)
 	if (--x11wasm_browserDisplay.serverGrabDepth == 0) x11wasm_browserDisplay.serverGrabClient = NULL;
 	BrowserSyncServerGrabState();
     }
-    return XFlush(display);
+    int status = XFlush(display);
+    WireServiceConnections();
+    return status;
 }
 
 static int
@@ -3206,7 +3208,8 @@ XKillClient(
         clientSerial = resourcePtr ? resourcePtr->clientSerial : gcPtr->clientSerial;
         for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
             if (c->id == clientSerial) {
-                XCloseDisplay(c->display);
+                /* An explicit KillClient is processed on the requesting connection. */
+                BrowserCloseClientDisplay(c);
                 return Success;
             }
         }

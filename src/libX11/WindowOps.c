@@ -2371,6 +2371,19 @@ XCloseDisplay(
     }
     BrowserClient *client = BrowserClientForDisplay(display);
     if (!client || client->closing) return Success;
+    if (BrowserServerGrabBlocks(display)) {
+        client->closePending = True;
+        return Success;
+    }
+    return BrowserCloseClientDisplay(client);
+}
+
+int
+BrowserCloseClientDisplay(BrowserClient *client)
+{
+    if (client->closing) return Success;
+    Display *display = client->display;
+    client->closePending = False;
     client->closing = 1;
     int status = XSync(display, False);
     BrowserForgetIMInstantiateCallbacks(display);

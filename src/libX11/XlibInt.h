@@ -247,6 +247,7 @@ typedef struct BrowserClient {
     XID requestedId;
     int closeMode;
     int closing;
+    Bool closePending;
     BrowserSavedWindow *saveSet;
     X11WasmQueuedEvent *queue;
     uint64_t lastQueueSerial;
@@ -277,6 +278,8 @@ Display *BrowserOpenConnection(const char *name);
 void BrowserSaveWindow(BrowserClient *client, Window window, int insert);
 int BrowserIsLastConnection(BrowserClient *client);
 void BrowserCloseConnection(BrowserClient *client);
+int BrowserCloseClientDisplay(BrowserClient *client);
+int BrowserServerGrabBlocks(Display *display);
 void BrowserResizeClientScreens(int screen);
 int BrowserResizeScreen(int screen, unsigned int width, unsigned int height, int queueEvents);
 int BrowserDisplayScreenNumber(const char *name);

@@ -755,3 +755,69 @@ for (const le of [true, false]) {
       proximity: [2, true], device: [true, 127] });
   });
 }
+
+test("a server grab orders a disconnected client's queued requests before its close-down", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const server = await createX11Server();
+    function open() {
+      const stream = server.openConnection();
+      function read() {
+        const bytes = new Uint8Array(stream.pending);
+        stream.readInto(bytes);
+        return new DataView(bytes.buffer);
+      }
+      function send(p) { stream.write(new Uint8Array(p.buffer)); }
+      const setup = new DataView(new ArrayBuffer(12));
+      setup.setUint8(0, 108);
+      setup.setUint16(2, 11, true);
+      send(setup);
+      const reply = read();
+      const rootOffset = 40 + ((reply.getUint16(24, true) + 3) & ~3) + 8 * reply.getUint8(29);
+      return { stream, read, send, base: reply.getUint32(12, true), root: reply.getUint32(rootOffset, true) };
+    }
+    function request(op, len, id) {
+      const p = new DataView(new ArrayBuffer(len));
+      p.setUint8(0, op);
+      p.setUint16(2, len / 4, true);
+      if (len >= 8) p.setUint32(4, id, true);
+      return p;
+    }
+
+    const grabber = open(), victim = open(), pixmap = victim.base + 1;
+    const create = request(53, 16, pixmap);
+    create.setUint8(1, 1);
+    create.setUint32(8, victim.root, true);
+    create.setUint16(12, 7, true);
+    create.setUint16(14, 8, true);
+    victim.send(create);
+    grabber.send(request(36, 4)); // GrabServer
+    const prop = request(18, 28, victim.root); // ChangeProperty
+    prop.setUint32(8, 39, true); // XA_WM_NAME
+    prop.setUint32(12, 31, true); // XA_STRING
+    prop.setUint8(16, 8);
+    prop.setUint32(20, 1, true);
+    prop.setUint8(24, 65);
+    victim.send(prop);
+    const closeWake = victim.stream.waitReadable();
+    victim.stream.close();
+    await closeWake;
+
+    const get = request(20, 24, grabber.root);
+    get.setUint32(8, 39, true);
+    get.setUint32(20, 1, true);
+    grabber.send(get);
+    const beforeType = grabber.read().getUint32(8, true);
+    grabber.send(request(14, 8, pixmap)); // GetGeometry
+    const beforeWidth = grabber.read().getUint16(16, true);
+    grabber.send(request(37, 4)); // UngrabServer
+    grabber.send(get);
+    const afterValue = grabber.read().getUint8(32);
+    grabber.send(request(14, 8, pixmap));
+    const afterError = grabber.read().getUint8(1);
+    grabber.stream.close();
+    return { beforeType, beforeWidth, afterValue, afterError };
+  });
+  expect(result).toEqual({ beforeType: 0, beforeWidth: 7, afterValue: 65, afterError: 9 });
+});

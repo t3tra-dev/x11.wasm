@@ -333,9 +333,7 @@ static int ServiceClient(X11WasmWire *w)
 {
     int processed = 0;
     while (w->display && !w->failed && w->input.start < w->input.end) {
-        Display *owner = x11wasm_browserDisplay.serverGrabClient;
-        if (w->delayTimer || (owner && owner != w->display
-                && !BrowserClientForDisplay(w->display)->imperviousToServerGrabs))
+        if (w->delayTimer || BrowserServerGrabBlocks(w->display))
             break;
         if (w->discardBytes) {
             size_t available = w->input.end - w->input.start;
@@ -393,6 +391,17 @@ static int ServiceClient(X11WasmWire *w)
     return processed;
 }
 
+static void CloseWire(X11WasmWire *w)
+{
+#ifdef __EMSCRIPTEN__
+    if (w->delayTimer) emscripten_clear_timeout(w->delayTimer);
+#endif
+    if (w->display) XCloseDisplay(w->display);
+    free(w->input.data);
+    free(w->output.data);
+    free(w);
+}
+
 void WireServiceConnections(void)
 {
     if (servicing)
@@ -401,15 +410,33 @@ void WireServiceConnections(void)
     int progressed;
     do {
         progressed = 0;
-        for (X11WasmWire *w = connections; w; w = w->next)
+        for (X11WasmWire **link = &connections; *link;) {
+            X11WasmWire *w = *link;
             progressed |= ServiceClient(w);
+            /* Drain complete requests sent before EOF, in the same order as
+             * the request stream. The grab also suspends processing EOF. */
+            if (w->closePending && !BrowserServerGrabBlocks(w->display)) {
+                *link = w->next;
+                CloseWire(w);
+                progressed = 1;
+            } else {
+                link = &w->next;
+            }
+        }
+        for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
+            if (c->closePending && !BrowserServerGrabBlocks(c->display)) {
+                BrowserCloseClientDisplay(c);
+                progressed = 1;
+                break; /* Closing unlinks the client. */
+            }
+        }
     } while (progressed);
     servicing = 0;
 }
 
 EMSCRIPTEN_KEEPALIVE int X11WasmWireWrite(X11WasmWire *w, const void *data, size_t length)
 {
-    if (!w || !w->display || w->failed || (!data && length))
+    if (!w || !w->display || w->failed || w->closePending || (!data && length))
         return 0;
     const unsigned char *bytes = data;
     for (;;) {
@@ -431,7 +458,7 @@ EMSCRIPTEN_KEEPALIVE int X11WasmWireWrite(X11WasmWire *w, const void *data, size
 
 EMSCRIPTEN_KEEPALIVE int X11WasmWireClosed(const X11WasmWire *w)
 {
-    return !w || !w->display || w->failed;
+    return !w || !w->display || w->failed || w->closePending;
 }
 
 EMSCRIPTEN_KEEPALIVE unsigned long X11WasmWireClientId(const X11WasmWire *w) { return w->clientId; }
@@ -463,18 +490,9 @@ EMSCRIPTEN_KEEPALIVE size_t X11WasmWireRead(X11WasmWire *w, void *data, size_t s
 
 EMSCRIPTEN_KEEPALIVE void X11WasmWireClose(X11WasmWire *w)
 {
-    if (!w)
-        return;
-#ifdef __EMSCRIPTEN__
-    if (w->delayTimer) emscripten_clear_timeout(w->delayTimer);
-#endif
-    X11WasmWire **link = &connections;
-    while (*link != w)
-        link = &(*link)->next;
-    *link = w->next;
-    if (w->display)
-        XCloseDisplay(w->display);
-    free(w->input.data);
-    free(w->output.data);
-    free(w);
+    if (w) {
+        w->closePending = 1;
+        X11WasmJsNotifyEvent(w->clientId, 0);
+        WireServiceConnections();
+    }
 }
