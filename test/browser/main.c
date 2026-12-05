@@ -145,8 +145,16 @@ X11WasmTestXcmsVisual(void)
     CHECK(XcmsVisualOfCCC(b) == DefaultVisual(second, 0));
     CHECK(XcmsDisplayOfCCC(b) == second);
     CHECK(XcmsCCCOfColormap(first, None) == NULL);
+    XcmsSetCompressionProc(a, NULL, NULL);
+    Colormap copy = XCopyColormapAndFree(first, map);
+    CHECK(copy != None && copy != map);
+    XcmsCCC copied = XcmsCCCOfColormap(first, copy);
+    CHECK(copied && copied != a && XcmsVisualOfCCC(copied) == visual);
+    CHECK(XcmsSetCompressionProc(copied, NULL, NULL) == NULL);
     XFreeColormap(first, map);
     CHECK(XcmsCCCOfColormap(second, map) == NULL);
+    CHECK(XcmsCCCOfColormap(first, copy) == copied);
+    XFreeColormap(first, copy);
     XCloseDisplay(second);
     XCloseDisplay(first);
     return 0;

@@ -184,8 +184,12 @@ _XcmsCopyCmapRecAndFree(
     if (copy && source->ccc) {
         XcmsCCC ccc = source->ccc;
         copy->ccc = XcmsCreateCCC(dpy, ccc->screenNumber, ccc->visual,
-                &ccc->clientWhitePt, ccc->gamutCompProc, ccc->gamutCompClientData,
-                ccc->whitePtAdjProc, ccc->whitePtAdjClientData);
+                &ccc->clientWhitePt, NULL, NULL, NULL, NULL);
+        if (copy->ccc) {
+            /* Creation inherits defaults. A client may have disabled either callback. */
+            XcmsSetCompressionProc(copy->ccc, ccc->gamutCompProc, ccc->gamutCompClientData);
+            XcmsSetWhiteAdjustProc(copy->ccc, ccc->whitePtAdjProc, ccc->whitePtAdjClientData);
+        }
     }
     return copy;
 }
