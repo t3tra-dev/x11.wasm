@@ -1,0 +1,5 @@
+buildtree.c
+crechild.c
+checktile.c
+makecolmap.c
+regid.c

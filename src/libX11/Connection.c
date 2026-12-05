@@ -35,8 +35,9 @@ BrowserClientForId(unsigned long id)
 Display *
 BrowserOpenConnection(const char *name)
 {
-    Display *primary = X11WasmGetDisplay(name);
-    if (!primary) return NULL;
+    char *displayName = BrowserDisplayName(name);
+    if (!displayName) return NULL;
+    Display *primary = X11WasmGetDisplay(NULL);
     if (primaryState != PrimaryOpen) {
         if (primaryState == PrimaryClosed) {
             BrowserClearClientQueue(&x11wasm_primaryClient);
@@ -46,12 +47,15 @@ BrowserOpenConnection(const char *name)
             x11wasm_browserDisplay.defaultGCContext = X11WasmAllocXId(primary);
         }
         primaryState = PrimaryOpen;
+        primary->display_name = displayName;
         primary->xdefaults = BrowserCopyStringProperty(
                 &x11wasm_browserDisplay.rootResource, XA_RESOURCE_MANAGER);
         primary->request = 0;
         return primary;
     }
-    return BrowserOpenAdditionalConnection();
+    Display *display = BrowserOpenAdditionalConnection();
+    if (display) display->display_name = displayName;
+    return display;
 }
 
 Display *
@@ -222,10 +226,20 @@ BrowserDeliverEvent(XEvent *event, Window target, long mask, int internal)
     return delivered;
 }
 
-void
-BrowserSaveWindow(BrowserClient *client, Window window, int insert)
+/* On a retained connection, destruction (including processing its save-set)
+ * is deferred until KillClient or the next server reset. */
+typedef struct RetainedSaveSet {
+    unsigned long owner;
+    int mode;
+    BrowserSavedWindow *windows;
+    struct RetainedSaveSet *next;
+} RetainedSaveSet;
+
+static RetainedSaveSet *retainedSaveSets;
+
+static void
+ChangeSavedWindow(BrowserSavedWindow **link, Window window, int insert)
 {
-    BrowserSavedWindow **link = &client->saveSet;
     while (*link && (*link)->window != window) link = &(*link)->next;
     if (insert && !*link) {
         *link = ckalloc(sizeof(**link));
@@ -238,25 +252,74 @@ BrowserSaveWindow(BrowserClient *client, Window window, int insert)
     }
 }
 
-static void
-RestoreSavedWindows(BrowserClient *client)
+void
+BrowserSaveWindow(BrowserClient *client, Window window, int insert)
 {
-    while (client->saveSet) {
-        Window id = client->saveSet->window;
+    ChangeSavedWindow(&client->saveSet, window, insert);
+}
+
+void
+BrowserForgetSavedWindow(Window window)
+{
+    for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next)
+        ChangeSavedWindow(&c->saveSet, window, 0);
+    for (RetainedSaveSet *s = retainedSaveSets; s; s = s->next)
+        ChangeSavedWindow(&s->windows, window, 0);
+}
+
+static void
+RestoreSavedWindows(Display *display, unsigned long owner, BrowserSavedWindow *windows)
+{
+    while (windows) {
+        Window id = windows->window;
+        BrowserSavedWindow *entry = windows;
+        windows = entry->next;
+        ckfree(entry);
         X11WasmResource *window = BrowserWindowResource(id);
-        BrowserSaveWindow(client, id, 0);
         if (!window) continue;
         X11WasmResource *safeParent = NULL;
         for (X11WasmResource *p = window->parentPtr; p; p = p->parentPtr) {
-            if (p->clientSerial == client->id) safeParent = p->parentPtr;
+            if (p->clientSerial == owner) safeParent = p->parentPtr;
         }
         if (safeParent) {
             int x, y, px, py;
             BrowserWindowRootOffset(id, &x, &y);
             BrowserWindowRootOffset(safeParent->id, &px, &py);
-            XReparentWindow(client->display, id, safeParent->id, x - px, y - py);
+            int border = (int)window->borderWidth;
+            XReparentWindow(display, id, safeParent->id, x - px - border, y - py - border);
         }
-        if (!window->mapped) XMapWindow(client->display, id);
+        if (!window->mapped) XMapWindow(display, id);
+    }
+}
+
+static void
+CloseSaveSet(BrowserClient *client)
+{
+    BrowserSavedWindow *windows = client->saveSet;
+    if (!windows) return;
+    client->saveSet = NULL;
+    if (client->closeMode == DestroyAll) {
+        RestoreSavedWindows(client->display, client->id, windows);
+    } else {
+        RetainedSaveSet *set = ckalloc(sizeof(*set));
+        *set = (RetainedSaveSet){client->id, client->closeMode, windows, retainedSaveSets};
+        retainedSaveSets = set;
+    }
+}
+
+void
+BrowserRestoreRetainedSaveSets(unsigned long owner, Bool temporaryOnly)
+{
+    RetainedSaveSet **link = &retainedSaveSets;
+    while (*link) {
+        RetainedSaveSet *set = *link;
+        if ((!owner || set->owner == owner) && (!temporaryOnly || set->mode == RetainTemporary)) {
+            *link = set->next;
+            RestoreSavedWindows(x11wasm_primaryClient.display, set->owner, set->windows);
+            ckfree(set);
+        } else {
+            link = &set->next;
+        }
     }
 }
 
@@ -284,7 +347,7 @@ BrowserCloseConnection(BrowserClient *client)
     if (client != &x11wasm_primaryClient) {
         XFreeGC(display, DefaultGC(display, DefaultScreen(display)));
     }
-    RestoreSavedWindows(client);
+    CloseSaveSet(client);
     BrowserApplyCloseDownMode(client->id, client->closeMode);
     for (X11WasmResource *r = x11wasm_browserDisplay.resourceList; r; r = r->nextPtr) {
         if (BrowserClientMask(r, client)) {

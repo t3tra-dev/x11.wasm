@@ -2355,14 +2355,22 @@ XCloseDisplay(
     if (x11wasm_focusedInputContext && x11wasm_focusedInputContext->inputMethod->display == display) {
         x11wasm_focusedInputContext = NULL;
     }
-    if (BrowserIsLastConnection(client)) {
+    int reset = BrowserIsLastConnection(client) && client->closeMode == DestroyAll;
+    BrowserCloseConnection(client);
+    if (reset) {
+        BrowserDeleteRetainedResources(False);
+        BrowserResetAtomsAndProperties();
+        x11wasm_browserDisplay.focusWindow = PointerRoot;
+        x11wasm_browserDisplay.focusRevertTo = RevertToParent;
+        x11wasm_browserDisplay.focusTime = CurrentTime;
+        Window focus = BrowserGetFocusWindow();
+        X11WasmJsSetInputFocus(focus != None, BrowserJsXId(focus));
         BrowserResetHostAccessControl();
         BrowserClearFontPath();
         x11wasm_browserDisplay.motionHistoryStart = 0;
         x11wasm_browserDisplay.motionHistoryCount = 0;
         x11wasm_browserDisplay.threadsInitialized = 0;
     }
-    BrowserCloseConnection(client);
     return status;
 }
 

@@ -851,7 +851,9 @@ int BrowserDeleteProperty(
     X11WasmResource *resourcePtr,
     Atom atom);
 void BrowserApplyCloseDownMode(unsigned long clientId, int mode);
-void BrowserDeleteTemporaryResources(void);
+void BrowserDeleteRetainedResources(Bool temporaryOnly);
+void BrowserRestoreRetainedSaveSets(unsigned long owner, Bool temporaryOnly);
+void BrowserForgetSavedWindow(Window window);
 void BrowserDeleteSelectionOwner(
     Atom selection);
 void BrowserDeleteSelectionOwnersForWindow(
@@ -860,7 +862,7 @@ unsigned long BrowserDepthPlaneMask(
     unsigned int depth);
 int BrowserDestroyWindowResource(
     X11WasmResource *resourcePtr);
-int BrowserDisplayNameIsAccepted(
+char *BrowserDisplayName(
     const char *displayName);
 void BrowserDrawUtf8ImageText(
     Display *display,

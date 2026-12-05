@@ -1,0 +1,6 @@
+Xlib3/XOpenDisplay 8 9 10
+Xlib3/XDisplayString 1
+Xlib3/XDisplayString_m 1
+Xlib3/XSetCloseDownMode 1 2 3 4 5 6 7
+Xlib3/XCloseDisplay 3 4 5 8 11 12 13 14 15 16 19 20 21 22 23 28
+Xlib17/XGetDefault 1 2
