@@ -17,6 +17,7 @@ Window mkwin(Display *display, XVisualInfo *visual, struct area *area, int map);
 Window defwin(Display *display);
 Window makewin(Display *display, XVisualInfo *visual);
 Window badwin(Display *display);
+GC badgc(Display *display);
 Window iponlywin(Display *display);
 Pixmap makepixm(Display *display, XVisualInfo *visual);
 GC makegc(Display *display, Drawable drawable);
