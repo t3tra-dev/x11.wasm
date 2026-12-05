@@ -217,6 +217,7 @@ void
 BrowserDeactivatePointerGrab(void)
 {
     Window previous = x11wasm_browserDisplay.pointerGrabWindow;
+    BrowserResetGrabStep(BrowserPointerDevice);
     x11wasm_browserDisplay.pointerGrabClient = NULL;
     x11wasm_browserDisplay.pointerGrabWindow = None;
     x11wasm_browserDisplay.pointerGrabConfineWindow = None;
@@ -229,14 +230,18 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
-    BrowserResumePointerInput();
+    BrowserResumeGrabbedInput();
 }
 
 static int BrowserQueueFocusEventPath(Window source, Window dest, Time time, int mode);
 
-static void
+static unsigned int passiveGrabKeycode;
+
+void
 BrowserDeactivateKeyboardGrab(void)
 {
+    BrowserResetGrabStep(BrowserKeyboardDevice);
+    passiveGrabKeycode = 0;
     if (x11wasm_browserDisplay.keyboardGrabClient) {
 	(void)BrowserQueueFocusEventPath(x11wasm_browserDisplay.keyboardGrabWindow,
 		x11wasm_browserDisplay.focusWindow, CurrentTime, NotifyUngrab);
@@ -248,7 +253,7 @@ BrowserDeactivateKeyboardGrab(void)
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
-    BrowserResumePointerInput();
+    BrowserResumeGrabbedInput();
 }
 
 void
@@ -292,14 +297,15 @@ BrowserFindPassiveButtonGrab(
     unsigned int button,
     unsigned int state)
 {
-    X11WasmPassiveButtonGrab *grabPtr;
+    X11WasmPassiveButtonGrab *grabPtr, *best = NULL;
 
     if (!BrowserWindowCanReceiveEvents(eventWindow)) {
 	return NULL;
     }
     for (grabPtr = x11wasm_browserDisplay.passiveButtonGrabs; grabPtr != NULL;
 	    grabPtr = grabPtr->nextPtr) {
-	if (!BrowserWindowCanReceiveEvents(grabPtr->window)
+	if (BrowserReplaySkipsGrab(grabPtr->window)
+                || !BrowserWindowCanReceiveEvents(grabPtr->window)
 		|| ((grabPtr->button != AnyButton)
 		&& (grabPtr->button != button))
 		|| !BrowserPassiveGrabModifiersMatch(grabPtr->modifiers, state)
@@ -307,9 +313,9 @@ BrowserFindPassiveButtonGrab(
 			grabPtr->window)) {
 	    continue;
 	}
-	return grabPtr;
+	if (!best || BrowserWindowInTree(best->window, grabPtr->window)) best = grabPtr;
     }
-    return NULL;
+    return best;
 }
 
 static X11WasmPassiveKeyGrab *
@@ -318,14 +324,15 @@ BrowserFindPassiveKeyGrab(
     unsigned int keycode,
     unsigned int state)
 {
-    X11WasmPassiveKeyGrab *grabPtr;
+    X11WasmPassiveKeyGrab *grabPtr, *best = NULL;
 
     if (!BrowserWindowCanReceiveEvents(eventWindow)) {
 	return NULL;
     }
     for (grabPtr = x11wasm_browserDisplay.passiveKeyGrabs; grabPtr != NULL;
 	    grabPtr = grabPtr->nextPtr) {
-	if (!BrowserWindowCanReceiveEvents(grabPtr->window)
+	if (BrowserReplaySkipsGrab(grabPtr->window)
+                || !BrowserWindowCanReceiveEvents(grabPtr->window)
 		|| ((grabPtr->keycode != AnyKey)
 		&& ((unsigned int)grabPtr->keycode != keycode))
 		|| !BrowserPassiveGrabModifiersMatch(grabPtr->modifiers, state)
@@ -333,9 +340,9 @@ BrowserFindPassiveKeyGrab(
 			grabPtr->window)) {
 	    continue;
 	}
-	return grabPtr;
+	if (!best || BrowserWindowInTree(best->window, grabPtr->window)) best = grabPtr;
     }
-    return NULL;
+    return best;
 }
 
 static int
@@ -1118,32 +1125,14 @@ BrowserAllowEventsModeIsValid(
 }
 
 static int
-BrowserAllowEventsAffectsPointer(
-    int mode)
+BrowserAllowEventsTimeIsValid(Display *client, Time time)
 {
-    return (mode == AsyncPointer) || (mode == SyncPointer)
-	    || (mode == ReplayPointer) || (mode == AsyncBoth)
-	    || (mode == SyncBoth);
-}
-
-static int
-BrowserAllowEventsAffectsKeyboard(
-    int mode)
-{
-    return (mode == AsyncKeyboard) || (mode == SyncKeyboard)
-	    || (mode == ReplayKeyboard) || (mode == AsyncBoth)
-	    || (mode == SyncBoth);
-}
-
-static int
-BrowserAllowEventsTimeIsValid(
-    int mode,
-    Time time)
-{
-    return (!BrowserAllowEventsAffectsPointer(mode)
-	    || BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.pointerGrabTime))
-	    && (!BrowserAllowEventsAffectsKeyboard(mode)
-	    || BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.keyboardGrabTime));
+    if (time == CurrentTime) return 1;
+    if ((int32_t)(time - x11wasm_eventTime) > 0) return 0;
+    return (x11wasm_browserDisplay.pointerGrabClient != client
+               || (int32_t)(time - x11wasm_browserDisplay.pointerGrabTime) >= 0)
+            && (x11wasm_browserDisplay.keyboardGrabClient != client
+               || (int32_t)(time - x11wasm_browserDisplay.keyboardGrabTime) >= 0);
 }
 
 static void
@@ -1408,6 +1397,7 @@ BrowserActivatePassiveButtonGrab(
     if (BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.pointerGrabWindow)) {
 	return 0;
     }
+    if (state & (Button1Mask | Button2Mask | Button3Mask | Button4Mask | Button5Mask)) return 0;
     grabPtr = BrowserFindPassiveButtonGrab(eventWindow, button, state);
     if (grabPtr == NULL) {
 	return 0;
@@ -1458,6 +1448,7 @@ BrowserActivatePassiveKeyGrab(
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = grabPtr->keyboardMode;
     x11wasm_browserDisplay.keyboardGrabTime = BrowserRequestEffectiveTime(time);
     x11wasm_browserDisplay.keyboardGrabPassive = 1;
+    passiveGrabKeycode = keycode;
     BrowserSyncKeyboardGrabState();
     return 1;
 }
@@ -1477,15 +1468,10 @@ BrowserReleasePassivePointerGrabIfIdle(
 void
 BrowserReleasePassiveKeyboardGrabIfIdle(void)
 {
-    int i;
-
-    if (!x11wasm_browserDisplay.keyboardGrabPassive) {
-	return;
-    }
-    for (i = 0; i < 32; i++) {
-	if (x11wasm_browserDisplay.keymap[i] != 0) {
-	    return;
-	}
+    if (!x11wasm_browserDisplay.keyboardGrabPassive
+            || (x11wasm_browserDisplay.keymap[passiveGrabKeycode >> 3]
+                    & (1U << (passiveGrabKeycode & 7U)))) {
+        return;
     }
     BrowserDeactivateKeyboardGrab();
 }
@@ -1890,6 +1876,7 @@ XGrabKeyboard(
 	    && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    BrowserResetGrabStep(BrowserKeyboardDevice);
     Window previous = x11wasm_browserDisplay.keyboardGrabClient
 	    ? x11wasm_browserDisplay.keyboardGrabWindow : x11wasm_browserDisplay.focusWindow;
     (void)BrowserQueueFocusEventPath(previous, resolvedWindow, time, NotifyGrab);
@@ -1900,8 +1887,13 @@ XGrabKeyboard(
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = keyboardMode;
     x11wasm_browserDisplay.keyboardGrabTime = BrowserRequestEffectiveTime(time);
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
+    if (keyboardMode == GrabModeAsync && x11wasm_browserDisplay.pointerGrabClient == display
+            && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
+        x11wasm_browserDisplay.pointerGrabKeyboardMode = GrabModeAsync;
+        BrowserSyncPointerGrabState();
+    }
     BrowserSyncKeyboardGrabState();
-    BrowserResumePointerInput();
+    BrowserResumeGrabbedInput();
     return GrabSuccess;
 }
 EMSCRIPTEN_KEEPALIVE int
@@ -1976,6 +1968,7 @@ XGrabPointer(
 	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    BrowserResetGrabStep(BrowserPointerDevice);
     BrowserEnterPointerGrab(resolvedGrabWindow, confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = display;
     x11wasm_browserDisplay.pointerGrabWindow = resolvedGrabWindow;
@@ -1994,7 +1987,7 @@ XGrabPointer(
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
-    BrowserResumePointerInput();
+    BrowserResumeGrabbedInput();
     return GrabSuccess;
 }
 
@@ -2004,9 +1997,6 @@ XAllowEvents(
     int eventMode,
     Time time)
 {
-    int pointerChanged = 0;
-    int keyboardChanged = 0;
-
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     } else {
@@ -2017,40 +2007,9 @@ XAllowEvents(
 	    X11_WASM_XREQ_ALLOW_EVENTS)) {
 	return Success;
     }
-    if (!BrowserAllowEventsTimeIsValid(eventMode, time)) {
-	return Success;
+    if (BrowserClientForDisplay(display) && BrowserAllowEventsTimeIsValid(display, time)) {
+        BrowserAllowGrabbedInput(display, eventMode);
     }
-    if (BrowserClientForDisplay(display) != NULL) {
-	if ((eventMode == AsyncPointer) || (eventMode == ReplayPointer)
-		|| (eventMode == AsyncBoth)) {
-	    if (x11wasm_browserDisplay.pointerGrabClient == display) {
-		x11wasm_browserDisplay.pointerGrabPointerMode = GrabModeAsync;
-		pointerChanged = 1;
-	    }
-	    if (x11wasm_browserDisplay.keyboardGrabClient == display) {
-		x11wasm_browserDisplay.keyboardGrabPointerMode = GrabModeAsync;
-		keyboardChanged = 1;
-	    }
-	}
-	if ((eventMode == AsyncKeyboard) || (eventMode == ReplayKeyboard)
-		|| (eventMode == AsyncBoth)) {
-	    if (x11wasm_browserDisplay.pointerGrabClient == display) {
-		x11wasm_browserDisplay.pointerGrabKeyboardMode = GrabModeAsync;
-		pointerChanged = 1;
-	    }
-	    if (x11wasm_browserDisplay.keyboardGrabClient == display) {
-		x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
-		keyboardChanged = 1;
-	    }
-	}
-	if (pointerChanged) {
-	    BrowserSyncPointerGrabState();
-	}
-	if (keyboardChanged) {
-	    BrowserSyncKeyboardGrabState();
-	}
-    }
-    BrowserResumePointerInput();
     return XNoOp(display);
 }
 
