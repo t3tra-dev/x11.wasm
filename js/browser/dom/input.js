@@ -482,6 +482,7 @@
      * @param {number} borderPixmap
      * @param {boolean} hasCursor
      * @param {number} cursor
+     * @param {boolean} [parentRelativeBackground]
      * @returns {number}
      */
     setWindowStyle(
@@ -494,6 +495,7 @@
       borderPixmap,
       hasCursor,
       cursor,
+      parentRelativeBackground = false,
     ) {
       const resource = this.resources.get(id);
       if (!resource) {
@@ -502,6 +504,7 @@
       resource.backgroundColor = hasBackground
         ? pixelToCss(backgroundPixel)
         : null;
+      resource.parentRelativeBackground = parentRelativeBackground;
       resource.backgroundPixmap = hasBackground ? 0 : Math.trunc(backgroundPixmap);
       resource.borderColor = hasBorder ? pixelToCss(borderPixel) : null;
       resource.borderPixmap = hasBorder ? 0 : Math.trunc(borderPixmap);

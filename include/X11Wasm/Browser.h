@@ -305,7 +305,7 @@ extern int X11WasmJsSetDrawStyle(int function, unsigned int lineWidth,
 extern int X11WasmJsSetWindowStyle(unsigned int window, int hasBackground,
 	unsigned long backgroundPixel, unsigned int backgroundPixmap,
 	int hasBorder, unsigned long borderPixel, unsigned int borderPixmap,
-	int hasCursor, unsigned int cursorShape);
+	int hasCursor, unsigned int cursorShape, int parentRelativeBackground);
 extern int X11WasmJsCreateCursor(unsigned int cursor, const void *rgba,
 	int dataLength, unsigned int width, unsigned int height, unsigned int hotX,
 	unsigned int hotY);
@@ -539,8 +539,8 @@ static inline int
 X11WasmJsSetWindowStyle(unsigned int window, int hasBackground,
 	unsigned long backgroundPixel, unsigned int backgroundPixmap,
 	int hasBorder, unsigned long borderPixel, unsigned int borderPixmap,
-	int hasCursor, unsigned int cursorShape)
-{ (void)window; (void)hasBackground; (void)backgroundPixel; (void)backgroundPixmap; (void)hasBorder; (void)borderPixel; (void)borderPixmap; (void)hasCursor; (void)cursorShape; return 0; }
+	int hasCursor, unsigned int cursorShape, int parentRelativeBackground)
+{ (void)parentRelativeBackground; (void)window; (void)hasBackground; (void)backgroundPixel; (void)backgroundPixmap; (void)hasBorder; (void)borderPixel; (void)borderPixmap; (void)hasCursor; (void)cursorShape; return 0; }
 static inline int
 X11WasmJsCreateCursor(unsigned int cursor, const void *rgba, int dataLength,
 	unsigned int width, unsigned int height, unsigned int hotX,

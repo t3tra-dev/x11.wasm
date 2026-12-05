@@ -4,3 +4,6 @@ dumpimage.c
 outfile.c
 setline.c
 checktile.c
+badpixm.c
+crechild.c
+pattern.c

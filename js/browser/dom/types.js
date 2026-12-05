@@ -134,6 +134,7 @@
  * @property {HTMLCanvasElement | OffscreenCanvas | null} canvas
  * @property {CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null} context
  * @property {string | null} backgroundColor
+ * @property {boolean=} parentRelativeBackground
  * @property {number} backgroundPixmap
  * @property {string | null} borderColor
  * @property {number} borderPixmap

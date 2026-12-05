@@ -21,6 +21,10 @@ static int checkclear(Display *display, Drawable drawable)
 {
     return checkarea(display, drawable, NULL, W_BG, W_BG, CHECK_IN);
 }
+Pixmap badpixm(Display *);
+Pixmap maketile(Display *, Drawable);
+void pattern(Display *, Drawable);
+int checkpattern(Display *, Drawable, struct area *);
 
 static const char *gcfunctionname(int function) {
     static const char *const names[] = {

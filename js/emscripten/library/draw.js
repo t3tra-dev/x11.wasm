@@ -388,6 +388,7 @@
     borderPixmap,
     hasCursor,
     cursorShape,
+    parentRelativeBackground,
   ) {
     return (
       X11WasmBridge.call("setWindowStyle", [
@@ -400,6 +401,7 @@
         borderPixmap,
         !!hasCursor,
         cursorShape,
+        !!parentRelativeBackground,
       ]) | 0
     );
   },

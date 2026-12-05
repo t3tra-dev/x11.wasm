@@ -900,9 +900,10 @@ applyRootPointerState() {
         if (!resource.pendingMapped) {
           const context = this.getContext(id);
           if (context) {
-            // Preserve existing drawing while materializing the visible background.
             context.save();
-            context.globalCompositeOperation = "destination-over";
+            // Only Always requests backing for an unmapped window.
+            context.globalCompositeOperation = resource.backingStore === 2
+              ? "destination-over" : "source-over";
             this.clearResourceArea(context, resource, 0, 0, resource.width, resource.height);
             context.restore();
           }

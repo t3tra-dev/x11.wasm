@@ -14,6 +14,8 @@ int getevent(Display *display, XEvent *event);
 Window mkwinchild(Display *display, XVisualInfo *visual, struct area *area,
                   int map, Window parent, int border);
 Window mkwin(Display *display, XVisualInfo *visual, struct area *area, int map);
+Window crechild(Display *, Window, struct area *);
+Window creunmapchild(Display *, Window, struct area *);
 Window defwin(Display *display);
 Window makewin(Display *display, XVisualInfo *visual);
 Window badwin(Display *display);

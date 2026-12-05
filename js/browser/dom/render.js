@@ -174,7 +174,18 @@
       if (pixmap.geometryDirty) {
         this.flushResourceGeometry(pixmap);
       }
-      return context.createPattern(pixmap.canvas, "repeat");
+      const pattern = context.createPattern(pixmap.canvas, "repeat");
+      if (pattern && resource.parentRelativeBackground) {
+        let x = 0, y = 0;
+        let window = resource;
+        while (window.parentRelativeBackground && window.parent) {
+          x -= window.pendingX + window.pendingBorderWidth;
+          y -= window.pendingY + window.pendingBorderWidth;
+          window = this.resources.get(window.parent);
+        }
+        pattern.setTransform({ e: x, f: y });
+      }
+      return pattern;
     },
 
     /**

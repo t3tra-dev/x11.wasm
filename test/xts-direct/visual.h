@@ -59,4 +59,17 @@ static int nextvinf(XVisualInfo **visual)
     return 1;
 }
 
+static Drawable defdraw(Display *display, int flags)
+{
+    if (!flags || flags == VI_WIN || flags == VI_WIN_PIX)
+        return defwin(display);
+    if (flags == VI_PIX) {
+        int screen = DefaultScreen(display);
+        XVisualInfo visual = { .screen = screen, .depth = DefaultDepth(display, screen) };
+        return makepixm(display, &visual);
+    }
+    delete("Unsupported default drawable selection 0x%x", flags);
+    return None;
+}
+
 #endif
