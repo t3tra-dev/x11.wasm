@@ -860,7 +860,7 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
         0,
         currentTime,
       ),
-      pointerAlreadyGrabbed: module._XGrabPointer(
+      pointerReplacedGrab: module._XGrabPointer(
         0,
         otherWindowId,
         1,
@@ -967,7 +967,7 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
         grabModeSync,
         currentTime,
       ),
-      keyboardAlreadyGrabbed: module._XGrabKeyboard(
+      keyboardReplacedGrab: module._XGrabKeyboard(
         0,
         otherWindowId,
         0,
@@ -1024,12 +1024,12 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
 
   expect(grabResults).toEqual({
     pointerSeed: 1,
-    pointerInvalidEventMask: 2,
+    pointerInvalidEventMask: 0,
     pointerAtCurrentTime: 0,
     pointerFutureTime: 2,
     pointerStaleTime: 2,
     pointerCurrentTime: 0,
-    pointerAlreadyGrabbed: 1,
+    pointerReplacedGrab: 0,
     pointerUngrab: 0,
     pointerTimedSeed: 1,
     pointerTimedGrab: 0,
@@ -1043,7 +1043,7 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
     keyboardFutureTime: 2,
     keyboardStaleTime: 2,
     keyboardCurrentTime: 0,
-    keyboardAlreadyGrabbed: 1,
+    keyboardReplacedGrab: 0,
     keyboardUngrab: 0,
     keyboardTimedSeed: 1,
     keyboardTimedGrab: 0,

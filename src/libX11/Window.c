@@ -2051,7 +2051,7 @@ BrowserVisibilityResourceRect(
     return !BrowserVisibilityRectIsEmpty(rectPtr);
 }
 
-static int
+int
 BrowserVisibilityVisibleRect(
     X11WasmResource *resourcePtr,
     BrowserVisibilityRect *rectPtr)
