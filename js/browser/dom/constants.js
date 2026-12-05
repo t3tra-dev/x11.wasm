@@ -130,6 +130,7 @@
   const FILL_TILED = 1;
   const FILL_STIPPLED = 2;
   const FILL_OPAQUE_STIPPLED = 3;
+  const CAP_NOT_LAST = 0;
   const CAP_ROUND = 2;
   const CAP_PROJECTING = 3;
   const JOIN_ROUND = 1;
@@ -278,6 +279,7 @@
     FILL_TILED,
     FILL_STIPPLED,
     FILL_OPAQUE_STIPPLED,
+    CAP_NOT_LAST,
     CAP_ROUND,
     CAP_PROJECTING,
     JOIN_ROUND,

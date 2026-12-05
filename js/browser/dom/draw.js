@@ -91,6 +91,7 @@
     FILL_TILED,
     FILL_STIPPLED,
     FILL_OPAQUE_STIPPLED,
+    CAP_NOT_LAST,
     CAP_ROUND,
     CAP_PROJECTING,
     JOIN_ROUND,
@@ -1385,11 +1386,25 @@
         return 0;
       }
       if (width <= 0 || height <= 0) {
-        if (fill || width + height <= 0 || lineWidth <= 0 ||
-            this.currentDrawStyle.lineStyle !== LINE_SOLID ||
-            lineCapForStyle(this.currentDrawStyle.capStyle) !== "butt") {
+        if (fill || this.currentDrawStyle.lineStyle !== LINE_SOLID) return 0;
+        const cap = this.currentDrawStyle.capStyle;
+        if (width === 0 && height === 0) {
+          if (lineWidth === 0) {
+            if (cap === CAP_NOT_LAST) return 0;
+            return this.drawRectangle(id, pixel, x, y, 1, 1, true);
+          }
+          const half = lineWidth / 2;
+          if (cap === CAP_PROJECTING) {
+            return this.drawRectangle(id, pixel, Math.ceil(x - half), Math.ceil(y - half),
+              lineWidth, lineWidth, true);
+          }
+          if (cap === CAP_ROUND) {
+            return this.drawArc(id, pixel, x - half, y - half, lineWidth, lineWidth,
+              0, 360 * 64, true, true, 0);
+          }
           return 0;
         }
+        if (lineWidth > 0 && lineCapForStyle(cap) !== "butt") return 0;
         // A zero axis projects the swept ellipse onto a line. Include
         // every extremum reached between the endpoints, even if the arc
         // doubles back over a previously covered part of the line.
@@ -1408,8 +1423,24 @@
         const low = includes(turn / 2) ? -1 : Math.min(a, b);
         const high = includes(0) ? 1 : Math.max(a, b);
         const tolerance = radius * 8 * Number.EPSILON;
-        const first = Math.ceil(radius * (1 + low) - tolerance);
-        const last = Math.ceil(radius * (1 + high) - tolerance);
+        let first = Math.ceil(radius * (1 + low) - tolerance);
+        let last = Math.ceil(radius * (1 + high) - tolerance);
+        if (lineWidth === 0) {
+          first = Math.round(radius * (1 + low));
+          last = Math.round(radius * (1 + high)) + 1;
+          const finalAngle = angle2 > 0 ? end : start;
+          const otherPhase = ((-finalAngle - start) % turn + turn) % turn;
+          // Omit the final endpoint only when the arc hasn't already
+          // visited it on the returning part of the sweep.
+          const revisited = angle2 > 0 ? otherPhase < sweep :
+            otherPhase > 0 && otherPhase <= sweep;
+          if (cap === CAP_NOT_LAST && sweep < turn && !revisited) {
+            const final = Math.round(radius * (1 + (angle2 > 0 ? b : a)));
+            if (final === first) first++;
+            else if (final === last - 1) last--;
+          }
+          lineWidth = 1;
+        }
         const halfWidth = Math.floor(lineWidth / 2);
         return horizontal
           ? this.drawRectangle(id, pixel, x + first, y - halfWidth, last - first, lineWidth, true)
