@@ -52,7 +52,14 @@ declare module "@playwright/test" {
     send(method: string, params: Record<string, unknown>): Promise<unknown>;
   }
 
+  export interface JSHandle<T> {
+    evaluate<Result>(callback: (value: T) => Result | Promise<Result>): Promise<Awaited<Result>>;
+  }
+
   export interface Page {
+    mouse: { click(x: number, y: number): Promise<void> };
+    keyboard: { press(key: string): Promise<void>; insertText(text: string): Promise<void> };
+    evaluateHandle<T>(callback: () => T | Promise<T>): Promise<JSHandle<Awaited<T>>>;
     context(): { newCDPSession(page: Page): Promise<CDPSession> };
     goto(url: string): Promise<unknown>;
     locator(selector: string): Locator;
