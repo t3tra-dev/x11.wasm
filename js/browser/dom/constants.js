@@ -95,6 +95,7 @@
   const SOUTH_WEST_GRAVITY = 7;
   const SOUTH_GRAVITY = 8;
   const SOUTH_EAST_GRAVITY = 9;
+  const STATIC_GRAVITY = 10;
   const SHIFT_MASK = 1 << 0;
   const CONTROL_MASK = 1 << 2;
   const MOD1_MASK = 1 << 3;
@@ -244,6 +245,7 @@
     SOUTH_WEST_GRAVITY,
     SOUTH_GRAVITY,
     SOUTH_EAST_GRAVITY,
+    STATIC_GRAVITY,
     SHIFT_MASK,
     CONTROL_MASK,
     MOD1_MASK,

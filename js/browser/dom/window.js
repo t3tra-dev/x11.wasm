@@ -58,6 +58,7 @@
     SOUTH_WEST_GRAVITY,
     SOUTH_GRAVITY,
     SOUTH_EAST_GRAVITY,
+    STATIC_GRAVITY,
     SHIFT_MASK,
     CONTROL_MASK,
     MOD1_MASK,
@@ -1110,6 +1111,11 @@ applyRootPointerState() {
         nextWidth !== resource.pendingWidth ||
         nextHeight !== resource.pendingHeight;
 
+      const staticResize = sizeChanged && resource.bitGravity === STATIC_GRAVITY;
+      // A prior move carries the old pixels with it. Commit that geometry
+      // before pinning the old pixels to the screen for this resize request.
+      if (staticResize && resource.geometryDirty) this.flushResourceGeometry(resource);
+
       if (mask & CW_X) {
         resource.pendingX = x;
       }
@@ -1123,6 +1129,7 @@ applyRootPointerState() {
       }
       this.markGeometryDirty(resource);
       if (sizeChanged) {
+        if (staticResize) this.flushResourceGeometry(resource);
         this.markDirty(resource, 0, 0, nextWidth, nextHeight);
       }
       return 0;

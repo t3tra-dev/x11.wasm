@@ -1668,22 +1668,32 @@ test("browser backend preserves window bits according to bit gravity", async ({
       throw new Error("missing bit gravity test context");
     }
     const pixel = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
-    return {
+    const result = {
       origin: pixel(0, 0),
       shiftedTopLeft: pixel(2, 2),
       shiftedBottomRight: pixel(3, 3),
       outside: pixel(4, 4),
     };
+
+    // A move first carries the pixels along. With StaticGravity the
+    // following move-and-resize keeps them at their current screen position.
+    const staticGravity = 10;
+    backend.setWindowAttributes(windowId, 0, 0, staticGravity, 1, 0, 0xffffffff, 0);
+    backend.configureWindow(windowId, 7, 5, 6, 6, 0, 0);
+    backend.configureWindow(windowId, 8, 6, 8, 8, 0, 0);
+    backend.flush();
+    return { ...result, staticTopLeft: pixel(1, 1), staticOutside: pixel(3, 3) };
   });
 
   expect(samples.origin[3]).toBe(0);
-  for (const sample of [samples.shiftedTopLeft, samples.shiftedBottomRight]) {
+  for (const sample of [samples.shiftedTopLeft, samples.shiftedBottomRight, samples.staticTopLeft]) {
     expect(sample[0]).toBeGreaterThan(180);
     expect(sample[1]).toBeLessThan(80);
     expect(sample[2]).toBeLessThan(80);
     expect(sample[3]).toBe(255);
   }
   expect(samples.outside[3]).toBe(0);
+  expect(samples.staticOutside[3]).toBe(0);
 });
 
 test("browser backend applies border pixmap to DOM style", async ({ page }) => {
