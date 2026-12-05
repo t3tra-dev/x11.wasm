@@ -330,6 +330,21 @@ BrowserSubtractWindow(Region region, X11WasmResource *child, X11WasmResource *or
     XDestroyRegion(cover);
 }
 
+/* An absent return leaves the unshaped copy path unchanged. A shaped
+ * window has no source pixels beyond its effective clip. */
+Region
+BrowserCopyWindowShape(X11WasmResource *window, GC gc)
+{
+    if (!window || window->type != X11_WASM_RESOURCE_WINDOW ||
+            !BrowserHasWindowShape(window, False)) return NULL;
+    Region region = BrowserInheritedShape(window, ShapeClip);
+    if (!gc || gc->subwindow_mode == ClipByChildren) {
+        for (X11WasmResource *child = window->firstChildPtr; child; child = child->nextSiblingPtr)
+            BrowserSubtractWindow(region, child, window);
+    }
+    return region;
+}
+
 void
 BrowserApplyGCClip(
     GC gc,

@@ -193,6 +193,40 @@ BrowserCopyTargetRectangle(
     return BrowserIntersectRectangles(&targetBounds, &requestedRect, rectPtr);
 }
 
+static void
+BrowserClipCopyExposures(GC gc, Region region, XRectangle **exposedRects, int *exposedCount)
+{
+    X11WasmGCClip *clip = BrowserFindGCClip(gc, 0);
+    if (clip && clip->enabled) {
+        Region client = XCreateRegion();
+        BrowserRegionSetRectangles(client, clip->rects, clip->rectCount);
+        XOffsetRegion(client, gc->clip_x_origin, gc->clip_y_origin);
+        XIntersectRegion(region, client, region);
+        XDestroyRegion(client);
+    }
+    if (gc && ((X11WasmGC *)gc)->clipMask) {
+        X11WasmResource *mask = ((X11WasmGC *)gc)->clipMask;
+        XRectangle bounds = {gc->clip_x_origin, gc->clip_y_origin, mask->width, mask->height};
+        for (int i = 0; i < region->rectCount; i++) {
+            XRectangle r;
+            if (!BrowserIntersectRectangles(&region->rects[i], &bounds, &r)) continue;
+            for (int y = r.y; y < r.y + r.height; y++) {
+                int right = r.x + r.width;
+                for (int x = r.x; x < right;) {
+                    while (x < right && !BrowserGCClipMaskContains(gc, x, y)) x++;
+                    int left = x;
+                    while (x < right && BrowserGCClipMaskContains(gc, x, y)) x++;
+                    if (left < x) BrowserAppendPolygonSpan(exposedRects, exposedCount, left, x, y);
+                }
+            }
+        }
+    } else {
+        *exposedRects = region->rects;
+        *exposedCount = region->rectCount;
+        region->rects = NULL;
+    }
+}
+
 int
 BrowserFinishCopyExposure(
     Display *display,
@@ -232,7 +266,27 @@ BrowserFinishCopyExposure(
 	copied = BrowserIntersectRectangles(&targetRect, &copiedRect,
 		&copiedTargetRect);
     }
-    if (copied) {
+    Region sourceShape = BrowserCopyWindowShape(sourcePtr, gc);
+    Region targetShape = BrowserCopyWindowShape(targetPtr, gc);
+    if (sourceShape || targetShape) {
+        Region region = XCreateRegion();
+        XUnionRectWithRegion(&targetRect, region, region);
+        if (targetShape) XIntersectRegion(region, targetShape, region);
+        if (copied) {
+            Region valid = XCreateRegion();
+            XUnionRectWithRegion(&copiedTargetRect, valid, valid);
+            if (sourceShape) {
+                XOffsetRegion(sourceShape, destX - srcX, destY - srcY);
+                XIntersectRegion(valid, sourceShape, valid);
+            }
+            XSubtractRegion(region, valid, region);
+            XDestroyRegion(valid);
+        }
+        BrowserClipCopyExposures(gc, region, &exposedRects, &exposedCount);
+        XDestroyRegion(region);
+        XDestroyRegion(sourceShape);
+        XDestroyRegion(targetShape);
+    } else if (copied) {
 	BrowserSubtractRectangle(&targetRect, &copiedTargetRect, &exposedRects,
 		&exposedCount);
     } else {

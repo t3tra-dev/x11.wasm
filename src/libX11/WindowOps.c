@@ -5480,10 +5480,13 @@ BrowserCopyWithInferiors(Display *display, X11WasmResource *source, X11WasmResou
         GC gc, int sx, int sy, unsigned int width, unsigned int height, int dx, int dy,
         unsigned long plane)
 {
-    if (!gc || gc->subwindow_mode != IncludeInferiors || (!source->firstChildPtr && !target->firstChildPtr))
-        return 0;
-    if (!BrowserNormalizeCopyArea(source, target, &sx, &sy, &width, &height, &dx, &dy))
+    Region available = BrowserCopyWindowShape(source, gc);
+    if (!available && (!gc || gc->subwindow_mode != IncludeInferiors ||
+            (!source->firstChildPtr && !target->firstChildPtr))) return 0;
+    if (!BrowserNormalizeCopyArea(source, target, &sx, &sy, &width, &height, &dx, &dy)) {
+        XDestroyRegion(available);
         return 1;
+    }
 
     /* Snapshot before writing: source and destination can overlap, including
      * when one window is a descendant of the other. */
@@ -5491,11 +5494,22 @@ BrowserCopyWithInferiors(Display *display, X11WasmResource *source, X11WasmResou
             plane ? plane : AllPlanes, plane ? XYPixmap : ZPixmap);
     if (image) {
         if (plane) image->format = XYBitmap;
-        XPutImage(display, target->id, gc, image, 0, 0, dx, dy, width, height);
+        if (available) {
+            XRectangle request = {sx, sy, width, height};
+            for (int i = 0; i < available->rectCount; i++) {
+                XRectangle r;
+                if (BrowserIntersectRectangles(&request, &available->rects[i], &r))
+                    XPutImage(display, target->id, gc, image, r.x - sx, r.y - sy,
+                            dx + r.x - sx, dy + r.y - sy, r.width, r.height);
+            }
+        } else {
+            XPutImage(display, target->id, gc, image, 0, 0, dx, dy, width, height);
+        }
         XDestroyImage(image);
         /* Subsequent exposure fills use the original destination clip. */
         BrowserApplyGCClip(gc, target->id);
     }
+    XDestroyRegion(available);
     return 1;
 }
 

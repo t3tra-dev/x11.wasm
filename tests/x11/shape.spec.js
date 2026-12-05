@@ -79,3 +79,12 @@ test("SHAPE preserves client rectangles across resize and distinguishes empty in
   expect(result.xlib).toBe(result.id);
   expect(result.dom).toBe(result.id);
 });
+
+test("SHAPE holes preserve the copy destination and generate GraphicsExpose", async ({ page }) => {
+  await waitForX11Runtime(page);
+  expect(await page.evaluate(() => {
+    const m = /** @type {any} */ (window).Module;
+    m._X11WasmTestShapeScene();
+    return m._X11WasmTestShapeCopy();
+  })).toBe(1);
+});
