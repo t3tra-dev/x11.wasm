@@ -2741,12 +2741,13 @@ XMoveResizeWindow(
 	    &changes);
 }
 
-int
-XConfigureWindow(
+static int
+BrowserConfigureWindow(
     Display *display,
     Window window,
     unsigned int valueMask,
-    XWindowChanges *changes)
+    XWindowChanges *changes,
+    int *badMatch)
 {
     X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
 	    window, X11_WASM_XREQ_CONFIGURE_WINDOW);
@@ -2763,7 +2764,7 @@ XConfigureWindow(
 	return Success;
     }
     if (!BrowserValidateConfigureWindowValues(&display, resourcePtr,
-	    valueMask, changes, X11_WASM_XREQ_CONFIGURE_WINDOW)) {
+	    valueMask, changes, X11_WASM_XREQ_CONFIGURE_WINDOW, badMatch)) {
 	return Success;
     }
     if (resourcePtr == &x11wasm_browserDisplay.rootResource) {
@@ -2839,6 +2840,16 @@ XConfigureWindow(
 }
 
 int
+XConfigureWindow(
+    Display *display,
+    Window window,
+    unsigned int valueMask,
+    XWindowChanges *changes)
+{
+    return BrowserConfigureWindow(display, window, valueMask, changes, NULL);
+}
+
+int
 XRestackWindows(
     Display *display,
     Window *windows,
@@ -2882,6 +2893,8 @@ XReconfigureWMWindow(
     unsigned int valueMask,
     XWindowChanges *changes)
 {
+    int badMatch = 0;
+
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     } else {
@@ -2891,8 +2904,27 @@ XReconfigureWMWindow(
 	    X11_WASM_XREQ_CONFIGURE_WINDOW)) {
 	return False;
     }
-    return (XConfigureWindow(display, window, valueMask, changes) == Success)
-	    ? True : False;
+    (void)BrowserConfigureWindow(display, window, valueMask, changes,
+	    (valueMask & CWStackMode) ? &badMatch : NULL);
+    if (badMatch) {
+	Window root = RootWindow(display, screen);
+	XEvent event = {0};
+	XConfigureRequestEvent *request = &event.xconfigurerequest;
+	request->type = ConfigureRequest;
+	request->parent = root;
+	request->window = window;
+	request->value_mask = valueMask;
+	if (valueMask & CWX) request->x = changes->x;
+	if (valueMask & CWY) request->y = changes->y;
+	if (valueMask & CWWidth) request->width = changes->width;
+	if (valueMask & CWHeight) request->height = changes->height;
+	if (valueMask & CWBorderWidth) request->border_width = changes->border_width;
+	if (valueMask & CWSibling) request->above = changes->sibling;
+	request->detail = changes->stack_mode;
+	return XSendEvent(display, root, False,
+		SubstructureRedirectMask | SubstructureNotifyMask, &event);
+    }
+    return True;
 }
 
 static int

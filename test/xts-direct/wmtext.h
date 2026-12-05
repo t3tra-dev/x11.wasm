@@ -14,13 +14,13 @@
 static int localeIndex, fontsetIndex, modifierIndex;
 static char *previousCtype;
 
-static void localestartup(void)
+void localestartup(void)
 {
     startup();
     previousCtype = strdup(setlocale(LC_CTYPE, NULL));
 }
 
-static void localecleanup(void)
+void localecleanup(void)
 {
     if (previousCtype) {
         setlocale(LC_CTYPE, previousCtype);
@@ -29,9 +29,9 @@ static void localecleanup(void)
     cleanup();
 }
 
-static void resetlocale(void) { localeIndex = 0; }
-static int nlocales(void) { return 1; }
-static int nextlocale(char **name)
+void resetlocale(void) { localeIndex = 0; }
+int nlocales(void) { return 1; }
+int nextlocale(char **name)
 {
     if (localeIndex >= nlocales())
         return 0;
@@ -40,15 +40,15 @@ static int nextlocale(char **name)
     return 1;
 }
 
-static Bool locale_set(char *name)
+Bool locale_set(char *name)
 {
     return setlocale(LC_CTYPE, name) && XSupportsLocale() &&
         XSetLocaleModifiers("") != NULL;
 }
 
-static void resetfontset(void) { fontsetIndex = 0; }
-static int nfontset(void) { return 1; }
-static int nextfontset(char **name)
+void resetfontset(void) { fontsetIndex = 0; }
+int nfontset(void) { return 1; }
+int nextfontset(char **name)
 {
     if (fontsetIndex >= nfontset())
         return 0;
@@ -57,9 +57,9 @@ static int nextfontset(char **name)
     return 1;
 }
 
-static void resetlclmod(void) { modifierIndex = 0; }
-static int nlclmod(void) { return 1; }
-static int nextlclmod(char **modifier)
+void resetlclmod(void) { modifierIndex = 0; }
+int nlclmod(void) { return 1; }
+int nextlclmod(char **modifier)
 {
     if (modifierIndex >= nlclmod())
         return 0;
@@ -68,17 +68,17 @@ static int nextlclmod(char **modifier)
     return 1;
 }
 
-static XrmDatabase rm_db_open(void)
+XrmDatabase rm_db_open(void)
 {
     return XrmGetStringDatabase("");
 }
 
-static XIM im_open(XrmDatabase db)
+XIM im_open(XrmDatabase db)
 {
     return XOpenIM(Dsp, db, NULL, NULL);
 }
 
-static void cleanup_locale(XIMStyles *styles, XFontSet fs, XIM im, XrmDatabase db)
+void cleanup_locale(XIMStyles *styles, XFontSet fs, XIM im, XrmDatabase db)
 {
     XFree(styles);
     if (fs)
@@ -88,5 +88,17 @@ static void cleanup_locale(XIMStyles *styles, XFontSet fs, XIM im, XrmDatabase d
     if (db)
         XrmDestroyDatabase(db);
 }
+
+#ifdef T_XIconifyWindow
+/* The TP counts the ClientMessage itself. Run with the XTS
+ * XT_DEBUG_OVERRIDE_REDIRECT option so the built-in WM does not also
+ * unmap the fixture window and generate a second event. */
+static void iconify_startup(void)
+{
+    config.debug_override_redirect = True;
+    startup();
+}
+#define startup iconify_startup
+#endif
 
 #endif

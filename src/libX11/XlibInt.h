@@ -2102,7 +2102,8 @@ int BrowserValidateConfigureWindowValues(
     X11WasmResource *resourcePtr,
     unsigned int valueMask,
     XWindowChanges *changes,
-    unsigned char requestCode);
+    unsigned char requestCode,
+    int *badMatch);
 int BrowserValidateCard16(
     Display **displayPtr,
     long value,

@@ -938,13 +938,28 @@ BrowserValidateCard16(
 	    lowerBoundOk && (value <= USHRT_MAX), requestCode);
 }
 
+/* XReconfigureWMWindow handles a stacking BadMatch by sending a request
+ * to the window manager. All other callers receive the usual X error. */
+static int
+BrowserConfigureBadMatch(
+    Display **displayPtr, XID resource, unsigned char requestCode,
+    int *badMatch)
+{
+    if (badMatch != NULL) {
+	*badMatch = 1;
+	return 0;
+    }
+    return BrowserBadMatchOrError(displayPtr, resource, requestCode);
+}
+
 int
 BrowserValidateConfigureWindowValues(
     Display **displayPtr,
     X11WasmResource *resourcePtr,
     unsigned int valueMask,
     XWindowChanges *changes,
-    unsigned char requestCode)
+    unsigned char requestCode,
+    int *badMatch)
 {
     const unsigned int validMask = CWX | CWY | CWWidth | CWHeight
 	    | CWBorderWidth | CWSibling | CWStackMode;
@@ -974,8 +989,8 @@ BrowserValidateConfigureWindowValues(
     }
     if ((resourcePtr != NULL) && (resourcePtr->c_class == InputOnly)
 	    && (valueMask & CWBorderWidth) && (changes->border_width != 0)) {
-	return BrowserBadMatchOrError(displayPtr, (XID)resourcePtr->id,
-		requestCode);
+	return BrowserConfigureBadMatch(displayPtr, (XID)resourcePtr->id,
+		requestCode, badMatch);
     }
     if ((valueMask & CWStackMode)
 	    && !BrowserValueOrError(displayPtr, changes->stack_mode,
@@ -992,17 +1007,8 @@ BrowserValidateConfigureWindowValues(
 	}
 	if ((resourcePtr != NULL) && ((siblingPtr == resourcePtr)
 		|| (siblingPtr->parentPtr != resourcePtr->parentPtr))) {
-	    Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
-
-	    if (display == NULL) {
-		display = X11WasmGetDisplay(NULL);
-		if (displayPtr != NULL) {
-		    *displayPtr = display;
-		}
-	    }
-	    (void)BrowserReportXError(display, BadMatch,
-		    (XID)changes->sibling, requestCode, 0);
-	    return 0;
+	    return BrowserConfigureBadMatch(displayPtr, (XID)changes->sibling,
+		    requestCode, badMatch);
 	}
     }
     return 1;

@@ -39,6 +39,8 @@ Xlib15/XGetWMName 1 2 3
 Xlib15/XGetWMNormalHints 1 2 3 4 5
 Xlib15/XGetWMProtocols 1 3 4
 Xlib15/XGetWMSizeHints 1 2 3 4 5 6
+Xlib15/XIconifyWindow 1
+Xlib15/XReconfigureWMWindow 1 2 4 5
 Xlib15/XSetClassHint 1 3
 Xlib15/XSetCommand 1 3
 Xlib15/XSetIconName 1 3
@@ -47,13 +49,16 @@ Xlib15/XSetRGBColormaps 1 3 4
 Xlib15/XSetTextProperty 1 3 4 5
 Xlib15/XSetTransientForHint 1 3
 Xlib15/XSetWMClientMachine 1 3 4 5
-Xlib15/XSetWMColormapWindows 1 4
+# XSetWMColormapWindows and XSetWMProtocols report BadWindow asynchronously.
+# libX11 returns True once their atom is interned, while generated TP 4 expects False.
+Xlib15/XSetWMColormapWindows 1
 Xlib15/XSetWMHints 1 3
 Xlib15/XSetWMIconName 1 3 4 5
 Xlib15/XSetWMName 1 3 4 5
 Xlib15/XSetWMNormalHints 1 3
-Xlib15/XSetWMProtocols 1 4
+Xlib15/XSetWMProtocols 1
 Xlib15/XSetWMSizeHints 1 3 4
 Xlib15/XStoreName 1 3
 Xlib15/XStringListToTextProperty 1 3
 Xlib15/XTextPropertyToStringList 1 2 3
+Xlib15/XWithdrawWindow 1 3

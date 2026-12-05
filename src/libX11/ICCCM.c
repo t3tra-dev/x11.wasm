@@ -4509,7 +4509,7 @@ XIconifyWindow(
     Window window,
     int screen)
 {
-    Status status;
+    XEvent event = {0};
 
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
@@ -4519,11 +4519,13 @@ XIconifyWindow(
     if (!BrowserScreenOrError(display, screen, X11_WASM_XREQ_UNMAP_WINDOW)) {
 	return False;
     }
-    status = (XUnmapWindow(display, window) == Success) ? True : False;
-    if (status) {
-	BrowserSetWindowWmState(window, IconicState);
-    }
-    return status;
+    event.xclient.type = ClientMessage;
+    event.xclient.window = window;
+    event.xclient.message_type = XInternAtom(display, "WM_CHANGE_STATE", False);
+    event.xclient.format = 32;
+    event.xclient.data.l[0] = IconicState;
+    return XSendEvent(display, RootWindow(display, screen), False,
+	    SubstructureRedirectMask | SubstructureNotifyMask, &event);
 }
 
 Status
@@ -4532,7 +4534,8 @@ XWithdrawWindow(
     Window window,
     int screen)
 {
-    Status status;
+    Window root;
+    XEvent event = {0};
 
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
@@ -4542,11 +4545,13 @@ XWithdrawWindow(
     if (!BrowserScreenOrError(display, screen, X11_WASM_XREQ_UNMAP_WINDOW)) {
 	return False;
     }
-    status = (XUnmapWindow(display, window) == Success) ? True : False;
-    if (status) {
-	BrowserSetWindowWmState(window, WithdrawnState);
-    }
-    return status;
+    root = RootWindow(display, screen);
+    (void)XUnmapWindow(display, window);
+    event.xunmap.type = UnmapNotify;
+    event.xunmap.event = root;
+    event.xunmap.window = window;
+    return XSendEvent(display, root, False,
+	    SubstructureRedirectMask | SubstructureNotifyMask, &event);
 }
 
 static int

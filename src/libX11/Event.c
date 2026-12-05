@@ -586,6 +586,41 @@ XWindowEvent(
 	    ? Success : BadImplementation;
 }
 
+static void
+BrowserHandleWmRequest(Display *display, const XEvent *event)
+{
+    X11WasmResource *root = &x11wasm_browserDisplay.rootResource;
+    X11WasmResource *window;
+    int state;
+
+    if (event->type == ClientMessage) {
+	const XClientMessageEvent *message = &event->xclient;
+
+	if (message->format != 32 || message->data.l[0] != IconicState
+		|| message->message_type == None || message->message_type !=
+		XInternAtom(display, "WM_CHANGE_STATE", True)) {
+	    return;
+	}
+	window = BrowserWindowResource(message->window);
+	state = IconicState;
+    } else if (event->type == UnmapNotify && event->xunmap.event == root->id
+	    && !event->xunmap.from_configure) {
+	window = BrowserWindowResource(event->xunmap.window);
+	state = WithdrawnState;
+    } else {
+	return;
+    }
+
+    if (!window || window->parentPtr != root || window->atts.override_redirect
+	    || BrowserResourceWantsEvent(root, SubstructureRedirectMask)) {
+	return;
+    }
+    if (state == IconicState) {
+	(void)BrowserUnmapWindowResource(window, False);
+    }
+    BrowserSetWindowWmState(window->id, state);
+}
+
 Status
 XSendEvent(
     Display *display,
@@ -623,7 +658,7 @@ XSendEvent(
      * of the event masks selected by application connections. */
     Bool wmState = event->type == ClientMessage
             && event->xclient.message_type == BrowserNetWmStateAtom();
-    Bool toManager = wmState && window == x11wasm_browserDisplay.rootWindow
+    Bool toManager = window == x11wasm_browserDisplay.rootWindow
             && (mask & (SubstructureRedirectMask | SubstructureNotifyMask));
     if ((window != PointerWindow) && (window != InputFocus)) {
 	resourcePtr = BrowserWindowResourceOrError(&display, window,
@@ -651,6 +686,9 @@ XSendEvent(
 	copy = *event;
 	copy.xany.send_event = True;
 	(void)BrowserDeliverEvent(&copy, target, mask, 0);
+    }
+    if (toManager && !wmState) {
+	BrowserHandleWmRequest(display, event);
     }
     (void)BrowserInvokeAfterFunction(display);
     return True;
