@@ -29,6 +29,8 @@
 #define EMSCRIPTEN_KEEPALIVE
 #endif
 
+int BrowserEffectiveBellPercent(int basePercent, int percent);
+
 #ifndef c_class
 #define c_class class
 #endif

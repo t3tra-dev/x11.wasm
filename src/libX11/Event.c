@@ -51,7 +51,7 @@ BrowserKeyboardAutoRepeatModeIsValid(
 	    || (mode == AutoRepeatModeDefault);
 }
 
-static int
+int
 BrowserEffectiveBellPercent(
     int basePercent,
     int percent)
@@ -59,7 +59,7 @@ BrowserEffectiveBellPercent(
     if (percent < 0) {
 	return basePercent + ((basePercent * percent) / 100);
     }
-    return basePercent + (((100 - basePercent) * percent) / 100);
+    return basePercent - (basePercent * percent) / 100 + percent;
 }
 
 static unsigned long
