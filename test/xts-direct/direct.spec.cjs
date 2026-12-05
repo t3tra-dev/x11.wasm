@@ -12,7 +12,7 @@ for (const { category, name, script, purposes } of plan) {
       page.on("console", message => messages.push(message.text()));
       await page.route("http://xts.test/**", route => {
         const file = new URL(route.request().url()).pathname.slice(1);
-        if (!file) return route.fulfill({ contentType: "text/html", body: '<div id="root"></div>' });
+        if (!file) return route.fulfill({ contentType: "text/html", body: '<!doctype html><div id="root" style="width:1024px;height:768px"></div>' });
         if (file === script || file === script.replace(/\.js$/, ".wasm")) {
           return route.fulfill({ path: path.join(output, file),
             contentType: file.endsWith(".wasm") ? "application/wasm" : "text/javascript" });

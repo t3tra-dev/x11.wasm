@@ -16,19 +16,24 @@ static char pixmap_depths[] = "1 24";
 struct config config = {
     .display = ":0", .alt_screen = -1, .good_colorname = "red",
     .bad_colorname = "nosuchcolor", .screen_count = 1,
-    .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths
+    .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths,
+    .white_pixel = 0xffffff, .black_pixel = 0, .server_vendor = "x11.wasm",
+    .vendor_release = 1, .protocol_version = 11, .protocol_revision = 0,
+    .does_backing_store = 0, .does_save_unders = 0, .width_mm = 271, .height_mm = 203
 };
 
 static int result = TET_NORESULT;
+static int received_result;
 static int deleted;
 static XErrorEvent last_error;
 
 void tet_result(int code)
 {
     /* A later PASS cannot hide a failure or an unmet prerequisite. */
-    if (result == TET_NORESULT || code == TET_FAIL ||
+    if (!received_result || code == TET_FAIL ||
             (result == TET_PASS && code != TET_PASS))
         result = code;
+    received_result = 1;
 }
 
 void report(const char *format, ...)
@@ -143,7 +148,7 @@ EMSCRIPTEN_KEEPALIVE int xts_run(int purpose)
 {
     tet_thistest = purpose;
     if (tet_startup) tet_startup();
-    if (!deleted && result == TET_NORESULT) {
+    if (!deleted && !received_result) {
         struct tet_testlist *entry = tet_testlist;
         while (entry->testfunc && entry->icref != purpose) ++entry;
         if (entry->testfunc) entry->testfunc();

@@ -84,6 +84,17 @@ def main():
     run(["emar", "rcs", archive, *objects], env=env)
     preamble = (upstream / "lib/mc/mcinclude.mc").read_text().strip()
 
+    # Build the XTS font index from the BDF files, as the wire adapter does.
+    fonts = sorted((upstream / "fonts").glob("*.bdf"))
+    font_dir = out / "fonts.dir"
+    font_index = []
+    for font in fonts:
+        match = re.search(r"^FONT (.+)$", font.read_text(), re.MULTILINE)
+        if not match:
+            raise ValueError(f"{font}: missing FONT name")
+        font_index.append(f"{font.name} {match[1].strip()}")
+    font_dir.write_text("\n".join([str(len(fonts)), *font_index, ""]))
+
     def build(entry):
         name = entry["name"]
         group, program_name = name.split("/")
@@ -116,7 +127,16 @@ def main():
             image = upstream / group / test / f"a{number}.dat"
             if image.is_file():
                 assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
-        run(["emcc", *flags, generated, *common, archive, lib / "libx11wasm.a",
+        if re.search(r"=\s*fontstartup\s*;", program):
+            if not fonts:
+                raise ValueError(f"{name}: missing XTS BDF fonts")
+            for asset in [font_dir, *fonts]:
+                assets.extend(["--embed-file", f"{asset}@/xts/fonts/{asset.name}"])
+        # The X/Open keysym tests split their assertions across additional C files.
+        test_dir = upstream / group / test
+        companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
+        private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
+        run(["emcc", *flags, *private_flags, generated, *companions, *common, archive, lib / "libx11wasm.a",
              "--pre-js", lib / "js/browser/dom.js", "--js-library", lib / "js/emscripten/library.js",
              "-sMODULARIZE", "-sEXPORT_NAME=createDirectXts", "-sENVIRONMENT=web",
              "-sASYNCIFY", "-sALLOW_MEMORY_GROWTH", "-sEXPORTED_RUNTIME_METHODS=ccall",
