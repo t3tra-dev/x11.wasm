@@ -229,10 +229,18 @@ def main():
         extra = manifest.with_suffix(".sources")
         if extra.exists():
             helpers.update(extra.read_text().split())
+    if "devcntl.c" in helpers:
+        helpers.update({"XTestExt.c", "extenavail.c"})
     objects = []
     for name in sorted(helpers):
         obj = out / (Path(name).stem + ".o")
-        run(["emcc", *flags, "-D_PIX_VAL_", "-c", upstream / "src/lib" / name,
+        options = []
+        if name in {"XTestExt.c", "extenavail.c"}:
+            options.append("-DXTESTEXTENSION")
+        if name == "XTestExt.c":
+            # Only its disabled no-XTEST fallback uses Xlib's private display layout.
+            options.append("-D_X11_XLIBINT_H_")
+        run(["emcc", *flags, *options, "-D_PIX_VAL_", "-c", upstream / "src/lib" / name,
              "-o", obj], env=env)
         objects.append(obj)
     archive = out / "xts-helpers.a"

@@ -123,7 +123,8 @@ Drawable makewinpos(Display *display, XVisualInfo *visual, int x, int y)
     return window;
 }
 
-Window defwin(Display *display)
+/* nextvinf.c provides its own default-window helper for hierarchy programs. */
+__attribute__((weak)) Window defwin(Display *display)
 {
     int screen = DefaultScreen(display);
     XVisualInfo visual;

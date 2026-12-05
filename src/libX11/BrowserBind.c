@@ -1,4 +1,5 @@
 #include "XIEvents.h"
+#include "XIGrabs.h"
 #include <math.h>
 
 EMSCRIPTEN_KEEPALIVE int
@@ -717,7 +718,8 @@ FrozenBy(BrowserGrabDevice device, Display *client)
             return 1;
         }
     }
-    return 0;
+    return !client && BrowserXIIsFrozen(device == BrowserKeyboardDevice
+            ? BrowserXiCoreKeyboard : BrowserXiCorePointer);
 }
 
 int
@@ -804,6 +806,7 @@ BrowserGrabInputDelivered(BrowserGrabDevice device, const BrowserGrabInput *inpu
 {
     Display *owner = GrabOwner(device);
     if (!delivered || !owner) return;
+    BrowserXICoreGrabReported(owner, device == BrowserKeyboardDevice);
     GrabDeviceState *grab = &grabDevices[device];
     if (grab->step >= 0) {
         *GrabModeForDevice(device, device) = GrabModeSync;

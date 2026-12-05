@@ -1,3 +1,4 @@
+#include "XIEvents.h"
 #include "XlibInt.h"
 #include <X11/extensions/XTest.h>
 
@@ -611,7 +612,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     int motionEventCount = -1;
     Time firstMotionTime = 1000;
     Time secondMotionTime = 1010;
-    Time outsideChildMotionTime = 1015;
+    Time borderMotionTime = 1015;
     Time thirdMotionTime = 1020;
     int pointerThreshold = -1;
     int minKeycode = -1;
@@ -885,7 +886,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	return 101;
     }
     motionWindow = XCreateSimpleWindow(display, x11wasm_browserDisplay.rootWindow,
-	    10, 20, 50, 40, 0, 0, 0);
+	    10, 20, 50, 40, 2, 0, 0);
     if (motionWindow == None) {
 	return 110;
     }
@@ -894,7 +895,7 @@ X11WasmTestEventQueueAndKeycodeApis(void)
 	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
 		    0, 0, 21, 23, secondMotionTime)
 	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
-		    0, 0, 9, 25, outsideChildMotionTime)
+		    0, 0, 10, 25, borderMotionTime)
 	    || !X11WasmQueuePointerEvent(MotionNotify, x11wasm_browserDisplay.rootWindow,
 		    0, 0, 31, 33, thirdMotionTime)) {
 	(void)XDestroyWindow(display, motionWindow);
@@ -906,8 +907,8 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     if ((motionEvents == NULL) || (motionEventCount != 3)
 	    || (motionEvents[0].time != secondMotionTime)
 	    || (motionEvents[0].x != 21) || (motionEvents[0].y != 23)
-	    || (motionEvents[1].time != outsideChildMotionTime)
-	    || (motionEvents[1].x != 9) || (motionEvents[1].y != 25)
+	    || (motionEvents[1].time != borderMotionTime)
+	    || (motionEvents[1].x != 10) || (motionEvents[1].y != 25)
 	    || (motionEvents[2].time != thirdMotionTime)
 	    || (motionEvents[2].x != 31) || (motionEvents[2].y != 33)) {
 	if (motionEvents != NULL) {
@@ -920,12 +921,14 @@ X11WasmTestEventQueueAndKeycodeApis(void)
     motionEvents = NULL;
     motionEventCount = -1;
     motionEvents = XGetMotionEvents(display, motionWindow, secondMotionTime,
-	    thirdMotionTime, &motionEventCount);
-    if ((motionEvents == NULL) || (motionEventCount != 2)
+	    CurrentTime, &motionEventCount);
+    if ((motionEvents == NULL) || (motionEventCount != 3)
 	    || (motionEvents[0].time != secondMotionTime)
-	    || (motionEvents[0].x != 11) || (motionEvents[0].y != 3)
-	    || (motionEvents[1].time != thirdMotionTime)
-	    || (motionEvents[1].x != 21) || (motionEvents[1].y != 13)) {
+	    || (motionEvents[0].x != 9) || (motionEvents[0].y != 1)
+	    || (motionEvents[1].time != borderMotionTime)
+	    || (motionEvents[1].x != -2) || (motionEvents[1].y != 3)
+	    || (motionEvents[2].time != thirdMotionTime)
+	    || (motionEvents[2].x != 19) || (motionEvents[2].y != 11)) {
 	if (motionEvents != NULL) {
 	    XFree(motionEvents);
 	}
@@ -2131,6 +2134,74 @@ done:
     if (owner) XCloseDisplay(owner);
     XCloseDisplay(other);
     return ok;
+}
+
+/* A second connection exercises ownership and lets us inspect the pending
+ * input after the grabbing connection closes. */
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestGrabbedInputOrder(void)
+{
+    Display *owner = XOpenDisplay(NULL);
+    Display *childClient = XOpenDisplay(NULL);
+    Window root = DefaultRootWindow(owner);
+    Window parent = XCreateSimpleWindow(childClient, root, 20, 20, 80, 80, 0, 0, 0);
+    Window child = XCreateSimpleWindow(childClient, parent, 10, 10, 40, 40, 0, 0, 0);
+    unsigned int key = XKeysymToKeycode(owner, XK_a);
+    XEvent event;
+    int result = 1;
+
+    XMapWindow(childClient, parent);
+    XMapWindow(childClient, child);
+    XSetInputFocus(owner, parent, RevertToParent, CurrentTime);
+    XWarpPointer(owner, None, child, 0, 0, 0, 0, 3, 4);
+    XSelectInput(childClient, child, KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask);
+    XGrabKey(owner, key, ShiftMask, parent, False, GrabModeAsync, GrabModeSync);
+    XGrabKey(childClient, key, ShiftMask, child, False, GrabModeAsync, GrabModeSync);
+    XSync(owner, True);
+    XSync(childClient, True);
+    Time t = x11wasm_eventTime + 5;
+    (void)BrowserQueueKeyEventFields(KeyPress, child, key, XK_a, ShiftMask, 33, 34, t, 0);
+    if (!XCheckTypedEvent(owner, KeyPress, &event) || event.xkey.window != parent
+            || event.xkey.time != t || event.xkey.x != 13 || event.xkey.y != 14) goto done;
+    XAllowEvents(childClient, ReplayKeyboard, CurrentTime);
+    if (XPending(childClient)) goto done;
+    XAllowEvents(owner, ReplayKeyboard, CurrentTime);
+    if (!XCheckTypedEvent(childClient, KeyPress, &event) || event.xkey.window != child
+            || event.xkey.display != childClient || event.xkey.keycode != key
+            || event.xkey.state != ShiftMask || event.xkey.time != t
+            || event.xkey.x != 3 || event.xkey.y != 4) goto done;
+    (void)BrowserQueueKeyEventFields(KeyRelease, child, key, XK_a, ShiftMask, 33, 34, t + 1, 0);
+    XAllowEvents(childClient, AsyncKeyboard, CurrentTime);
+    if (!XCheckTypedEvent(childClient, KeyRelease, &event) || event.xkey.time != t + 1) goto done;
+
+    result = 2;
+    if (XGrabKeyboard(owner, child, False, GrabModeSync, GrabModeSync, CurrentTime) != GrabSuccess) goto done;
+    XSync(owner, True);
+    XSync(childClient, True);
+    t = x11wasm_eventTime + 5;
+    (void)BrowserQueueKeyEventFields(KeyPress, child, key, XK_a, 0, 33, 34, t, 0);
+    (void)BrowserQueueCorePointerInput(ButtonPress, child, Button1, 0, 33, 34, t + 1);
+    (void)BrowserQueueKeyEventFields(KeyRelease, child, key, XK_a, Button1Mask, 33, 34, t + 2, 0);
+    (void)BrowserQueueCorePointerInput(ButtonRelease, child, Button1, Button1Mask, 33, 34, t + 3);
+    XAllowEvents(childClient, AsyncBoth, CurrentTime);
+    if (XPending(owner) || XPending(childClient)) goto done;
+    XAllowEvents(owner, SyncBoth, CurrentTime);
+    if (XPending(owner) != 1 || XPending(childClient)) goto done;
+    XNextEvent(owner, &event);
+    if (event.type != KeyPress || event.xkey.time != t) goto done;
+    XCloseDisplay(owner);
+    owner = NULL;
+    if (XPending(childClient) != 3) goto done;
+    XNextEvent(childClient, &event);
+    if (event.type != ButtonPress || event.xbutton.time != t + 1) goto done;
+    XNextEvent(childClient, &event);
+    if (event.type != KeyRelease || event.xkey.time != t + 2 || event.xkey.state != Button1Mask) goto done;
+    XNextEvent(childClient, &event);
+    if (event.type == ButtonRelease && event.xbutton.time == t + 3) result = 0;
+done:
+    if (owner) XCloseDisplay(owner);
+    XCloseDisplay(childClient);
+    return result;
 }
 
 EMSCRIPTEN_KEEPALIVE int

@@ -1,4 +1,5 @@
 #include "XIEvents.h"
+#include "XIGrabs.h"
 #include "XIDevice.h"
 
 typedef struct BrowserTypedEventMatch {
@@ -231,6 +232,7 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
+    BrowserXICoreGrabEnded(0);
     BrowserResumeGrabbedInput();
 }
 
@@ -254,6 +256,7 @@ BrowserDeactivateKeyboardGrab(void)
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
+    BrowserXICoreGrabEnded(1);
     BrowserResumeGrabbedInput();
 }
 
@@ -1912,6 +1915,9 @@ XGrabKeyboard(
 	    && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    int status = BrowserXIGrabStatus(display, BrowserXiCoreKeyboard);
+    if (status != GrabSuccess) return status;
+    BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserKeyboardDevice);
     Window previous = x11wasm_browserDisplay.keyboardGrabClient
 	    ? x11wasm_browserDisplay.keyboardGrabWindow : x11wasm_browserDisplay.focusWindow;
@@ -1929,7 +1935,8 @@ XGrabKeyboard(
         BrowserSyncPointerGrabState();
     }
     BrowserSyncKeyboardGrabState();
-    BrowserResumeGrabbedInput();
+    BrowserXICoreGrabEnded(1);
+    BrowserReleaseInputProcessing();
     return GrabSuccess;
 }
 EMSCRIPTEN_KEEPALIVE int
@@ -2004,6 +2011,9 @@ XGrabPointer(
 	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    int status = BrowserXIGrabStatus(display, BrowserXiCorePointer);
+    if (status != GrabSuccess) return status;
+    BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserPointerDevice);
     BrowserEnterPointerGrab(resolvedGrabWindow, confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = display;
@@ -2023,7 +2033,8 @@ XGrabPointer(
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
-    BrowserResumeGrabbedInput();
+    BrowserXICoreGrabEnded(0);
+    BrowserReleaseInputProcessing();
     return GrabSuccess;
 }
 
@@ -2833,7 +2844,7 @@ BrowserMotionEventInRange(
     Time start,
     Time stop)
 {
-    return (time >= start) && (time <= stop);
+    return (int32_t)(time - start) >= 0 && (int32_t)(stop - time) >= 0;
 }
 
 static int
@@ -2853,8 +2864,9 @@ BrowserMotionRecordMatchesWindow(
     }
     BrowserWindowCoordinatesFromRoot((Window)resourcePtr->id, recordPtr->rootX,
 	    recordPtr->rootY, &x, &y);
-    if ((x < 0) || (y < 0) || ((unsigned int)x >= resourcePtr->width)
-	    || ((unsigned int)y >= resourcePtr->height)) {
+    int border = (int)resourcePtr->borderWidth;
+    if (x < -border || y < -border || x >= (int)resourcePtr->width + border
+            || y >= (int)resourcePtr->height + border) {
 	return 0;
     }
     if (xPtr != NULL) {
@@ -2893,9 +2905,12 @@ XGetMotionEvents(
     if (resourcePtr == NULL) {
 	return NULL;
     }
+    Time now = x11wasm_eventTime;
+    if (start == CurrentTime) start = now;
+    if (stop == CurrentTime || (int32_t)(stop - now) > 0) stop = now;
     if ((BrowserClientForDisplay(display) == NULL)
 	    || (x11wasm_browserDisplay.motionHistoryCount == 0)
-	    || (start > stop)) {
+	    || (int32_t)(start - stop) > 0 || (int32_t)(start - now) > 0) {
 	(void)XNoOp(display);
 	return NULL;
     }

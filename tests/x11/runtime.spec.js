@@ -1410,6 +1410,16 @@ test("synchronous pointer grabs retain input order, positions, modifiers and tim
   expect(result).toBe(1);
 });
 
+test("keyboard replay preserves the source event and SyncBoth keeps device order across close", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const module = /** @type {{_X11WasmTestGrabbedInputOrder: () => number}} */ (
+      /** @type {any} */ (window).Module);
+    return module._X11WasmTestGrabbedInputOrder();
+  });
+  expect(result).toBe(0);
+});
+
 test("Xlib connections share resources and isolate events and ownership", async ({ page }) => {
   await waitForX11Runtime(page);
   const line = await page.evaluate(() => {
