@@ -1273,8 +1273,12 @@ X11WasmQueuePointerEvent(int type, unsigned window, unsigned button, unsigned st
     int offset = type == MotionNotify ? XI_DeviceMotionNotify :
             (type == ButtonPress ? XI_DeviceButtonPress : XI_DeviceButtonRelease);
     int axes[] = {x, y};
+    int previousScreen = x11wasm_browserDisplay.pointerScreen;
+    BrowserSelectPointerScreen(window);
     int xi = BrowserXIInput(id, BROWSER_XI_EVENT + offset, button, BrowserMappedPointerState(state),
             x, y, time, 0, 2, axes);
+    /* Core delivery compares the new screen with the previous pointer root. */
+    x11wasm_browserDisplay.pointerScreen = previousScreen;
     return BrowserQueueCorePointerInput(type, window, button, state, x, y, time) || xi;
 }
 
