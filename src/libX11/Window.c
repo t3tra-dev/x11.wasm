@@ -1,4 +1,5 @@
 #include "XlibInt.h"
+#include <X11/extensions/shapeconst.h>
 
 X11WasmGCClip *
 BrowserFindGCClip(
@@ -245,75 +246,88 @@ BrowserDrawableClipsInferiors(
     return BrowserDrawableHasVisibleInferiors(resourcePtr);
 }
 
-static void
-BrowserAppendOffsetGCClipRects(
-    GC gc,
-    X11WasmGCClip *clipPtr,
-    XRectangle **rectsPtr,
-    int *countPtr)
+/* All region helpers return a caller-owned region in the requested window's
+ * inner coordinates. A shaped ancestor clips the graphics of its descendants. */
+static Region
+BrowserRelativeShape(X11WasmResource *window, int kind, X11WasmResource *origin)
 {
-    int i;
-    int xOrigin = (gc != NULL) ? gc->clip_x_origin : 0;
-    int yOrigin = (gc != NULL) ? gc->clip_y_origin : 0;
-
-    if ((clipPtr == NULL) || !clipPtr->enabled) {
-	return;
+    Region result = BrowserEffectiveShape(window, kind);
+    if (window != origin) {
+        int x, y, ox, oy;
+        BrowserWindowRootOffset(window->id, &x, &y);
+        BrowserWindowRootOffset(origin->id, &ox, &oy);
+        XOffsetRegion(result, x - ox, y - oy);
     }
-    for (i = 0; i < clipPtr->rectCount; i++) {
-	XRectangle rect;
-	const XRectangle *sourcePtr = &clipPtr->rects[i];
+    return result;
+}
 
-	BrowserSetRectangleBounds(&rect,
-		(int)sourcePtr->x + xOrigin,
-		(int)sourcePtr->y + yOrigin,
-		(int)sourcePtr->x + xOrigin + (int)sourcePtr->width,
-		(int)sourcePtr->y + yOrigin + (int)sourcePtr->height);
-	BrowserAppendRectangle(rectsPtr, countPtr, &rect);
+static int
+BrowserHasWindowShape(X11WasmResource *window, int input)
+{
+    for (; window; window = BrowserWindowParentResource(window)) {
+        if (window->clientShape[ShapeBounding] || window->clientShape[ShapeClip] ||
+                (input && window->clientShape[ShapeInput])) return 1;
     }
+    return 0;
+}
+
+static Region
+BrowserInheritedShape(X11WasmResource *window, int kind)
+{
+    Region result = BrowserEffectiveShape(window, kind);
+    for (X11WasmResource *p = BrowserWindowParentResource(window); p;
+            p = BrowserWindowParentResource(p)) {
+        Region clip = BrowserRelativeShape(p, ShapeClip, window);
+        XIntersectRegion(result, clip, result);
+        XDestroyRegion(clip);
+        if (kind == ShapeInput && p->clientShape[ShapeInput]) {
+            Region input = BrowserRelativeShape(p, ShapeInput, window);
+            XIntersectRegion(result, input, result);
+            XDestroyRegion(input);
+        }
+    }
+    return result;
+}
+
+/* Recompute descendants in their own coordinate systems, including the
+ * intersection with clip and input shapes set on their ancestors. */
+void
+BrowserSyncWindowShapeTree(X11WasmResource *window)
+{
+    int shaped = BrowserHasWindowShape(window, True);
+    if (shaped || window->hasPresentedShape) {
+        for (int kind = ShapeBounding; kind <= ShapeInput; kind++) {
+            Region region = shaped ? BrowserInheritedShape(window, kind) : NULL;
+            X11WasmJsSetWindowShape(BrowserJsXId(window->id), kind,
+                    region ? region->rects : NULL, region ? region->rectCount : -1,
+                    window->borderWidth);
+            XDestroyRegion(region);
+        }
+        window->hasPresentedShape = shaped;
+    }
+    for (X11WasmResource *child = window->firstChildPtr; child; child = child->nextSiblingPtr)
+        BrowserSyncWindowShapeTree(child);
+}
+
+void
+BrowserWindowShapeChanged(X11WasmResource *window, int kind)
+{
+    BrowserSyncWindowShapeTree(window);
+    if (kind != ShapeInput) {
+        X11WasmResource *parent = BrowserWindowParentResource(window);
+        BrowserRefreshVisibilityTree(parent ? parent : window);
+    }
+    BrowserQueuePointerCrossingEvents(x11wasm_browserDisplay.pointerState,
+            x11wasm_browserDisplay.pointerX, x11wasm_browserDisplay.pointerY, CurrentTime);
 }
 
 static void
-BrowserSubtractInferiorClipRects(
-    X11WasmResource *resourcePtr,
-    XRectangle **rectsPtr,
-    int *countPtr)
+BrowserSubtractWindow(Region region, X11WasmResource *child, X11WasmResource *origin)
 {
-    X11WasmResource *childPtr;
-
-    if ((resourcePtr == NULL) || (rectsPtr == NULL) || (countPtr == NULL)) {
-	return;
-    }
-    for (childPtr = resourcePtr->firstChildPtr; childPtr != NULL;
-	    childPtr = childPtr->nextSiblingPtr) {
-	XRectangle childRect;
-	XRectangle *remainingRects = NULL;
-	int remainingCount = 0;
-	int i;
-
-	if ((childPtr->type != X11_WASM_RESOURCE_WINDOW)
-		|| (childPtr->c_class == InputOnly)
-		|| !BrowserResourceIsVisible(childPtr)) {
-	    continue;
-	}
-	BrowserSetRectangleBounds(&childRect, childPtr->x, childPtr->y,
-		childPtr->x + (int)childPtr->width + 2 * (int)childPtr->borderWidth,
-		childPtr->y + (int)childPtr->height + 2 * (int)childPtr->borderWidth);
-	if (BrowserRectangleIsEmpty(&childRect)) {
-	    continue;
-	}
-	for (i = 0; i < *countPtr; i++) {
-	    BrowserSubtractRectangle(&(*rectsPtr)[i], &childRect,
-		    &remainingRects, &remainingCount);
-	}
-	if (*rectsPtr != NULL) {
-	    ckfree(*rectsPtr);
-	}
-	*rectsPtr = remainingRects;
-	*countPtr = remainingCount;
-	if (remainingCount == 0) {
-	    return;
-	}
-    }
+    if (!child->mapped || child->c_class == InputOnly) return;
+    Region cover = BrowserRelativeShape(child, ShapeBounding, origin);
+    XSubtractRegion(region, cover, region);
+    XDestroyRegion(cover);
 }
 
 void
@@ -333,26 +347,24 @@ BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY)
     int originX = (gc ? gc->clip_x_origin : 0) + offsetX;
     int originY = (gc ? gc->clip_y_origin : 0) + offsetY;
 
-    if (BrowserDrawableClipsInferiors(gc, resourcePtr)) {
-	XRectangle *clipRects = NULL;
-	int clipRectCount = 0;
-
-	if ((clipPtr != NULL) && clipPtr->enabled) {
-	    BrowserAppendOffsetGCClipRects(gc, clipPtr, &clipRects,
-		    &clipRectCount);
-	} else {
-	    XRectangle drawableRect;
-
-	    BrowserSetRectangleBounds(&drawableRect, 0, 0,
-		    (int)resourcePtr->width, (int)resourcePtr->height);
-	    BrowserAppendRectangle(&clipRects, &clipRectCount, &drawableRect);
-	}
-	BrowserSubtractInferiorClipRects(resourcePtr, &clipRects,
-		&clipRectCount);
-	(void)X11WasmJsSetClipRects(1, clipRects, clipRectCount, offsetX, offsetY);
-	if (clipRects != NULL) {
-	    ckfree(clipRects);
-	}
+    int subtractChildren = BrowserDrawableClipsInferiors(gc, resourcePtr);
+    if (resourcePtr && resourcePtr->type == X11_WASM_RESOURCE_WINDOW &&
+            (subtractChildren || BrowserHasWindowShape(resourcePtr, False))) {
+        Region available = BrowserInheritedShape(resourcePtr, ShapeClip);
+        if (subtractChildren) {
+            for (X11WasmResource *child = resourcePtr->firstChildPtr; child;
+                    child = child->nextSiblingPtr)
+                BrowserSubtractWindow(available, child, resourcePtr);
+        }
+        if (clipPtr && clipPtr->enabled) {
+            Region client = XCreateRegion();
+            BrowserRegionSetRectangles(client, clipPtr->rects, clipPtr->rectCount);
+            XOffsetRegion(client, originX, originY);
+            XIntersectRegion(available, client, available);
+            XDestroyRegion(client);
+        }
+        X11WasmJsSetClipRects(1, available->rects, available->rectCount, 0, 0);
+        XDestroyRegion(available);
     } else if ((clipPtr != NULL) && clipPtr->enabled) {
 	(void)X11WasmJsSetClipRects(1, clipPtr->rects, clipPtr->rectCount,
 		originX, originY);
@@ -1557,6 +1569,26 @@ BrowserMarkResourceDamage(
     resourcePtr->damageSerial = x11wasm_damageSerial++;
 }
 
+static int
+BrowserSendExposeRegion(X11WasmResource *window, Region region)
+{
+    int queued = 0;
+    for (int i = 0; i < region->rectCount; i++) {
+        XRectangle *r = &region->rects[i];
+        XEvent event;
+        BrowserMarkResourceDamage(window, r->x, r->y, r->width, r->height);
+        BrowserSetCommonEventFields(&event, Expose, window->id, CurrentTime);
+        event.xexpose.window = window->id;
+        event.xexpose.x = r->x;
+        event.xexpose.y = r->y;
+        event.xexpose.width = r->width;
+        event.xexpose.height = r->height;
+        event.xexpose.count = region->rectCount - i - 1;
+        queued += BrowserQueueEvent(&event);
+    }
+    return queued;
+}
+
 int
 BrowserQueueExpose(
     X11WasmResource *resourcePtr,
@@ -1573,6 +1605,17 @@ BrowserQueueExpose(
 	    || !BrowserResourceIsVisible(resourcePtr)
 	    || !BrowserResourceWantsEvent(resourcePtr, ExposureMask)) {
 	return 0;
+    }
+    if (BrowserHasWindowShape(resourcePtr, False)) {
+        Region clip = BrowserInheritedShape(resourcePtr, ShapeClip);
+        Region requested = XCreateRegion();
+        XRectangle rect = {x, y, width, height};
+        XUnionRectWithRegion(&rect, requested, requested);
+        XIntersectRegion(requested, clip, requested);
+        int queued = BrowserSendExposeRegion(resourcePtr, requested);
+        XDestroyRegion(clip);
+        XDestroyRegion(requested);
+        return queued;
     }
     BrowserMarkResourceDamage(resourcePtr, x, y, width, height);
     BrowserSetCommonEventFields(&event, Expose, (Window)resourcePtr->id,
@@ -2004,29 +2047,12 @@ BrowserQueueGravityNotify(
     return queued;
 }
 
-#define BROWSER_VISIBILITY_RECT_LIMIT 256
-#define BROWSER_VISIBILITY_RECTS_OVERFLOW -1
-#define BROWSER_VISIBILITY_RECTS_EMPTY 0
-#define BROWSER_VISIBILITY_RECTS_READY 1
-
 static int
 BrowserVisibilityRectIsEmpty(
     const BrowserVisibilityRect *rectPtr)
 {
     return (rectPtr == NULL) || (rectPtr->x1 >= rectPtr->x2)
 	    || (rectPtr->y1 >= rectPtr->y2);
-}
-
-static int
-BrowserVisibilityRectEquals(
-    const BrowserVisibilityRect *firstPtr,
-    const BrowserVisibilityRect *secondPtr)
-{
-    return (firstPtr != NULL) && (secondPtr != NULL)
-	    && (firstPtr->x1 == secondPtr->x1)
-	    && (firstPtr->y1 == secondPtr->y1)
-	    && (firstPtr->x2 == secondPtr->x2)
-	    && (firstPtr->y2 == secondPtr->y2);
 }
 
 static int
@@ -2042,18 +2068,6 @@ BrowserVisibilityRectIntersect(
     if (rectPtr->x2 > clipPtr->x2) rectPtr->x2 = clipPtr->x2;
     if (rectPtr->y2 > clipPtr->y2) rectPtr->y2 = clipPtr->y2;
     return !BrowserVisibilityRectIsEmpty(rectPtr);
-}
-
-static int
-BrowserVisibilityRectsOverlap(
-    const BrowserVisibilityRect *firstPtr,
-    const BrowserVisibilityRect *secondPtr)
-{
-    return (firstPtr != NULL) && (secondPtr != NULL)
-	    && (firstPtr->x1 < secondPtr->x2)
-	    && (firstPtr->x2 > secondPtr->x1)
-	    && (firstPtr->y1 < secondPtr->y2)
-	    && (firstPtr->y2 > secondPtr->y1);
 }
 
 static int
@@ -2109,195 +2123,45 @@ BrowserVisibilityVisibleRect(
     return 1;
 }
 
-static int
-BrowserVisibilityAppendRect(
-    BrowserVisibilityRect *rects,
-    int *countPtr,
-    const BrowserVisibilityRect *rectPtr)
+/* Root coordinates let snapshots compare the same screen pixels before and
+ * after a change of geometry, stacking, or shape. */
+static Region
+BrowserVisibleRegion(X11WasmResource *window, int kind, int subtractChildren)
 {
-    if (BrowserVisibilityRectIsEmpty(rectPtr)) {
-	return 1;
+    if (window->c_class == InputOnly || !BrowserResourceIsVisible(window))
+        return XCreateRegion();
+    Region region = BrowserInheritedShape(window, kind);
+    for (X11WasmResource *node = window; node && !XEmptyRegion(region);
+            node = BrowserWindowParentResource(node)) {
+        for (X11WasmResource *above = node->nextSiblingPtr; above;
+                above = above->nextSiblingPtr)
+            BrowserSubtractWindow(region, above, window);
     }
-    if (*countPtr >= BROWSER_VISIBILITY_RECT_LIMIT) {
-	return 0;
+    if (subtractChildren) {
+        for (X11WasmResource *child = window->firstChildPtr; child; child = child->nextSiblingPtr)
+            BrowserSubtractWindow(region, child, window);
     }
-    rects[(*countPtr)++] = *rectPtr;
-    return 1;
+    int x, y;
+    BrowserWindowRootOffset(window->id, &x, &y);
+    XOffsetRegion(region, x, y);
+    return region;
 }
 
 static int
-BrowserVisibilitySubtractRect(
-    BrowserVisibilityRect *rects,
-    int *countPtr,
-    const BrowserVisibilityRect *coverPtr)
+BrowserWindowVisibilityState(X11WasmResource *window)
 {
-    BrowserVisibilityRect result[BROWSER_VISIBILITY_RECT_LIMIT];
-    int resultCount = 0;
-    int i;
-
-    for (i = 0; i < *countPtr; i++) {
-	BrowserVisibilityRect rect = rects[i];
-	BrowserVisibilityRect overlap = rect;
-	BrowserVisibilityRect piece;
-
-	if (!BrowserVisibilityRectIntersect(&overlap, coverPtr)) {
-	    if (!BrowserVisibilityAppendRect(result, &resultCount, &rect)) {
-		return 0;
-	    }
-	    continue;
-	}
-
-	piece = rect;
-	piece.x2 = overlap.x1;
-	if (!BrowserVisibilityAppendRect(result, &resultCount, &piece)) {
-	    return 0;
-	}
-	piece = rect;
-	piece.x1 = overlap.x2;
-	if (!BrowserVisibilityAppendRect(result, &resultCount, &piece)) {
-	    return 0;
-	}
-	piece = rect;
-	piece.x1 = overlap.x1;
-	piece.x2 = overlap.x2;
-	piece.y2 = overlap.y1;
-	if (!BrowserVisibilityAppendRect(result, &resultCount, &piece)) {
-	    return 0;
-	}
-	piece = rect;
-	piece.x1 = overlap.x1;
-	piece.x2 = overlap.x2;
-	piece.y1 = overlap.y2;
-	if (!BrowserVisibilityAppendRect(result, &resultCount, &piece)) {
-	    return 0;
-	}
-    }
-    memcpy(rects, result, sizeof(BrowserVisibilityRect) * (size_t)resultCount);
-    *countPtr = resultCount;
-    return 1;
-}
-
-static int
-BrowserWindowVisibleRects(
-    X11WasmResource *resourcePtr,
-    BrowserVisibilityRect *rects,
-    int *countPtr)
-{
-    BrowserVisibilityRect visibleRect;
-    X11WasmResource *nodePtr;
-
-    if (countPtr != NULL) {
-	*countPtr = 0;
-    }
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || (resourcePtr->c_class == InputOnly)
-	    || !BrowserResourceIsVisible(resourcePtr)
-	    || (rects == NULL)
-	    || (countPtr == NULL)
-	    || !BrowserVisibilityVisibleRect(resourcePtr, &visibleRect, False)) {
-	return BROWSER_VISIBILITY_RECTS_EMPTY;
-    }
-    rects[0] = visibleRect;
-    *countPtr = 1;
-
-    for (nodePtr = resourcePtr; nodePtr != NULL
-	    && nodePtr->id != x11wasm_browserDisplay.rootWindow;
-	    nodePtr = BrowserWindowParentResource(nodePtr)) {
-	X11WasmResource *parentPtr = BrowserWindowParentResource(nodePtr);
-	X11WasmResource *siblingPtr;
-
-	if (parentPtr == NULL) {
-	    break;
-	}
-	for (siblingPtr = nodePtr->nextSiblingPtr; siblingPtr != NULL;
-		siblingPtr = siblingPtr->nextSiblingPtr) {
-	    BrowserVisibilityRect coverRect;
-
-	    if ((siblingPtr->type != X11_WASM_RESOURCE_WINDOW)
-		    || (siblingPtr->c_class == InputOnly)
-		    || !BrowserResourceIsVisible(siblingPtr)
-		    || !BrowserVisibilityVisibleRect(siblingPtr, &coverRect, True)
-		    || !BrowserVisibilityRectsOverlap(&visibleRect,
-			    &coverRect)) {
-		continue;
-	    }
-	    if (!BrowserVisibilitySubtractRect(rects, countPtr, &coverRect)) {
-		return BROWSER_VISIBILITY_RECTS_OVERFLOW;
-	    }
-	    if (*countPtr == 0) {
-		return BROWSER_VISIBILITY_RECTS_READY;
-	    }
-	}
-    }
-    return BROWSER_VISIBILITY_RECTS_READY;
-}
-
-static int
-BrowserWindowExposureRects(
-    X11WasmResource *resourcePtr,
-    BrowserVisibilityRect *rects,
-    int *countPtr)
-{
-    X11WasmResource *childPtr;
-    int status;
-
-    status = BrowserWindowVisibleRects(resourcePtr, rects, countPtr);
-    if (status <= BROWSER_VISIBILITY_RECTS_EMPTY) {
-	return status;
-    }
-    for (childPtr = resourcePtr->firstChildPtr; childPtr != NULL;
-	    childPtr = childPtr->nextSiblingPtr) {
-	BrowserVisibilityRect childRect;
-
-	if ((childPtr->type != X11_WASM_RESOURCE_WINDOW)
-		|| (childPtr->c_class == InputOnly)
-		|| !BrowserResourceIsVisible(childPtr)
-		|| !BrowserVisibilityVisibleRect(childPtr, &childRect, True)) {
-	    continue;
-	}
-	if (!BrowserVisibilitySubtractRect(rects, countPtr, &childRect)) {
-	    return BROWSER_VISIBILITY_RECTS_OVERFLOW;
-	}
-	if (*countPtr == 0) {
-	    return BROWSER_VISIBILITY_RECTS_READY;
-	}
-    }
-    return BROWSER_VISIBILITY_RECTS_READY;
-}
-
-static int
-BrowserWindowVisibilityState(
-    X11WasmResource *resourcePtr)
-{
-    BrowserVisibilityRect fullRect;
-    BrowserVisibilityRect uncovered[BROWSER_VISIBILITY_RECT_LIMIT];
-    int visibleStatus;
-    int uncoveredCount = 0;
-
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || (resourcePtr->c_class == InputOnly)
-	    || !BrowserResourceIsVisible(resourcePtr)) {
-	return X11_WASM_VISIBILITY_NOT_VIEWABLE;
-    }
-    if (!BrowserVisibilityResourceRect(resourcePtr, &fullRect)) {
-	return VisibilityFullyObscured;
-    }
-    visibleStatus = BrowserWindowVisibleRects(resourcePtr, uncovered,
-	    &uncoveredCount);
-    if (visibleStatus == BROWSER_VISIBILITY_RECTS_OVERFLOW) {
-	return VisibilityPartiallyObscured;
-    }
-    if ((visibleStatus == BROWSER_VISIBILITY_RECTS_EMPTY)
-	    || (uncoveredCount == 0)) {
-	return VisibilityFullyObscured;
-    }
-    if ((uncoveredCount == 1)
-	    && BrowserVisibilityRectEquals(&fullRect, &uncovered[0])) {
-	return VisibilityUnobscured;
-    }
-    return VisibilityPartiallyObscured;
+    if (window->c_class == InputOnly || !BrowserResourceIsVisible(window))
+        return X11_WASM_VISIBILITY_NOT_VIEWABLE;
+    Region visible = BrowserVisibleRegion(window, ShapeBounding, False);
+    Region full = BrowserEffectiveShape(window, ShapeBounding);
+    int x, y;
+    BrowserWindowRootOffset(window->id, &x, &y);
+    XOffsetRegion(full, x, y);
+    int state = XEmptyRegion(visible) ? VisibilityFullyObscured :
+            XEqualRegion(full, visible) ? VisibilityUnobscured : VisibilityPartiallyObscured;
+    XDestroyRegion(visible);
+    XDestroyRegion(full);
+    return state;
 }
 
 int
@@ -2345,30 +2209,14 @@ BrowserCaptureVisibilitySnapshotTree(
     BrowserVisibilitySnapshot *snapshotPtr)
 {
     X11WasmResource *childPtr;
-    BrowserVisibilityRect rects[BROWSER_VISIBILITY_RECT_LIMIT];
-    int rectCount = 0;
-
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || (snapshotPtr == NULL)) {
-	return;
-    }
-    if ((resourcePtr->c_class != InputOnly)
-	    && BrowserResourceWantsEvent(resourcePtr, ExposureMask)
-	    && (BrowserWindowExposureRects(resourcePtr, rects, &rectCount)
-		    == BROWSER_VISIBILITY_RECTS_READY)
-	    && (rectCount > 0)) {
-	BrowserVisibilitySnapshotEntry *entryPtr =
-		(BrowserVisibilitySnapshotEntry *)ckalloc(sizeof(*entryPtr));
-
-	entryPtr->window = (Window)resourcePtr->id;
-	entryPtr->rectCount = rectCount;
-	entryPtr->rects = (BrowserVisibilityRect *)ckalloc(
-		sizeof(BrowserVisibilityRect) * (size_t)rectCount);
-	memcpy(entryPtr->rects, rects,
-		sizeof(BrowserVisibilityRect) * (size_t)rectCount);
-	entryPtr->nextPtr = snapshotPtr->firstEntryPtr;
-	snapshotPtr->firstEntryPtr = entryPtr;
+    if (!resourcePtr || resourcePtr->type != X11_WASM_RESOURCE_WINDOW || !snapshotPtr)
+        return;
+    if (resourcePtr->c_class != InputOnly && BrowserResourceWantsEvent(resourcePtr, ExposureMask)) {
+        BrowserVisibilitySnapshotEntry *entry = ckalloc(sizeof(*entry));
+        entry->window = resourcePtr->id;
+        entry->visible = BrowserVisibleRegion(resourcePtr, ShapeClip, True);
+        entry->nextPtr = snapshotPtr->firstEntryPtr;
+        snapshotPtr->firstEntryPtr = entry;
     }
     for (childPtr = resourcePtr->firstChildPtr; childPtr != NULL;
 	    childPtr = childPtr->nextSiblingPtr) {
@@ -2403,9 +2251,7 @@ BrowserFreeVisibilitySnapshot(
     while (entryPtr != NULL) {
 	BrowserVisibilitySnapshotEntry *nextPtr = entryPtr->nextPtr;
 
-	if (entryPtr->rects != NULL) {
-	    ckfree(entryPtr->rects);
-	}
+	XDestroyRegion(entryPtr->visible);
 	ckfree(entryPtr);
 	entryPtr = nextPtr;
     }
@@ -2417,50 +2263,16 @@ BrowserQueueNewlyVisibleExposeForWindow(
     X11WasmResource *resourcePtr,
     BrowserVisibilitySnapshot *snapshotPtr)
 {
-    BrowserVisibilitySnapshotEntry *oldEntryPtr;
-    BrowserVisibilityRect newRects[BROWSER_VISIBILITY_RECT_LIMIT];
-    int newRectCount = 0;
-    int rootX = 0;
-    int rootY = 0;
-    int i;
-
-    if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-	    || (resourcePtr->c_class == InputOnly)
-	    || !BrowserResourceWantsEvent(resourcePtr, ExposureMask)
-	    || (BrowserWindowExposureRects(resourcePtr, newRects,
-		    &newRectCount) != BROWSER_VISIBILITY_RECTS_READY)
-	    || (newRectCount == 0)) {
-	return;
-    }
-    oldEntryPtr = BrowserFindVisibilitySnapshotEntry(snapshotPtr,
-	    (Window)resourcePtr->id);
-    for (i = 0; i < newRectCount; i++) {
-	BrowserVisibilityRect exposed[BROWSER_VISIBILITY_RECT_LIMIT];
-	int exposedCount = 1;
-	int j;
-
-	exposed[0] = newRects[i];
-	if (oldEntryPtr != NULL) {
-	    for (j = 0; j < oldEntryPtr->rectCount; j++) {
-		if (!BrowserVisibilitySubtractRect(exposed, &exposedCount,
-			&oldEntryPtr->rects[j])
-			|| (exposedCount == 0)) {
-		    break;
-		}
-	    }
-	}
-	if (exposedCount == 0) {
-	    continue;
-	}
-	BrowserWindowRootOffset((Window)resourcePtr->id, &rootX, &rootY);
-	for (j = 0; j < exposedCount; j++) {
-	    (void)BrowserQueueExpose(resourcePtr, exposed[j].x1 - rootX,
-		    exposed[j].y1 - rootY,
-		    (unsigned int)(exposed[j].x2 - exposed[j].x1),
-		    (unsigned int)(exposed[j].y2 - exposed[j].y1));
-	}
-    }
+    if (resourcePtr->c_class == InputOnly || !BrowserResourceWantsEvent(resourcePtr, ExposureMask))
+        return;
+    Region exposed = BrowserVisibleRegion(resourcePtr, ShapeClip, True);
+    BrowserVisibilitySnapshotEntry *old = BrowserFindVisibilitySnapshotEntry(snapshotPtr, resourcePtr->id);
+    if (old) XSubtractRegion(exposed, old->visible, exposed);
+    int x, y;
+    BrowserWindowRootOffset(resourcePtr->id, &x, &y);
+    XOffsetRegion(exposed, -x, -y);
+    BrowserSendExposeRegion(resourcePtr, exposed);
+    XDestroyRegion(exposed);
 }
 
 void

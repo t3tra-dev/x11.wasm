@@ -711,6 +711,18 @@
   box-sizing: content-box;
   transform-origin: 0 0;
 }
+.x11-wasm-window { pointer-events: auto; }
+[data-x11-wasm-input-shape] { pointer-events: none; overflow: visible; }
+[data-x11-wasm-input-shape]::before {
+  content: ""; position: absolute; inset: var(--x11-input-inset);
+  clip-path: var(--x11-input-shape); pointer-events: auto;
+}
+[data-x11-wasm-clip-shape]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  clip-path: var(--x11-border-shape);
+  background-color: var(--x11-border-color, transparent);
+  background-image: var(--x11-border-image, none);
+}
 .x11-wasm-frame {
   position: absolute;
   box-sizing: content-box;

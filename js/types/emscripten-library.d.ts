@@ -239,6 +239,7 @@ interface X11WasmBackend {
     width: number,
     height: number,
   ): number;
+  setWindowShape(id: number, kind: number, rects: X11WasmClipRect[] | null, border: number): number;
   setClipRects(enabled: boolean, rects: X11WasmClipRect[]): number;
   setDrawStyle(...args: unknown[]): number;
   drawRectangle(...args: unknown[]): number;
@@ -660,3 +661,5 @@ declare var X11WasmDOM: {
   }): unknown;
   X11WasmDOMBackend: unknown;
 };
+
+declare function X11WasmRectangles(pointer: number, count: number, x: number, y: number): X11WasmClipRect[];

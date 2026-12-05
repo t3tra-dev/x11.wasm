@@ -395,8 +395,7 @@ typedef struct BrowserVisibilityRect {
 
 typedef struct BrowserVisibilitySnapshotEntry {
     Window window;
-    int rectCount;
-    BrowserVisibilityRect *rects;
+    Region visible;
     struct BrowserVisibilitySnapshotEntry *nextPtr;
 } BrowserVisibilitySnapshotEntry;
 
@@ -1384,6 +1383,8 @@ void BrowserNotifyProperty(
 void BrowserCaptureVisibilitySnapshot(
     X11WasmResource *resourcePtr,
     BrowserVisibilitySnapshot *snapshotPtr);
+void BrowserWindowShapeChanged(X11WasmResource *window, int kind);
+void BrowserSyncWindowShapeTree(X11WasmResource *window);
 void BrowserFreeVisibilitySnapshot(
     BrowserVisibilitySnapshot *snapshotPtr);
 void BrowserQueueNewlyVisibleExposes(

@@ -94,6 +94,7 @@
 
 /**
  * @typedef {object} X11WasmDOMResource
+ * @property {X11WasmDOMClipRect[] | null} [shapeClip]
  * @property {number} id
  * @property {X11WasmDOMResourceKind} kind
  * @property {number} parent

@@ -997,6 +997,57 @@ applyRootPointerState() {
 
     /**
      * @param {number} id
+     * @param {number} kind
+     * @param {X11WasmDOMClipRect[] | null} rects
+     * @param {number} border
+     */
+    setWindowShape(id, kind, rects, border) {
+      const resource = this.resources.get(id);
+      if (!resource?.element) return 0;
+      const element = resource.element;
+      const pathFor = (list, offset = 0) => list.map(r =>
+        `M${r.x + offset} ${r.y + offset}h${r.width}v${r.height}h-${r.width}Z`).join(" ");
+      const cssPath = path => path ? `path("${path}")` : "inset(50%)";
+      if (kind === 0) {
+        element.style.clipPath = rects ? cssPath(pathFor(rects, border)) : "";
+      } else if (kind === 2) {
+        element.toggleAttribute("data-x11-wasm-input-shape", !!rects);
+        element.style.setProperty("--x11-input-shape", rects ? cssPath(pathFor(rects, border)) : "");
+        element.style.setProperty("--x11-input-inset", rects ? `-${border}px` : "");
+      } else {
+        const ctx = resource.context;
+        const oldClip = resource.shapeClip;
+        const full = [{x: 0, y: 0, width: resource.pendingWidth, height: resource.pendingHeight}];
+        const fullPath = pathFor(full);
+        const clipPath = rects ? pathFor(rects) : fullPath;
+        if (ctx && (rects || oldClip)) {
+          // Pixels outside the shape are discarded. New interior pixels start
+          // with the window background when a shape expands or is removed.
+          ctx.save();
+          ctx.clip(new Path2D(fullPath + " " + clipPath), "evenodd");
+          ctx.clearRect(0, 0, full[0].width, full[0].height);
+          ctx.restore();
+          if (oldClip) {
+            ctx.save();
+            ctx.clip(new Path2D(clipPath));
+            ctx.clip(new Path2D(fullPath + " " + pathFor(oldClip)), "evenodd");
+            this.clearResourceArea(ctx, resource, 0, 0, full[0].width, full[0].height);
+            ctx.restore();
+          }
+        }
+        resource.shapeClip = rects;
+        if (resource.canvas && "style" in resource.canvas)
+          resource.canvas.style.clipPath = rects ? cssPath(clipPath) : "";
+        element.toggleAttribute("data-x11-wasm-clip-shape", !!rects);
+        element.style.setProperty("--x11-border-shape", rects ?
+          `path(evenodd, "${fullPath} ${clipPath}")` : "");
+        this.applyStyle(resource);
+      }
+      return 0;
+    },
+
+    /**
+     * @param {number} id
      * @param {number} overrideRedirect
      * @param {number} saveUnder
      * @param {number} bitGravity

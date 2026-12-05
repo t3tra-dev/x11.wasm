@@ -2471,6 +2471,7 @@ XCreateWindow(
     BrowserSyncWindowColormap(resourcePtr);
     BrowserSyncWindowAttributes(resourcePtr);
     BrowserSyncWindowStyle(resourcePtr);
+    BrowserSyncWindowShapeTree(resourcePtr);
     (void)BrowserQueueCreateNotify(resourcePtr);
     return (Window)resourcePtr->id;
 }
@@ -2881,6 +2882,7 @@ BrowserConfigureWindow(
     if (sizeChanged) {
 	BrowserApplyChildWinGravity(resourcePtr, oldWidth, oldHeight);
     }
+    if (geometryChanged) BrowserSyncWindowShapeTree(resourcePtr);
     BrowserRefreshVisibilityTree(visibilityRootPtr);
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
 	    (Window)resourcePtr->id);
