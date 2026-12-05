@@ -524,6 +524,11 @@ _XDisplay
 	XPointer private18;
 	int private19;
 	char *xdefaults;	/* contents of defaults from server */
+	struct {
+	    XPointer defaultCCCs, clientCmaps, perVisualIntensityMaps;
+	    void (*release)(struct _XDisplay *, Colormap);
+	    void (*copy)(struct _XDisplay *, Colormap, Colormap);
+	} cms;
 	/* there is more to this structure, but it is private to Xlib */
 }
 Display,

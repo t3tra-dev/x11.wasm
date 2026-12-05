@@ -3851,6 +3851,7 @@ XCopyColormapAndFree(
     }
     BrowserCopyColormapColors(colormap, copy);
     BrowserFreeColorList(sourcePtr);
+    if (display->cms.copy) display->cms.copy(display, colormap, copy);
     return copy;
 }
 
@@ -3892,6 +3893,11 @@ void
 BrowserReleaseColormap(Colormap colormap)
 {
     X11WasmResource *windowPtr;
+
+    for (BrowserClient *client = &x11wasm_primaryClient; client; client = client->next) {
+        Display *dpy = client->display;
+        if (dpy && dpy->cms.release) dpy->cms.release(dpy, colormap);
+    }
 
     if (x11wasm_browserDisplay.installedColormap == colormap) {
 	BrowserInstallScreenColormap(x11wasm_browserDisplay.defaultColormap);
