@@ -523,6 +523,20 @@
     },
 
     /**
+     * @param {number} from
+     * @param {number} to
+     */
+    renamePixmap(from, to) {
+      const pixmap = this.resources.get(from);
+      if (pixmap?.kind === "pixmap") {
+        this.resources.delete(from);
+        pixmap.id = to;
+        this.resources.set(to, pixmap);
+      }
+      return 0;
+    },
+
+    /**
      * @param {X11WasmDOMResource} resource
      */
     applyWindowEventMask(resource) {
