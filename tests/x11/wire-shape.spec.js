@@ -67,6 +67,13 @@ for (const littleEndian of [true, false]) {
 
       const owner = client(littleEndian), observer = client(!littleEndian);
       const le = owner.le, window = owner.base + 1;
+      const query = owner.request(98, 0, 16);
+      query.setUint16(4, 5, le);
+      new Uint8Array(query.buffer, 8, 5).set(new TextEncoder().encode("SHAPE"));
+      owner.send(query);
+      const info = owner.read();
+      const extension = [8, 9, 10, 11].map(i => info.getUint8(i));
+
       const create = owner.request(1, 0, 32);
       create.setUint32(4, window, le);
       create.setUint32(8, owner.root, le);
@@ -88,6 +95,7 @@ for (const littleEndian of [true, false]) {
       [-2, 0x101, 9, 2, 22, 0x117, 3, 4].forEach((v, i) => set.setInt16(16 + 2 * i, v, le));
       owner.send(set);
       const notice = observer.read();
+      if (notice.byteLength !== 32) throw new Error("Expected a single ShapeNotify");
       const notify = [notice.getUint8(0), notice.getUint8(1), notice.getUint16(2, observer.le),
         notice.getUint32(4, observer.le) === window, ...observer.rect(notice, 8), notice.getUint8(20)];
       select.setUint8(8, 0);
@@ -124,6 +132,32 @@ for (const littleEndian of [true, false]) {
       owner.send(mask);
       const defaultInput = owner.rectangles(window, 2);
 
+      // Nonzero mask IDs name a depth-one pixmap on the same connection.
+      const bitmap = owner.base + 2, gc = owner.base + 3;
+      const pixmap = owner.request(53, 1, 16);
+      pixmap.setUint32(4, bitmap, le);
+      pixmap.setUint32(8, window, le);
+      pixmap.setUint16(12, 1, le);
+      pixmap.setUint16(14, 2, le);
+      owner.send(pixmap);
+      const makeGC = owner.request(55, 0, 20);
+      makeGC.setUint32(4, gc, le);
+      makeGC.setUint32(8, bitmap, le);
+      makeGC.setUint32(12, 4, le); // GCForeground
+      makeGC.setUint32(16, 1, le);
+      owner.send(makeGC);
+      const fill = owner.request(70, 0, 20);
+      fill.setUint32(4, bitmap, le);
+      fill.setUint32(8, gc, le);
+      fill.setUint16(16, 1, le);
+      fill.setUint16(18, 2, le);
+      owner.send(fill);
+      mask.setInt16(12, -3, le);
+      mask.setInt16(14, 4, le);
+      mask.setUint32(16, bitmap, le);
+      owner.send(mask);
+      const bitmapInput = owner.rectangles(window, 2);
+
       // Core SendEvent carries the extension event in the sender's order.
       const synthetic = observer.request(25, 0, 44);
       synthetic.setUint32(4, window, observer.le);
@@ -152,14 +186,15 @@ for (const littleEndian of [true, false]) {
       const stillUsable = owner.rectangles(window, 0);
       observer.connection.close();
       owner.connection.close();
-      return { version, selections, notify, bounding, extents, emptyInput, defaultInput, sent, errors, stillUsable };
+      return { extension, version, selections, notify, bounding, extents, emptyInput, defaultInput,
+        bitmapInput, sent, errors, stillUsable };
     }, littleEndian);
 
     const bounding = [[-7, 259, 9, 2], [17, 281, 3, 4]];
     expect(result).toEqual({
-      version: [1, 1], selections: [0, 1, 0], notify: [81, 0, 2, true, -7, 259, 27, 26, 1],
+      extension: [1, 131, 81, 0], version: [1, 1], selections: [0, 1, 0], notify: [81, 0, 2, true, -7, 259, 27, 26, 1],
       bounding, extents: [1, 1, -7, 259, 27, 26, -2, 256, 27, 26],
-      emptyInput: [], defaultInput: [[0, 0, 800, 600]],
+      emptyInput: [], defaultInput: [[0, 0, 800, 600]], bitmapInput: [[-3, 4, 1, 2]],
       sent: [0x80 | 81, 2, true, -300, 300, 0xabcd, 7, 0x12345678, 1],
       errors: [[16, 131, 0, 0], [16, 131, 1, 0], [2, 131, 6, 2],
         [3, 131, 8, 0xdeadbeef], [1, 131, 99, 0]],

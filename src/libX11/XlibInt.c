@@ -218,7 +218,7 @@ const X11WasmExtensionInfo x11wasm_browserExtensions[] = {
 	X11_WASM_SCREENSAVER_EVENT_BASE,
 	0
     },
-    { "SHAPE", X11_WASM_SHAPE_MAJOR_OPCODE, X11_WASM_SHAPE_EVENT_BASE, 0 }
+    { "SHAPE", X11_WASM_SHAPE_MAJOR_OPCODE, X11_WASM_SHAPE_EVENT_BASE, 0, True }
 };
 const size_t x11wasm_browserExtensionCount = sizeof(x11wasm_browserExtensions) / sizeof(x11wasm_browserExtensions[0]);
 
