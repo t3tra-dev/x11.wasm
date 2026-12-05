@@ -2046,7 +2046,7 @@ XLoadFont(
     resourcePtr->fontPixelSize = BrowserFontPixelSize(name);
     resourcePtr->fontPointSize = BrowserFontPointSize(name,
 	    resourcePtr->fontPixelSize);
-    BrowserFindBdfFonts(display, name, NULL, 1, &resourcePtr->bdfMetrics);
+    BrowserLoadBdfFont(display, name, resourcePtr);
     return (Font)resourcePtr->id;
 }
 
@@ -2709,6 +2709,20 @@ X11WasmDrawTextInContext(
     return Success;
 }
 
+/* ImageText always uses GXcopy and FillSolid. Clip and plane masks still apply. */
+static void
+ApplyImageTextStyle(GC gc)
+{
+    if (gc) {
+        XGCValues effective = *gc;
+        effective.function = GXcopy;
+        effective.fill_style = FillSolid;
+        BrowserApplyGCStyle(&effective);
+    } else {
+        BrowserApplyGCStyle(NULL);
+    }
+}
+
 int
 BrowserDrawUtf8ImageString(
     Display *display,
@@ -2747,7 +2761,7 @@ BrowserDrawUtf8ImageString(
 		&ascent, &descent);
     }
     width = BrowserFontResourceTextWidth(fontPtr, charWidth, utf8, length);
-    BrowserApplyGCStyle(gc);
+    ApplyImageTextStyle(gc);
     BrowserApplyGCClip(gc, drawable);
     (void)X11WasmJsDrawRectangle(BrowserJsXId(drawable),
 	    (gc != NULL) ? gc->background : 0, x, y - ascent,
@@ -2759,238 +2773,100 @@ BrowserDrawUtf8ImageString(
     return Success;
 }
 
-int
-XDrawString(
-    Display *d,
-    Drawable dr,
-    GC gc,
-    int x,
-    int y,
-    _Xconst char *string,
-    int length)
+static int
+DrawCoreString(Display *display, Drawable drawable, GC gc, int x, int y,
+        const void *text, int count, int twoByte, int image, int *advance)
 {
-    char *utf8;
-    int utf8Length;
-    int result;
-
-    utf8 = BrowserUtf8FromLatin1OrUnicodeEscapes(string, length, &utf8Length);
-    if (utf8 == NULL) {
-	return Success;
+    unsigned char request = image
+            ? (twoByte ? X11_WASM_XREQ_IMAGE_TEXT_16 : X11_WASM_XREQ_IMAGE_TEXT_8)
+            : (twoByte ? X11_WASM_XREQ_POLY_TEXT_16 : X11_WASM_XREQ_POLY_TEXT_8);
+    if (advance) *advance = 0;
+    if (!text || count <= 0) return Success;
+    X11WasmResource *font = gc && BrowserIsKnownGC(gc) ? X11WasmFindResource(gc->font) : NULL;
+    if (font && font->bdfBitmaps) {
+        X11WasmResource *target = BrowserDrawableResourceOrError(&display, drawable, request);
+        if (!target || !BrowserDrawableGCDepthMatchesOrError(&display, target, drawable, gc, request))
+            return Success;
+        BrowserApplyGCClip(gc, drawable);
+        if (image) {
+            int width = BrowserBdfGlyphRun(font, drawable, 0, x, y, text, count, twoByte, 0);
+            ApplyImageTextStyle(gc);
+            X11WasmJsDrawRectangle(BrowserJsXId(drawable), gc->background,
+                    width < 0 ? x + width : x, y - font->bdfMetrics->ascent,
+                    abs(width), font->bdfMetrics->ascent + font->bdfMetrics->descent, 1);
+        } else {
+            BrowserApplyGCStyle(gc);
+        }
+        int width = BrowserBdfGlyphRun(font, drawable, gc->foreground, x, y,
+                text, count, twoByte, 1);
+        BrowserMarkResourceDamage(target, 0, 0, target->width, target->height);
+        if (advance) *advance = width;
+        return Success;
     }
-    result = BrowserDrawUtf8Text(d, dr, gc, x, y, utf8, utf8Length,
-	    X11_WASM_XREQ_POLY_TEXT_8);
+    int bytes;
+    char *utf8 = twoByte ? BrowserUtf8FromXChar2bString(text, count, &bytes)
+            : BrowserUtf8FromLatin1OrUnicodeEscapes(text, count, &bytes);
+    if (!utf8) return Success;
+    int result = image ? BrowserDrawUtf8ImageString(display, drawable, gc, x, y, utf8, bytes, request)
+            : BrowserDrawUtf8Text(display, drawable, gc, x, y, utf8, bytes, request);
+    if (advance) *advance = BrowserFontResourceTextWidth(font, 8, utf8, bytes);
     ckfree(utf8);
     return result;
 }
 
-int
-XDrawImageString(
-    Display *d,
-    Drawable dr,
-    GC gc,
-    int x,
-    int y,
-    _Xconst char *string,
-    int length)
+int XDrawString(Display *d, Drawable dr, GC gc, int x, int y, const char *s, int n)
 {
-    char *utf8;
-    int utf8Length;
-    int result;
-
-    utf8 = BrowserUtf8FromLatin1OrUnicodeEscapes(string, length, &utf8Length);
-    if (utf8 == NULL) {
-	return Success;
-    }
-    result = BrowserDrawUtf8ImageString(d, dr, gc, x, y, utf8, utf8Length,
-	    X11_WASM_XREQ_IMAGE_TEXT_8);
-    ckfree(utf8);
-    return result;
+    return DrawCoreString(d, dr, gc, x, y, s, n, 0, 0, NULL);
 }
 
-int
-XDrawString16(
-    Display *d,
-    Drawable dr,
-    GC gc,
-    int x,
-    int y,
-    _Xconst XChar2b *string,
-    int length)
+int XDrawString16(Display *d, Drawable dr, GC gc, int x, int y, const XChar2b *s, int n)
 {
-    char *utf8;
-    int utf8Length;
-    int result;
+    return DrawCoreString(d, dr, gc, x, y, s, n, 1, 0, NULL);
+}
 
-    utf8 = BrowserUtf8FromXChar2bString(string, length, &utf8Length);
-    if (utf8 == NULL) {
-	return Success;
-    }
-    result = BrowserDrawUtf8Text(d, dr, gc, x, y, utf8, utf8Length,
-	    X11_WASM_XREQ_POLY_TEXT_16);
-    ckfree(utf8);
-    return result;
+int XDrawImageString(Display *d, Drawable dr, GC gc, int x, int y, const char *s, int n)
+{
+    return DrawCoreString(d, dr, gc, x, y, s, n, 0, 1, NULL);
+}
+
+int XDrawImageString16(Display *d, Drawable dr, GC gc, int x, int y, const XChar2b *s, int n)
+{
+    return DrawCoreString(d, dr, gc, x, y, s, n, 1, 1, NULL);
 }
 
 static int
-BrowserDrawTextItemUtf8(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int *xPtr,
-    int y,
-    int delta,
-    Font activeFont,
-    char *utf8,
-    int utf8Length,
-    unsigned char requestCode)
+DrawTextItems(Display *display, Drawable drawable, GC gc, int x, int y,
+        const XTextItem *items, const XTextItem16 *items16, int count)
 {
-    Font savedFont = None;
-    int result;
-
-    if ((gc != NULL) && (activeFont != None)) {
-	savedFont = gc->font;
-	gc->font = activeFont;
-    }
-    *xPtr += delta;
-    result = BrowserDrawUtf8Text(display, drawable, gc, *xPtr, y, utf8,
-	    utf8Length, requestCode);
-    *xPtr += BrowserFontResourceTextWidth(
-	    (gc != NULL) ? X11WasmFindResource(gc->font) : NULL, 8,
-	    utf8, utf8Length);
-    if ((gc != NULL) && (activeFont != None)) {
-	gc->font = savedFont;
-    }
-    return result;
-}
-
-int
-XDrawText(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int x,
-    int y,
-    XTextItem *items,
-    int nitems)
-{
-    Font activeFont = None;
-    int i;
-
-    if ((items == NULL) || (nitems <= 0)) {
-	return Success;
-    }
-    if (BrowserDrawableResourceOrError(&display, drawable,
-	    X11_WASM_XREQ_POLY_TEXT_8) == NULL) {
-	return Success;
-    }
-    if (!BrowserOptionalGCOrError(&display, gc, X11_WASM_XREQ_POLY_TEXT_8)) {
-	return Success;
-    }
-    activeFont = (gc != NULL) ? gc->font : None;
-    for (i = 0; i < nitems; i++) {
-	char *utf8;
-	int utf8Length;
-	int result;
-
-	if (items[i].font != None) {
-	    if (BrowserFontResourceOrError(&display, items[i].font,
-		    X11_WASM_XREQ_POLY_TEXT_8) == NULL) {
-		return Success;
-	    }
-	    activeFont = items[i].font;
-	}
-	utf8 = BrowserUtf8FromLatin1OrUnicodeEscapes(items[i].chars,
-		items[i].nchars, &utf8Length);
-	if (utf8 == NULL) {
-	    x += items[i].delta;
-	    continue;
-	}
-	result = BrowserDrawTextItemUtf8(display, drawable, gc, &x, y,
-		items[i].delta, activeFont, utf8, utf8Length,
-		X11_WASM_XREQ_POLY_TEXT_8);
-	ckfree(utf8);
-	if (result != Success) {
-	    return result;
-	}
+    unsigned char request = items16 ? X11_WASM_XREQ_POLY_TEXT_16 : X11_WASM_XREQ_POLY_TEXT_8;
+    if ((!items && !items16) || count <= 0 ||
+            !BrowserDrawableResourceOrError(&display, drawable, request) ||
+            !BrowserOptionalGCOrError(&display, gc, request)) return Success;
+    for (int i = 0; i < count; i++) {
+        Font font = items16 ? items16[i].font : items[i].font;
+        if (font != None) {
+            if (!BrowserFontResourceOrError(&display, font, request)) return Success;
+            if (gc) gc->font = font;
+        }
+        x += items16 ? items16[i].delta : items[i].delta;
+        const void *text = items16 ? (const void *)items16[i].chars : (const void *)items[i].chars;
+        int length = items16 ? items16[i].nchars : items[i].nchars;
+        int advance;
+        int result = DrawCoreString(display, drawable, gc, x, y, text, length, !!items16, 0, &advance);
+        if (result != Success) return result;
+        x += advance;
     }
     return Success;
 }
 
-int
-XDrawText16(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int x,
-    int y,
-    XTextItem16 *items,
-    int nitems)
+int XDrawText(Display *d, Drawable dr, GC gc, int x, int y, XTextItem *items, int n)
 {
-    Font activeFont = None;
-    int i;
-
-    if ((items == NULL) || (nitems <= 0)) {
-	return Success;
-    }
-    if (BrowserDrawableResourceOrError(&display, drawable,
-	    X11_WASM_XREQ_POLY_TEXT_16) == NULL) {
-	return Success;
-    }
-    if (!BrowserOptionalGCOrError(&display, gc, X11_WASM_XREQ_POLY_TEXT_16)) {
-	return Success;
-    }
-    activeFont = (gc != NULL) ? gc->font : None;
-    for (i = 0; i < nitems; i++) {
-	char *utf8;
-	int utf8Length;
-	int result;
-
-	if (items[i].font != None) {
-	    if (BrowserFontResourceOrError(&display, items[i].font,
-		    X11_WASM_XREQ_POLY_TEXT_16) == NULL) {
-		return Success;
-	    }
-	    activeFont = items[i].font;
-	}
-	utf8 = BrowserUtf8FromXChar2bString(items[i].chars, items[i].nchars,
-		&utf8Length);
-	if (utf8 == NULL) {
-	    x += items[i].delta;
-	    continue;
-	}
-	result = BrowserDrawTextItemUtf8(display, drawable, gc, &x, y,
-		items[i].delta, activeFont, utf8, utf8Length,
-		X11_WASM_XREQ_POLY_TEXT_16);
-	ckfree(utf8);
-	if (result != Success) {
-	    return result;
-	}
-    }
-    return Success;
+    return DrawTextItems(d, dr, gc, x, y, items, NULL, n);
 }
 
-int
-XDrawImageString16(
-    Display *d,
-    Drawable dr,
-    GC gc,
-    int x,
-    int y,
-    _Xconst XChar2b *string,
-    int length)
+int XDrawText16(Display *d, Drawable dr, GC gc, int x, int y, XTextItem16 *items, int n)
 {
-    char *utf8;
-    int utf8Length;
-    int result;
-
-    utf8 = BrowserUtf8FromXChar2bString(string, length, &utf8Length);
-    if (utf8 == NULL) {
-	return Success;
-    }
-    result = BrowserDrawUtf8ImageString(d, dr, gc, x, y, utf8, utf8Length,
-	    X11_WASM_XREQ_IMAGE_TEXT_16);
-    ckfree(utf8);
-    return result;
+    return DrawTextItems(d, dr, gc, x, y, NULL, items, n);
 }
 
 unsigned char

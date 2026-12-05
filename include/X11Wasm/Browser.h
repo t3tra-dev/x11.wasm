@@ -93,6 +93,7 @@ typedef struct X11WasmResource {
     int temporary;
     struct BrowserSubscription *subscriptions;
     XFontStruct *bdfMetrics;
+    struct BrowserBdfBitmaps *bdfBitmaps;
 } X11WasmResource;
 
 typedef struct _XRegion {

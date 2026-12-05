@@ -56,6 +56,8 @@ void report_purpose(int number) {
 }
 void pfcount(int pass, int fail) { (void)pass; if (fail) tet_result(TET_FAIL); }
 int isdeleted(void) { return deleted; }
+void resetdelete(void) { deleted = 0; }
+void cancelrest(const char *reason) { delete("%s", reason); }
 int atov(char *value) { return value ? (int)strtol(value, NULL, 0) : 0; }
 
 static void diagnostic(int code, const char *format, va_list args)
