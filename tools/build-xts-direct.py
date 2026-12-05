@@ -255,6 +255,22 @@ def main():
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
         private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
+        if test in ("XCloseDisplay", "XOpenDisplay", "XDisplayString", "XGetDefault"):
+            private_flags.append("-DT_" + test)
+            companions.append(HARNESS / "single-child.c")
+            # TET normally execs these standalone checkers. Keep each source
+            # intact and give its entry point and boilerplate private names.
+            for child in sorted(test_dir.glob("Test*.c")):
+                obj = directory / (child.stem + ".o")
+                symbols = ["-D" + symbol + "=" + child.stem + "_" + symbol
+                           for symbol in ("tet_main", "tet_testlist", "TestName", "ntests")]
+                run(["emcc", *flags, *symbols, "-D_PIX_VAL_", "-c", child, "-o", obj], env=env)
+                companions.append(obj)
+            if test == "XGetDefault":
+                for source_name, filename in (("Xdefaults", ".Xdefaults"),
+                                              ("EnvXdefaults", "EnvXdefaults"),
+                                              ("HstXdefaults", "HstXdefaults")):
+                    assets.extend(["--embed-file", f"{test_dir / source_name}@/{filename}"])
         if entry["category"] == "event-hierarchy":
             private_flags.append("-D_PIX_VAL_")
         run(["emcc", *flags, *private_flags, generated, *companions, *common,
