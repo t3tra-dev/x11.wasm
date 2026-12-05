@@ -77,6 +77,7 @@ build $x11wasm_xlib_common_deps: phony $
   $x11wasm_root/src/libX11/XiInt.h $
   $x11wasm_root/src/libX11/XIDevice.h $
   $x11wasm_root/src/libX11/XIEvents.h $
+  $x11wasm_root/src/libX11/XIFeedback.h $
   $x11wasm_root/include/X11/extensions/XI.h $
   $x11wasm_root/include/X11/extensions/XInput.h $
   $x11wasm_root/include/X11/extensions/XIproto.h $
