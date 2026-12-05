@@ -1,0 +1,12 @@
+badpixm.c
+badfont.c
+pattern.c
+bitcount.c
+regid.c
+savimage.c
+checktile.c
+makecolmap.c
+dumpimage.c
+outfile.c
+makeimg.c
+crechild.c

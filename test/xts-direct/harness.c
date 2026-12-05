@@ -1,5 +1,6 @@
 #include "harness.h"
 #include <stdarg.h>
+#include <X11/cursorfont.h>
 #include <emscripten.h>
 
 Display *Dsp;
@@ -15,6 +16,7 @@ int tet_thistest;
 static char pixmap_depths[] = "1 24";
 struct config config = {
     .display = ":0", .alt_screen = -1, .good_colorname = "red",
+    .fontcursor_good = XC_left_ptr, .fontcursor_bad = XC_num_glyphs,
     .bad_colorname = "nosuchcolor", .screen_count = 1,
     .visual_classes = "TrueColor(24)", .pixmap_depths = pixmap_depths,
     .white_pixel = 0xffffff, .black_pixel = 0, .server_vendor = "x11.wasm",
@@ -131,6 +133,7 @@ void startup(void)
     XSetErrorHandler(unexp_err);
     Win = ErrdefWindow = ErrdefDrawable = DefaultRootWindow(Dsp);
     ErrdefPixmap = XCreatePixmap(Dsp, Win, 8, 8, DefaultDepth(Dsp, DefaultScreen(Dsp)));
+    ErrdefFont = XLoadFont(Dsp, "cursor");
     ErrdefGC = DefaultGC(Dsp, DefaultScreen(Dsp));
     ErrdefColormap = DefaultColormap(Dsp, DefaultScreen(Dsp));
     ErrdefAtom = XInternAtom(Dsp, "XT_ERRDEFATOM", False);
