@@ -834,7 +834,8 @@ scheduleFlush() {
     syncNativeWindowStateGeometry(resource) {
       if (resource.managerGeometryOwned) return;
       const configure = this.module && this.module["_X11WasmConfigureWindow"];
-      const expanded = resource.zoomed || resource.fullscreen;
+      const fullscreen = this.windowFillsScreen(resource);
+      const expanded = resource.zoomed || fullscreen;
       if (typeof configure !== "function") {
         return;
       }
@@ -858,7 +859,7 @@ scheduleFlush() {
         };
       }
       const geometry = expanded
-        ? (resource.fullscreen
+        ? (fullscreen
           ? this.windowStateFillGeometry(resource)
           : this.windowZoomGeometry(resource))
         : resource.normalGeometry;
@@ -880,7 +881,7 @@ scheduleFlush() {
       if (!expanded) {
         resource.normalGeometry = undefined;
       }
-      if (!resource.fullscreen && managedFullscreen) {
+      if (!fullscreen && managedFullscreen) {
         target.managerFullscreenGeometry = undefined;
       }
     },
@@ -894,6 +895,13 @@ scheduleFlush() {
         target = parent;
       }
       return target;
+    },
+
+    /** @param {X11WasmDOMResource} resource @returns {boolean} */
+    windowFillsScreen(resource) {
+      // X can clear its fullscreen flag before the browser removes the fullscreen element.
+      return !!resource.fullscreen ||
+        (!!resource.element && this.document?.fullscreenElement === resource.element);
     },
 
     /**
@@ -985,7 +993,7 @@ scheduleFlush() {
       const target = resource.nativeGeometry
         ? this.nativeWindowGeometryResource(resource) : resource;
       const active = this.document && this.document.fullscreenElement;
-      if (resource.nativeGeometry && resource.fullscreen && view && active &&
+      if (resource.nativeGeometry && view && active &&
           (active === resource.element || active === target.element)) {
         return {
           width: positiveInt(view.innerWidth, resource.width),
@@ -1007,12 +1015,13 @@ scheduleFlush() {
       };
     },
 
-refreshWindowStateGeometry() {
+    refreshWindowStateGeometry() {
       for (const resource of this.resources.values()) {
         if (
           resource.kind === "window" &&
           resource.element &&
-          (resource.zoomed || resource.fullscreen)
+          (resource.zoomed || resource.fullscreen || resource.normalGeometry ||
+            resource.managerFullscreenGeometry)
         ) {
           this.applyGeometry(resource);
         }

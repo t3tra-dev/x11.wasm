@@ -48,7 +48,12 @@ declare module "@playwright/test" {
     evaluate<Arg, Result>(callback: (element: HTMLElement, arg: Arg) => Result | Promise<Result>, arg: Arg): Promise<Awaited<Result>>;
   }
 
+  export interface CDPSession {
+    send(method: string, params: Record<string, unknown>): Promise<unknown>;
+  }
+
   export interface Page {
+    context(): { newCDPSession(page: Page): Promise<CDPSession> };
     goto(url: string): Promise<unknown>;
     locator(selector: string): Locator;
     evaluate<Result>(
@@ -120,6 +125,7 @@ declare module "@playwright/test" {
   }
 
   export interface Test {
+    use(options: { channel: string }): void;
     (
       name: string,
       fn: (fixtures: TestFixtures, testInfo: TestInfo) => unknown | Promise<unknown>,

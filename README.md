@@ -71,7 +71,11 @@ execution. Use the protocol SDK when client-side buffering or a pollable
 
 ## X Test Suite and coverage
 
-`make test` runs the browser regressions. `make test-protocol` also builds
+`make test` runs the browser regressions. Install both browser binaries with
+`npx playwright install chromium`. The tab focus tests use full Chromium to
+exercise native tab activation. The other tests default to Chromium Headless Shell.
+
+`make test-protocol` also builds
 upstream Xlib/XCB and checks flush visibility and blocking event reads with
 independent Wasm clients.
 

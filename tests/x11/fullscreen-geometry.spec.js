@@ -1,6 +1,7 @@
 // @ts-check
 
 const { expect, test, waitForX11Runtime } = require("../support/x11");
+const { resizeFullscreenViewport } = require("../support/fullscreen");
 
 async function openManagedWindow(page) {
   await waitForX11Runtime(page);
@@ -116,7 +117,10 @@ for (const phase of ["enter", "resize", "exit"]) {
       const before = await state(page, ids);
       await refuseConfigure(page, ids.frame);
       if (phase === "enter") await enter(page);
-      if (phase === "resize") await page.setViewportSize({ width: 1100, height: 760 });
+      if (phase === "resize") {
+        const session = await page.context().newCDPSession(page);
+        await resizeFullscreenViewport(session, 1100, 760);
+      }
       if (phase === "exit") await page.evaluate(() => document.exitFullscreen());
       await page.waitForFunction(() =>
         /** @type {any} */ (window).__fullscreenConfigureRefusal.calls.length > 0);
@@ -128,7 +132,7 @@ for (const phase of ["enter", "resize", "exit"]) {
       expect(refused.saved).toMatchObject({ x: 70, y: 100, width: 240, height: 160 });
       await releaseConfigure(page);
       const expected = phase === "exit" ? normal.resources[0].native
-        : [0, 0, ...await page.evaluate(() => [innerWidth, innerHeight])];
+        : phase === "resize" ? [0, 0, 1100, 760] : [0, 0, ...refused.viewport];
       const recovered = await waitForGeometry(page, ids, expected);
       Object.assign(observations, { recovered });
       if (phase !== "exit") await page.evaluate(() => document.exitFullscreen());
@@ -146,6 +150,27 @@ for (const phase of ["enter", "resize", "exit"]) {
     }
   });
 }
+
+test("managed client fullscreen exit preserves geometry until the browser exits", async ({ page }) => {
+  const ids = await openManagedWindow(page);
+  const normal = (await state(page, ids)).resources[0].native;
+  await enter(page);
+  const fullscreen = [0, 0, ...await page.evaluate(() => [innerWidth, innerHeight])];
+  await waitForGeometry(page, ids, fullscreen);
+
+  const exiting = await page.evaluate(({ frame, client }) => {
+    const m = /** @type {any} */ (window).Module;
+    m._X11WasmTestSendNetWmStateMessage(client, 0, 4, 0);
+    m.x11WasmBackend.flush();
+    return {
+      presented: document.fullscreenElement === m.x11WasmBackend.resources.get(client).element,
+      native: [0, 1, 2, 3].map((field) => m._X11WasmTestGeometryValue(frame, field)),
+    };
+  }, ids);
+  expect(exiting.native).toEqual(exiting.presented ? fullscreen : normal);
+  await page.waitForFunction(() => !document.fullscreenElement);
+  expect((await waitForGeometry(page, ids, normal)).saved).toBe(null);
+});
 
 test("managed fullscreen restores original geometry after disabling the WM", async ({ page }) => {
   const ids = await openManagedWindow(page);

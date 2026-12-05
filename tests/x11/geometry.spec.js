@@ -16,17 +16,24 @@ async function createGeometryWindow(page) {
 /**
  * @param {import('@playwright/test').Page} page
  * @param {number} id
+ * @param {number} [removeState]
  */
-async function geometrySnapshot(page, id) {
-  return page.evaluate((id) => {
+async function geometrySnapshot(page, id, removeState = 0) {
+  return page.evaluate(({ id, removeState }) => {
     const module = /** @type {any} */ (window).Module;
     const backend = module.x11WasmBackend;
+    if (removeState) {
+      module._X11WasmTestSendNetWmStateMessage(id, 0, removeState, removeState === 2 ? 3 : 0);
+    }
     backend.flush();
     const resource = backend.resources.get(id);
     const element = resource.element;
     const rect = element.getBoundingClientRect();
-    const parentRect = element.parentElement.getBoundingClientRect();
+    const fullscreen = document.fullscreenElement === element;
+    const origin = fullscreen ? element : element.parentElement;
+    const originRect = origin.getBoundingClientRect();
     return {
+      fullscreen,
       native: [0, 1, 2, 3].map((field) =>
         module._X11WasmTestGeometryValue(id, field)),
       pending: [resource.pendingX, resource.pendingY,
@@ -36,10 +43,10 @@ async function geometrySnapshot(page, id) {
         rect.width, rect.height],
       canvas: [resource.canvas.width, resource.canvas.height],
       hit: module._X11WasmTestGeometryHit(
-        Math.round(rect.right - parentRect.left - element.parentElement.clientLeft - 1),
-        Math.round(rect.bottom - parentRect.top - element.parentElement.clientTop - 1)),
+        Math.round(rect.right - originRect.left - origin.clientLeft - 1),
+        Math.round(rect.bottom - originRect.top - origin.clientTop - 1)),
     };
-  }, id);
+  }, { id, removeState });
 }
 
 for (const mode of [1, 2, 3]) {
@@ -104,33 +111,30 @@ test("changing normal hints alone does not resize a native window", async ({ pag
   expect(snapshot.canvas).toEqual(snapshot.native.slice(2));
 });
 
+function expectedGeometry(id, fullscreen, bounds) {
+  return { fullscreen, native: bounds, pending: bounds, committed: bounds, css: bounds,
+    canvas: bounds.slice(2), hit: id };
+}
+
 for (const state of ["zoomed", "fullscreen"]) {
   test(`${state} display geometry agrees with native state and hit testing`, async ({ page }) => {
     const id = await createGeometryWindow(page);
-    await page.evaluate(({ id, state }) => {
+    const fullscreen = state === "fullscreen";
+    const normal = [19, 23, 137, 88];
+    const expanded = await page.evaluate(({ id, fullscreen }) => {
       const module = /** @type {any} */ (window).Module;
-      module._X11WasmTestSendNetWmStateMessage(id, 1,
-        state === "fullscreen" ? 4 : 2,
-        state === "fullscreen" ? 0 : 3);
-    }, { id, state });
-    // The browser applies its fullscreen stylesheet before fullscreenchange.
-    await expect.poll(async () => {
-      const snapshot = await geometrySnapshot(page, id);
-      return snapshot.native.every((value, index) => value === snapshot.css[index]);
-    }).toBe(true);
-    const snapshot = await geometrySnapshot(page, id);
-    expect(snapshot.native).toEqual(snapshot.css);
-    expect(snapshot.pending).toEqual(snapshot.native);
-    expect(snapshot.canvas).toEqual(snapshot.native.slice(2));
-    expect(snapshot.hit).toBe(id);
-    await page.evaluate(({ id, state }) => {
-      /** @type {any} */ (window).Module._X11WasmTestSendNetWmStateMessage(
-        id, 0, state === "fullscreen" ? 4 : 2, state === "fullscreen" ? 0 : 3);
-    }, { id, state });
-    const restored = await geometrySnapshot(page, id);
-    expect(restored.native).toEqual([19, 23, 137, 88]);
-    expect(restored.pending).toEqual(restored.native);
-    expect(restored.css).toEqual(restored.native);
-    expect(restored.canvas).toEqual(restored.native.slice(2));
+      const root = module.x11WasmBackend.rootElement;
+      const bounds = fullscreen ? [innerWidth, innerHeight] : [root.clientWidth, root.clientHeight];
+      module._X11WasmTestSendNetWmStateMessage(id, 1, fullscreen ? 4 : 2, fullscreen ? 0 : 3);
+      return [0, 0, ...bounds];
+    }, { id, fullscreen });
+    const displayed = expectedGeometry(id, fullscreen, expanded);
+    const restored = expectedGeometry(id, false, normal);
+    await expect.poll(() => geometrySnapshot(page, id)).toEqual(displayed);
+
+    // Sample in the task that requests exit, while Chromium can still present the window fullscreen.
+    const exiting = await geometrySnapshot(page, id, fullscreen ? 4 : 2);
+    expect(exiting).toEqual(exiting.fullscreen ? displayed : restored);
+    await expect.poll(() => geometrySnapshot(page, id)).toEqual(restored);
   });
 }

@@ -1,6 +1,7 @@
 // @ts-check
 
 const { test, expect, waitForX11Runtime } = require("../support/x11");
+const { openActualManager, openFocusedManager, nativeFocus } = require("../support/manager-focus");
 
 test("actual native focus fixture reads C focus, stacking and key queue", async ({ page }) => {
   await waitForX11Runtime(page);
@@ -18,42 +19,6 @@ test("actual native focus fixture reads C focus, stacking and key queue", async 
       top: module._X11WasmTestManagerTopWindow(), key: module._X11WasmTestManagerChildKey(id) };
   }, id)).toEqual({ focus: id, top: id, key: 1 });
 });
-
-async function openActualManager(page) {
-  await waitForX11Runtime(page);
-  const missing = await page.evaluate(() => {
-    const module = /** @type {any} */ (window).Module;
-    const names = ["_X11WasmManagerWindowIdentity", "_X11WasmManagerActivateWindow",
-      "_X11WasmManagerCloseWindow", "_X11WasmManagerConfigureWindow",
-      "_X11WasmTestManagerWindow", "_X11WasmTestManagerPart", "_X11WasmTestManagerCloseEvent",
-      "_X11WasmTestManagerFocusWindow", "_X11WasmTestManagerTopWindow",
-      "_X11WasmTestManagerFocusChild", "_X11WasmTestManagerChildKey"];
-    const missing = names.filter((name) => typeof module[name] !== "function");
-    if (typeof module.x11WasmBackend?.setWindowManagerEnabled !== "function") missing.push("manager UI");
-    return missing;
-  });
-  expect(missing).toEqual([]);
-  await page.evaluate(() => /** @type {any} */ (window).Module.x11WasmBackend.setWindowManagerEnabled(true));
-}
-
-async function openFocusedManager(page) {
-  await openActualManager(page);
-  const ids = await page.evaluate(() => {
-    const module = /** @type {any} */ (window).Module;
-    const frame = module._X11WasmTestManagerWindow(2);
-    const child = module._X11WasmTestManagerPart(2);
-    module._X11WasmManagerConfigureWindow(frame, 80, 90, 160, 100, 15);
-    if (module._X11WasmTestManagerFocusChild(child) !== 1) throw new Error("native child focus failed");
-    module.x11WasmBackend.flush();
-    return { frame, child };
-  });
-  await expect(page.locator(".x11-wasm-input")).toBeFocused();
-  return ids;
-}
-
-async function nativeFocus(page) {
-  return page.evaluate(() => /** @type {any} */ (window).Module._X11WasmTestManagerFocusWindow());
-}
 
 test("actual native titlebar activation raises and focuses its frame", async ({ page }) => {
   await openActualManager(page);
@@ -201,63 +166,6 @@ for (const source of ["input", "decoration"]) {
       await expect.poll(() => nativeFocus(page)).toBe(0);
     });
   }
-
-  test(`actual browser tab blur from ${source} clears native focus and pointer capture`, async ({ page }) => {
-    const { frame, child } = await openFocusedManager(page);
-    const other = await /** @type {any} */ (page).context().newPage();
-    const cdp = await /** @type {any} */ (page).context().newCDPSession(page);
-    const otherCdp = await /** @type {any} */ (page).context().newCDPSession(other);
-    // Playwright otherwise forces every tab focused, even in headed Chrome.
-    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-    await otherCdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-    await /** @type {any} */ (page).bringToFront();
-    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
-    await page.evaluate((child) => {
-      const module = /** @type {any} */ (window).Module;
-      if (module._X11WasmTestManagerFocusChild(child) !== 1) throw new Error("native child focus failed");
-      module.x11WasmBackend.flush();
-    }, child);
-    if (source === "decoration") {
-      await page.locator(`[data-x11-wasm-frame="${frame}"] [data-x11-wasm-decoration="close"]`).focus();
-      expect(await nativeFocus(page)).toBe(child);
-    }
-    const target = page.locator(source === "decoration"
-      ? `[data-x11-wasm-frame="${frame}"] [data-x11-wasm-decoration="move"]`
-      : `[data-x11-wasm-xid="${child}"]`);
-    const bounds = await /** @type {any} */ (target).boundingBox();
-    expect(bounds).toBeTruthy();
-    await /** @type {any} */ (page).mouse.move(bounds.x + Math.min(10, bounds.width / 2),
-      bounds.y + Math.min(5, bounds.height / 2));
-    await /** @type {any} */ (page).mouse.down();
-    expect(await page.evaluate((source) => {
-      const backend = /** @type {any} */ (window).Module.x11WasmBackend;
-      return source === "decoration" ? !!backend.managerGesture : backend.capturedPointerId !== null;
-    }, source)).toBe(true);
-    await page.evaluate(() => {
-      const module = /** @type {any} */ (window).Module;
-      module.managerWindowBlurs = [];
-      window.addEventListener("blur", (event) => {
-        if (event.target === window) module.managerWindowBlurs.push(event.isTrusted);
-      }, true);
-    });
-    try {
-      await other.goto("about:blank");
-      await other.bringToFront();
-      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
-      await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).Module.managerWindowBlurs)).toContain(true);
-      await expect.poll(() => nativeFocus(page)).toBe(0);
-      expect(await page.evaluate(() => {
-        const backend = /** @type {any} */ (window).Module.x11WasmBackend;
-        return { captured: backend.capturedPointerId, gesture: backend.managerGesture };
-      })).toEqual({ captured: null, gesture: null });
-    } finally {
-      await otherCdp.detach();
-      await other.close();
-      await /** @type {any} */ (page).bringToFront();
-      await /** @type {any} */ (page).mouse.up();
-      await cdp.detach();
-    }
-  });
 }
 
 test("actual native keyboard navigation across manager controls restores client input", async ({ page }) => {

@@ -81,7 +81,7 @@
       if (!root) return;
       const bounds = `${root.width},${root.height}`;
       const previousZoomed = frame.lastZoomed;
-      const fullscreen = metadata.fullscreen || resource.fullscreen;
+      const fullscreen = this.windowFillsScreen(metadata) || this.windowFillsScreen(resource);
       const resized = frame.lastBounds !== bounds || (frame.lastFullscreen && !fullscreen);
       const geometry = [resource.x, resource.y, resource.width, resource.height].join(",");
       if (zoomed && previousZoomed === true && frame.lastGeometry && frame.lastGeometry !== geometry &&
