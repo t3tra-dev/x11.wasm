@@ -10,8 +10,8 @@ repository.
 
 `include/X11/Xmd.h`, `Xproto.h`, and `Xprotostr.h` are from X.Org xorgproto
 2026.1. The original copyright and permission notices are in the headers and
-in `LICENSES/X11.txt`.
-
+in `LICENSES/X11.txt`. The X.Org XTEST protocol headers `xtestproto.h` and
+`xtestconst.h` retain their Open Group notices as well.
 
 ## X11 Public Headers
 

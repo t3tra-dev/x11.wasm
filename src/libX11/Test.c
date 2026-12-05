@@ -1,4 +1,5 @@
 #include "XlibInt.h"
+#include <X11/extensions/XTest.h>
 
 #include <sys/stat.h>
 
@@ -6039,14 +6040,19 @@ X11WasmTestXlibApis(void)
 	return 0;
     }
     extensionList = XListExtensions(&x11wasm_browserDisplay.display, &extensionCount);
-    if (!extensionList || extensionCount != (int)x11wasm_browserExtensionCount
-            || extensionList[extensionCount] != NULL) {
-        goto cleanup;
-    }
-    for (int index = 0; index < extensionCount; index++) {
-        if (!extensionList[index]
-                || strcmp(extensionList[index], x11wasm_browserExtensions[index].name)) {
+    if (!XTestQueryExtension(&x11wasm_browserDisplay.display, &firstEvent,
+            &firstError, &majorOpcode, &screenSaverMinor)
+            || firstEvent || firstError || majorOpcode != XTestMajorVersion
+            || screenSaverMinor != XTestMinorVersion || !extensionList
+            || extensionCount != (int)x11wasm_browserExtensionCount
+            || extensionList[extensionCount] != NULL) goto cleanup;
+    for (int i = 0; i < extensionCount; i++) {
+        if (!extensionList[i] || strcmp(extensionList[i], x11wasm_browserExtensions[i].name)
+                || !XQueryExtension(&x11wasm_browserDisplay.display,
+                extensionList[i], &majorOpcode, &firstEvent, &firstError))
             goto cleanup;
+        for (int j = 0; j < i; j++) {
+            if (!strcmp(extensionList[i], extensionList[j])) goto cleanup;
         }
     }
     XFreeExtensionList(extensionList);

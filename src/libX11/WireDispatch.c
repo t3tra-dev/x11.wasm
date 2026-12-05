@@ -441,6 +441,10 @@ void WireDispatch(X11WasmWire *w, const unsigned char *p, size_t n)
         WireXI(w, p, n);
         return;
     }
+    if (p[0] == X11_WASM_XTEST_MAJOR_OPCODE) {
+        WireXTest(w, p, n);
+        return;
+    }
     int bytes = p[0] < 128 ? requestBytes[p[0]] : 0;
     if (!bytes) {
         WireError(w, BadRequest, 0);
