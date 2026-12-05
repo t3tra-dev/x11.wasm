@@ -1405,7 +1405,7 @@ BrowserActivatePassiveButtonGrab(
 	BrowserVisibilityRect bounds;
 	X11WasmResource *confine = BrowserWindowResource(grabPtr->confineTo);
 	if (!confine || !BrowserResourceIsVisible(confine)
-		|| !BrowserVisibilityVisibleRect(confine, &bounds)) return 0;
+		|| !BrowserVisibilityVisibleRect(confine, &bounds, False)) return 0;
     }
     BrowserEnterPointerGrab(grabPtr->window, grabPtr->confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
