@@ -64,6 +64,7 @@ typedef struct X11WasmResource {
     XSetWindowAttributes atts;
     int hasBackgroundPixel;
     int hasBorderPixel;
+    int hasPresentedShape;
     unsigned int cursorShape;
     int hasCursorImage;
     int cursorKind;
@@ -308,6 +309,8 @@ extern int X11WasmJsSetClipRect(int enabled, int x, int y,
 	unsigned int width, unsigned int height);
 extern int X11WasmJsSetClipRects(int enabled, const XRectangle *rectangles,
 	int count, int xOrigin, int yOrigin);
+extern int X11WasmJsSetWindowShape(unsigned int window, int kind, const XRectangle *rectangles,
+        int count, unsigned int borderWidth);
 extern int X11WasmJsSetClipMask(int enabled, unsigned int pixmap,
 	int xOrigin, int yOrigin);
 extern int X11WasmJsSetDrawStyle(int function, unsigned int lineWidth,
@@ -549,6 +552,10 @@ static inline int
 X11WasmJsSetClipRects(int enabled, const XRectangle *rectangles, int count,
 	int xOrigin, int yOrigin)
 { (void)enabled; (void)rectangles; (void)count; (void)xOrigin; (void)yOrigin; return 0; }
+static inline int
+X11WasmJsSetWindowShape(unsigned int window, int kind, const XRectangle *rectangles,
+        int count, unsigned int borderWidth)
+{ (void)window; (void)kind; (void)rectangles; (void)count; (void)borderWidth; return 0; }
 static inline int
 X11WasmJsSetClipMask(int enabled, unsigned int pixmap, int xOrigin,
 	int yOrigin)

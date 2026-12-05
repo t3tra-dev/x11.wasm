@@ -291,7 +291,26 @@
     );
   },
 
-  X11WasmJsSetClipRects__deps: ["$X11WasmBridge"],
+  $X11WasmRectangles: function (rectangles, count, xOrigin, yOrigin) {
+    var rects = [];
+    var base = rectangles >> 1;
+    for (var i = 0; rectangles && i < count; i++) {
+      var offset = base + i * 4;
+      rects.push({
+        x: HEAP16[offset] + xOrigin, y: HEAP16[offset + 1] + yOrigin,
+        width: HEAPU16[offset + 2], height: HEAPU16[offset + 3],
+      });
+    }
+    return rects;
+  },
+
+  X11WasmJsSetWindowShape__deps: ["$X11WasmBridge", "$X11WasmRectangles"],
+  X11WasmJsSetWindowShape: function (id, kind, rectangles, count, border) {
+    var rects = count < 0 ? null : X11WasmRectangles(rectangles, count, 0, 0);
+    return X11WasmBridge.call("setWindowShape", [id, kind, rects, border]) | 0;
+  },
+
+  X11WasmJsSetClipRects__deps: ["$X11WasmBridge", "$X11WasmRectangles"],
   X11WasmJsSetClipRects: function (
     enabled,
     rectangles,
@@ -299,19 +318,7 @@
     xOrigin,
     yOrigin,
   ) {
-    var rects = [];
-    var base = rectangles >> 1;
-    var rectCount = Math.max(0, count | 0);
-    for (var i = 0; rectangles && i < rectCount; i++) {
-      var offset = base + i * 4;
-      // XRectangle is short x/y plus unsigned short width/height.
-      rects.push({
-        x: HEAP16[offset] + xOrigin,
-        y: HEAP16[offset + 1] + yOrigin,
-        width: HEAPU16[offset + 2],
-        height: HEAPU16[offset + 3],
-      });
-    }
+    var rects = X11WasmRectangles(rectangles, count, xOrigin, yOrigin);
     return X11WasmBridge.call("setClipRects", [!!enabled, rects]) | 0;
   },
 

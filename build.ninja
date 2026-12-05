@@ -62,6 +62,7 @@ build build/typecheck-js.stamp: x11wasm_typecheck_js $
   tests/x11/manager-tab-focus.spec.js $
   tests/x11/fullscreen-geometry.spec.js $
   tests/x11/rendering.spec.js $
+  tests/x11/shape.spec.js $
   tests/x11/runtime.spec.js $
   tests/x11/selection.spec.js $
   tests/x11/clipboard-lifecycle.spec.js $

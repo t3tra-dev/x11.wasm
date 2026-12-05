@@ -95,6 +95,7 @@
       "setWindowStandardColormaps",
       "setWindowState",
       "setWindowStyle",
+      "setWindowShape",
       "setWindowTitle",
       "setWindowTransientFor",
       "setWindowWMHints",

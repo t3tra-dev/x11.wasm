@@ -4489,6 +4489,7 @@ XReparentWindow(
     BrowserLinkChildAtTop(resourcePtr, parent);
     (void)X11WasmJsReparentWindow(BrowserJsXId(window),
 	    BrowserJsXId(parent), x, y);
+    BrowserSyncWindowShapeTree(resourcePtr);
     if (BrowserWindowInheritsStyle(resourcePtr)) {
 	BrowserSyncWindowStyle(resourcePtr);
 	BrowserSyncInheritedChildStyles(resourcePtr);
@@ -4652,7 +4653,8 @@ XClearArea(
 	}
 	return Success;
     }
-    (void)X11WasmJsClearArea(BrowserJsXId(window), clearX, clearY, clearWidth,
+    BrowserApplyGCClip(NULL, window);
+    (void)X11WasmJsClearCopyArea(BrowserJsXId(window), clearX, clearY, clearWidth,
 	    clearHeight);
     if (exposures) {
 	(void)BrowserQueueExpose(resourcePtr, clearX, clearY, clearWidth,

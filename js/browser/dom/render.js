@@ -1354,6 +1354,10 @@ syncTransientStacking() {
       resource.element.style.borderColor =
         resource.borderColor || "transparent";
       const borderImage = this.borderImageSource(resource.borderPixmap);
+      if (resource.shapeClip) {
+        resource.element.style.setProperty("--x11-border-color", resource.borderColor || "transparent");
+        resource.element.style.setProperty("--x11-border-image", borderImage || "none");
+      }
       resource.element.style.borderImageSource = borderImage || "";
       resource.element.style.borderImageSlice = borderImage ? "1" : "";
       resource.element.style.borderImageRepeat = borderImage ? "repeat" : "";
