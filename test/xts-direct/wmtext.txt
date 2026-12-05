@@ -1,5 +1,5 @@
 # Xlib14 uses the suite C locale and its two XT_FONTSET BDF fonts.
-# The remaining purposes use the AVS/R5 harness or explicitly return TET_UNTESTED.
+# XSetICFocus and XUnsetICFocus call variadic XGetICValues without its terminating NULL.
 Xlib14/XBaseFontNameListOfFontSet 1
 Xlib14/XCloseIM 1
 Xlib14/XContextDependentDrawing 1
@@ -24,21 +24,30 @@ Xlib14/XmbDrawImageString 1
 Xlib14/XmbDrawString 1
 Xlib14/XmbDrawText 1
 Xlib14/XmbLookupString 1
+Xlib14/XmbResetIC 1
+Xlib14/XmbSetWMProperties 1 2
 Xlib14/XmbTextEscapement 1
 Xlib14/XmbTextExtents 1
+Xlib14/XmbTextListToTextProperty 1
 Xlib14/XmbTextPerCharExtents 1
+Xlib14/XmbTextPropertyToTextList 1
 Xlib14/XwcDrawImageString 1
 Xlib14/XwcDrawString 1
 Xlib14/XwcDrawText 1
+Xlib14/XwcFreeStringList 1
 Xlib14/XwcLookupString 1
+Xlib14/XwcResetIC 1
 Xlib14/XwcTextEscapement 1
 Xlib14/XwcTextExtents 1
+Xlib14/XwcTextListToTextProperty 1
 Xlib14/XwcTextPerCharExtents 1
+Xlib14/XwcTextPropertyToTextList 1
 Xlib15/XAllocClassHint 1
 Xlib15/XAllocIconSize 1
 Xlib15/XAllocSizeHints 1
 Xlib15/XAllocStandardColormap 1
 Xlib15/XAllocWMHints 1
+Xlib15/XDefaultString 1
 Xlib15/XFetchName 1 2 3
 Xlib15/XFreeStringList 1
 # TP 2 supplies the address of a pointer for a longer 16-bit property payload.
