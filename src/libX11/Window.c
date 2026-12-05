@@ -371,6 +371,12 @@ void
 BrowserApplyGCStyle(
     GC gc)
 {
+    BrowserApplyGCStyleAt(gc, 0, 0);
+}
+
+void
+BrowserApplyGCStyleAt(GC gc, int offsetX, int offsetY)
+{
     const unsigned char *dashPattern = NULL;
     int dashCount = 0;
     X11WasmResource *fontPtr = NULL;
@@ -403,7 +409,7 @@ BrowserApplyGCStyle(
 	    dashPattern, dashCount, gc->fill_style,
             state->stipple ? BrowserJsXId(state->stipple->id) : None,
             state->tile ? BrowserJsXId(state->tile->id) : None,
-            tileOriginX, tileOriginY, gc->background, fontPixelSize,
+            tileOriginX + offsetX, tileOriginY + offsetY, gc->background, fontPixelSize,
             fontFamily, gc->plane_mask);
 }
 
