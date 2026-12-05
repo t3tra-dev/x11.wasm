@@ -236,6 +236,8 @@ typedef struct BrowserSavedWindow {
 typedef struct BrowserClient {
     Display *display;
     unsigned long id;
+    struct X11WasmWire *wire;
+    XID requestedId;
     int closeMode;
     int closing;
     BrowserSavedWindow *saveSet;
@@ -260,6 +262,7 @@ typedef struct BrowserSubscription {
 extern BrowserClient x11wasm_primaryClient;
 BrowserClient *BrowserClientForDisplay(Display *display);
 BrowserClient *BrowserClientForId(unsigned long id);
+Display *BrowserOpenAdditionalConnection(void);
 Display *BrowserOpenConnection(const char *name);
 void BrowserSaveWindow(BrowserClient *client, Window window, int insert);
 int BrowserIsLastConnection(BrowserClient *client);
@@ -284,6 +287,7 @@ typedef struct X11WasmCompositionPayload {
 } X11WasmCompositionPayload;
 
 typedef struct X11WasmAtomName {
+    size_t length;
     Atom atom;
     char *name;
     struct X11WasmAtomName *nextPtr;
@@ -1408,6 +1412,9 @@ int BrowserWindowMaskQueuedEvent(
     Display *display,
     XEvent *eventPtr,
     XPointer arg);
+Atom BrowserInternAtomBytes(Display *, const char *, size_t, Bool);
+const char *BrowserAtomNameBytes(Display *, Atom, size_t *);
+Status BrowserSendEvent(Display *, Window, Bool, long, XEvent *, Bool);
 Atom BrowserPredefinedAtom(
     const char *name);
 const char *BrowserPredefinedAtomName(
@@ -1942,6 +1949,7 @@ void BrowserSyncSelectionOwner(
     Window owner,
     Time time);
 void BrowserSyncServerGrabState(void);
+void WireServiceConnections(void);
 void BrowserSyncSynchronizeState(
     Display *display);
 void BrowserSyncTransientStacking(void);

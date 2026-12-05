@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "WireInt.h"
 
 char *
 BrowserDupString(
@@ -239,6 +239,11 @@ BrowserReportXError(
     if (display == NULL) {
 	display = &x11wasm_browserDisplay.display;
     }
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (client && client->wire) {
+        WireError(client->wire, errorCode, resourceId);
+        return 0;
+    }
     handler = (x11wasm_errorHandler != NULL) ? x11wasm_errorHandler : BrowserDefaultErrorHandler;
     memset(&event, 0, sizeof(event));
     event.display = display;
@@ -381,7 +386,9 @@ BrowserDrawableResourceOrError(
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))
 	    || ((resourcePtr->type == X11_WASM_RESOURCE_WINDOW)
-		    && (resourcePtr->c_class == InputOnly))) {
+		    && (resourcePtr->c_class == InputOnly)
+                    && requestCode != X11_WASM_XREQ_GET_GEOMETRY
+                    && requestCode != X11_WASM_XREQ_CREATE_PIXMAP)) {
 	(void)BrowserReportXError(display, BadDrawable, (XID)drawable,
 		requestCode, 0);
 	return NULL;

@@ -14,6 +14,14 @@
   const X11WasmMergeInto = mergeInto;
 
   X11WasmMergeInto(X11WasmLibraryManager.library, {
+  // Install the Promise on the server module so multiple independent Wasm
+  // clients can sleep without suspending the server's own Wasm stack.
+  $X11WasmEventSignal__postset: `Module['x11WasmWaitForWire'] = function (wire) {
+    if (Module['_X11WasmWirePending'](wire) || Module['_X11WasmWireClosed'](wire))
+      return Promise.resolve();
+    var id = Module['_X11WasmWireClientId'](wire);
+    return new Promise(resolve => (X11WasmEventSignal.waiters[id] ||= []).push(resolve));
+  };`,
   $X11WasmEventSignal: { waiters: {}, notifyPending: false },
 
   X11WasmJsWaitForEvent__deps: ["$X11WasmEventSignal"],

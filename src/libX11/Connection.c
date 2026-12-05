@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "WireInt.h"
 
 typedef struct {
     BrowserClient client;
@@ -49,6 +49,13 @@ BrowserOpenConnection(const char *name)
         primary->request = 0;
         return primary;
     }
+    return BrowserOpenAdditionalConnection();
+}
+
+Display *
+BrowserOpenAdditionalConnection(void)
+{
+    Display *primary = x11wasm_primaryClient.display;
     BrowserOpenedDisplay *opened = calloc(1, sizeof(*opened));
     if (!opened) return NULL;
     BrowserClient *client = &opened->client;
@@ -179,7 +186,8 @@ BrowserEnqueue(BrowserClient *client, const XEvent *event, int internal, int pre
     }
     client->queue[index].event = *event;
     client->queue[index].event.xany.display = client->display;
-    if (!prepend) client->queue[index].event.xany.serial = LastKnownRequestProcessed(client->display);
+    if (!prepend) client->queue[index].event.xany.serial = client->wire
+            ? client->wire->sequence : LastKnownRequestProcessed(client->display);
     client->queue[index].requestorId = 0;
     client->queue[index].internal = internal;
     client->display->qlen++;
@@ -258,6 +266,7 @@ void
 BrowserCloseConnection(BrowserClient *client)
 {
     Display *display = client->display;
+    if (client->wire) client->wire->display = NULL;
     client->screenSaverMask = 0;
     if (client->saverSuspensions) {
         x11wasm_browserDisplay.screenSaverSuspendCount -= client->saverSuspensions - 1;
@@ -306,4 +315,5 @@ BrowserCloseConnection(BrowserClient *client)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserSyncKeyboardGrabState();
+    WireServiceConnections();
 }

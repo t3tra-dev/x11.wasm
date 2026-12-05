@@ -1343,8 +1343,14 @@ XID
 X11WasmAllocXId(
     Display *display)
 {
-    (void)display;
     BrowserInitDisplay();
+    BrowserClient *c = BrowserClientForDisplay(display);
+    if (c && c->requestedId) {
+        XID id = c->requestedId;
+        c->requestedId = 0;
+        return id;
+    }
+    if (x11wasm_browserDisplay.nextXId >= 0x10000000u) return None;
     return x11wasm_browserDisplay.nextXId++;
 }
 

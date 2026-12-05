@@ -603,6 +603,13 @@ XSendEvent(
     long mask,
     XEvent *event)
 {
+    return BrowserSendEvent(display, window, propagate, mask, event, False);
+}
+
+Status
+BrowserSendEvent(Display *display, Window window, Bool propagate, long mask,
+        XEvent *event, Bool preserveWindow)
+{
     XEvent copy;
     Window target;
     X11WasmResource *resourcePtr;
@@ -623,6 +630,12 @@ XSendEvent(
 	    X11_WASM_XREQ_SEND_EVENT)) {
 	return False;
     }
+    /* The built-in window manager handles root EWMH messages independently
+     * of the event masks selected by application connections. */
+    Bool wmState = event->type == ClientMessage
+            && event->xclient.message_type == BrowserNetWmStateAtom();
+    Bool toManager = wmState && window == x11wasm_browserDisplay.rootWindow
+            && (mask & (SubstructureRedirectMask | SubstructureNotifyMask));
     if ((window != PointerWindow) && (window != InputFocus)) {
 	resourcePtr = BrowserWindowResourceOrError(&display, window,
 		X11_WASM_XREQ_SEND_EVENT);
@@ -637,18 +650,17 @@ XSendEvent(
 	}
 	target = BrowserSendEventTarget(window, propagate, &mask);
     }
-    if (target == None) {
-	return False;
+    if (wmState && (toManager || target != None)) {
+        BrowserApplyNetWmStateClientMessage(&event->xclient);
     }
-    if ((event->type == ClientMessage)
-	    && (event->xclient.message_type == BrowserNetWmStateAtom())) {
-	BrowserApplyNetWmStateClientMessage(&event->xclient);
+    if (target == None) {
+        return toManager;
     }
     copy = *event;
-    copy.xany.window = target;
+    if (!preserveWindow) copy.xany.window = target;
     copy.xany.display = display;
     copy.xany.send_event = True;
-    return BrowserDeliverEvent(&copy, target, mask, 0) ? True : False;
+    return BrowserDeliverEvent(&copy, target, mask, 0) || toManager;
 }
 Bool
 XFilterEvent(
@@ -2997,6 +3009,7 @@ BrowserChangeSaveSet(
         return Success;
     }
     BrowserSaveWindow(client, window, mode == SetModeInsert);
+    WireServiceConnections();
     return XNoOp(display);
 }
 

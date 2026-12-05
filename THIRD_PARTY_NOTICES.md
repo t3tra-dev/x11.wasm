@@ -6,6 +6,13 @@ retain their own copyright notices and license terms. The root MIT license
 does not replace those terms. Paths in this document refer to the source
 repository.
 
+## X11 wire format
+
+`include/X11/Xmd.h`, `Xproto.h`, and `Xprotostr.h` are from X.Org xorgproto
+2026.1. The original copyright and permission notices are in the headers and
+in `LICENSES/X11.txt`.
+
+
 ## X11 Public Headers
 
 The public headers under `include/X11/` include X11 material also distributed
@@ -54,6 +61,14 @@ represented as original MIT-licensed project data.
 Lucide's ISC license and the Feather-derived icons' MIT notice are reproduced
 verbatim in `LICENSES/Lucide.txt`. The icons are bundled locally; no CDN or
 runtime download is required.
+
+## Buffered client SDK
+
+The optional SDK builds X.Org libX11, libxcb, xcb-proto, xorgproto and
+xtrans from the source archives pinned in `tools/build_protocol_client.py`.
+Their license notices are copied to `build/protocol-client/licenses/`.
+The core packet layouts follow the X11 protocol and the xcb-proto
+`xproto.xml` definitions.
 
 ## Redistribution
 

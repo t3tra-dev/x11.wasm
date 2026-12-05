@@ -27,8 +27,84 @@ union in `all_event_masks`. Select input explicitly on the root when needed.
 `XSync(dpy, True)` discards only that connection's queued events. Closing a
 connection releases its subscriptions and applies its resource close-down mode.
 
-These connections use direct in-process Xlib calls. Wire requests, buffered
-replies and pollable connection file descriptors are outside this model.
+## Buffered Xlib and XCB clients
+
+Build the X11 server and the upstream client libraries with `make protocol-sdk`.
+The first build downloads checksum-pinned X.Org sources. It needs Emscripten,
+Ninja, Make, a host C compiler, pkg-config and Python 3 with XML support.
+Set `PYTHON` to select the interpreter. The server handles the 120 X11 core
+request opcodes in both byte orders. Its setup advertises one screen, depths
+1 and 24, a maximum request length of 65,535 words and no wire extensions.
+
+Compile the application against the SDK headers and use the archive paths
+explicitly. Emscripten treats `-lX11` as a system library flag.
+
+```sh
+sdk=build/protocol-client
+emcc app.c -I"$sdk/include" "$sdk/lib/libX11.a" "$sdk/lib/libxcb.a" \
+  --js-library src/protocol-client/device.js -sASYNCIFY -sMODULARIZE \
+  -sEXPORT_NAME=createApp -o build/browser/app.js
+```
+
+Load `x11-server.js` and `app.js` on the same page, then instantiate them.
+
+```js
+const server = await createX11Server();
+const app = await createApp({ x11WasmServer: server });
+```
+
+Each `XOpenDisplay(":0")` or `xcb_connect(":0", NULL)` opens a separate local
+descriptor. Xlib and XCB own their request buffers. `XFlush` submits queued
+requests and `XSync` waits until the server has processed them. Blocking reads
+yield to the browser through Asyncify. Multiple application modules can share
+the same server object.
+
+For a byte-stream client, use `server.openX11Connection()` or the C functions
+in `include/X11Wasm/Wire.h`. Start with the X11 connection prefix. A write may
+contain part of a packet or several packets. Reads return available bytes,
+including replies, errors and events, in connection order.
+
+The existing `libx11wasm.a` and bundled headers provide the direct-call ABI
+used by embedded applications such as Tk. This ABI retains immediate request
+execution. Use the protocol SDK when client-side buffering or a pollable
+`ConnectionNumber` is required.
+
+## X Test Suite and coverage
+
+`make test` runs the browser regressions. `make test-protocol` also builds
+upstream Xlib/XCB and checks flush visibility and blocking event reads with
+independent Wasm clients.
+
+The XTS adapter runs unmodified native test binaries against the Wasm display in
+Chromium. Install the project's Playwright dependencies and Chromium, then build
+XTS on the host. `XTS_SRC` and `XTS_BUILD` below refer to its source and build
+directories. The Xproto harness parses a conventional host/display name, so use
+the adapter's ephemeral loopback TCP listener for that suite. The default
+transport for Xlib clients is a Unix socket in a private temporary directory.
+
+```sh
+ninja -f ninja/wire-coverage.ninja
+mkdir -p build/xts
+node tools/xts-display.cjs --tcp --profile build/xts/server.profraw \
+  python3 tools/xts-results.py --config "$XTS_SRC/xts5/tetexec.cfg.in" \
+  --output build/xts "$XTS_BUILD/xts5/Xproto" \
+  "$XTS_BUILD/xts5/Xlib12/XFlush" "$XTS_BUILD/xts5/Xlib12/XSync" \
+  "$XTS_BUILD/xts5/Xlib12/XEventsQueued" "$XTS_BUILD/xts5/Xlib12/XPending"
+llvm-profdata merge -sparse build/xts/server.profraw -o build/xts/server.profdata
+llvm-cov report build/wire-coverage/x11-server.wasm \
+  -instr-profile=build/xts/server.profdata src/libX11/Wire*.c
+```
+
+`results.json` records each TET test purpose and preserves `UNTESTED`,
+`UNSUPPORTED` and `NOTINUSE`. Each executable has its own journal and
+stdout log. Use the LLVM tools matching the Emscripten compiler. For an
+uninstrumented run, build `wire-server` and omit `--profile`.
+
+With XTS revision `6cf94400`, all 122 Xproto executables and the six
+Xlib executables for XFlush, XSync, XPending, XEventsQueued, XCreatePixmap
+and XGetGeometry produced 289 PASS, 122 UNTESTED, 2 UNSUPPORTED and
+1 NOTINUSE. LLVM recorded 1,522 of 1,882 lines (80.87%) and 828 of 1,456
+branches (56.87%) in the seven `src/libX11/Wire*.c` files during this run.
 
 ## Waiting for X events
 

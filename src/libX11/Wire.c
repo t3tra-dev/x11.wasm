@@ -1,0 +1,363 @@
+#include "WireInt.h"
+
+#define WIRE_ID_MASK 0x000fffffu
+#define WIRE_FIRST_BASE 0x10000000u
+#define WIRE_LAST_BASE 0x1ff00000u
+
+static X11WasmWire *connections;
+static int servicing;
+
+uint16_t WireU16(const X11WasmWire *w, const unsigned char *p)
+{
+    return w->msb ? ((unsigned)p[0] << 8) | p[1] : ((unsigned)p[1] << 8) | p[0];
+}
+
+uint32_t WireU32(const X11WasmWire *w, const unsigned char *p)
+{
+    unsigned hi = WireU16(w, p + (w->msb ? 0 : 2));
+    return (uint32_t)hi << 16 | WireU16(w, p + (w->msb ? 2 : 0));
+}
+
+void WirePut16(const X11WasmWire *w, unsigned char *p, uint16_t n)
+{
+    p[w->msb ? 0 : 1] = n >> 8;
+    p[w->msb ? 1 : 0] = n;
+}
+
+void WirePut32(const X11WasmWire *w, unsigned char *p, uint32_t n)
+{
+    WirePut16(w, p + (w->msb ? 0 : 2), n >> 16);
+    WirePut16(w, p + (w->msb ? 2 : 0), n);
+}
+
+static unsigned char *Reserve(WireBuffer *b, size_t n)
+{
+    size_t used = b->end - b->start;
+    if (n > SIZE_MAX - used)
+        return NULL;
+    if (n > b->capacity - b->end) {
+        if (b->start) {
+            memmove(b->data, b->data + b->start, used);
+            b->start = 0;
+            b->end = used;
+        }
+        if (used + n > b->capacity) {
+            size_t cap = b->capacity ? b->capacity : 256;
+            while (cap < used + n && cap <= SIZE_MAX / 2)
+                cap *= 2;
+            if (cap < used + n)
+                cap = used + n;
+            unsigned char *data = realloc(b->data, cap);
+            if (!data)
+                return NULL;
+            b->data = data;
+            b->capacity = cap;
+        }
+    }
+    unsigned char *p = b->data + b->end;
+    b->end += n;
+    return p;
+}
+
+int WireAppend(WireBuffer *b, const void *data, size_t n)
+{
+    if (!n)
+        return 1;
+    unsigned char *p = Reserve(b, n);
+    if (!p)
+        return 0;
+    memcpy(p, data, n);
+    return 1;
+}
+
+unsigned char *WirePacket(X11WasmWire *w, size_t n)
+{
+    unsigned char *p = Reserve(&w->output, n);
+    if (!p)
+        w->failed = 1;
+    else
+        memset(p, 0, n);
+    X11WasmJsNotifyEvent(w->clientId, 0);
+    return p;
+}
+
+unsigned char *WireReply(X11WasmWire *w, size_t extra)
+{
+    if (w->requestError || w->failed || extra > SIZE_MAX - 35)
+        return NULL;
+    WireDrainEvents(w);
+    extra = (extra + 3) & ~(size_t)3;
+    unsigned char *p = WirePacket(w, 32 + extra);
+    if (p) {
+        p[0] = X_Reply;
+        WirePut16(w, p + 2, w->sequence);
+        WirePut32(w, p + 4, extra / 4);
+    }
+    return p;
+}
+
+void WireError(X11WasmWire *w, int code, uint32_t value)
+{
+    if (w->requestError || w->failed)
+        return;
+    w->requestError = 1;
+    WireDrainEvents(w);
+    unsigned char *p = WirePacket(w, 32);
+    if (p) {
+        p[1] = code;
+        WirePut16(w, p + 2, w->sequence);
+        WirePut32(w, p + 4, value);
+        p[10] = w->opcode;
+    }
+}
+
+static int BaseInUse(uint32_t base)
+{
+    for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
+        if (c->wire && c->wire->base == base)
+            return 1;
+    }
+    for (X11WasmResource *r = x11wasm_browserDisplay.resourceList; r; r = r->nextPtr) {
+        if ((r->id & ~WIRE_ID_MASK) == base)
+            return 1;
+    }
+    for (X11WasmTrackedGC *gc = x11wasm_gcList; gc; gc = gc->nextPtr) {
+        if ((gc->gcontext & ~WIRE_ID_MASK) == base)
+            return 1;
+    }
+    return 0;
+}
+
+int WireNewID(X11WasmWire *w, uint32_t id)
+{
+    if ((id & ~WIRE_ID_MASK) != w->base || X11WasmFindResource(id) ||
+        BrowserTrackedGCForGContext(id)) {
+        WireError(w, BadIDChoice, id);
+        return 0;
+    }
+    BrowserClientForDisplay(w->display)->requestedId = id;
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE X11WasmWire *X11WasmWireOpen(void)
+{
+    X11WasmWire *w = calloc(1, sizeof(*w));
+    if (!w)
+        return NULL;
+    BrowserInitDisplay();
+    uint32_t base = WIRE_FIRST_BASE;
+    while (base <= WIRE_LAST_BASE && BaseInUse(base))
+        base += WIRE_ID_MASK + 1;
+    if (base <= WIRE_LAST_BASE)
+        w->display = BrowserOpenAdditionalConnection();
+    if (!w->display) {
+        free(w);
+        return NULL;
+    }
+    w->base = base;
+    BrowserClient *client = BrowserClientForDisplay(w->display);
+    client->wire = w;
+    w->clientId = client->id;
+    w->next = connections;
+    connections = w;
+    return w;
+}
+
+static void Setup(X11WasmWire *w, const unsigned char *request)
+{
+    if (WireU16(w, request + 2) != 11 || WireU16(w, request + 6) || WireU16(w, request + 8)) {
+        const char reason[] = "Expected X11 with local authentication";
+        size_t len = sizeof(reason) - 1, units = (len + 3) / 4;
+        unsigned char *p = WirePacket(w, 8 + units * 4);
+        if (p) {
+            p[1] = len;
+            WirePut16(w, p + 2, 11);
+            WirePut16(w, p + 6, units);
+            memcpy(p + 8, reason, len);
+        }
+        w->failed = 1;
+        return;
+    }
+    /* Fixed setup, vendor, two pixmap formats, screen, two depths and a visual. */
+    Display *d = w->display;
+    Screen *s = DefaultScreenOfDisplay(d);
+    unsigned char *p = WirePacket(w, 144);
+    if (!p)
+        return;
+    p[0] = 1;
+    WirePut16(w, p + 2, 11);
+    WirePut16(w, p + 6, 34);
+    WirePut32(w, p + 8, VendorRelease(d));
+    WirePut32(w, p + 12, w->base);
+    WirePut32(w, p + 16, WIRE_ID_MASK);
+    WirePut32(w, p + 20, d->motion_buffer);
+    WirePut16(w, p + 24, 8);
+    WirePut16(w, p + 26, 65535);
+    p[28] = 1;
+    p[29] = 2;
+    p[30] = d->byte_order;
+    p[31] = d->bitmap_bit_order;
+    p[32] = d->bitmap_unit;
+    p[33] = d->bitmap_pad;
+    p[34] = d->min_keycode;
+    p[35] = d->max_keycode;
+    memcpy(p + 40, "x11.wasm", 8);
+    for (int i = 0; i < 2; i++) {
+        p[48 + i * 8] = d->pixmap_format[i].depth;
+        p[49 + i * 8] = d->pixmap_format[i].bits_per_pixel;
+        p[50 + i * 8] = d->pixmap_format[i].scanline_pad;
+    }
+    p += 64;
+    WirePut32(w, p, s->root);
+    WirePut32(w, p + 4, s->cmap);
+    WirePut32(w, p + 8, s->white_pixel);
+    WirePut32(w, p + 12, s->black_pixel);
+    WirePut32(w, p + 16, x11wasm_browserDisplay.rootResource.atts.event_mask);
+    WirePut16(w, p + 20, s->width);
+    WirePut16(w, p + 22, s->height);
+    WirePut16(w, p + 24, s->mwidth);
+    WirePut16(w, p + 26, s->mheight);
+    WirePut16(w, p + 28, s->min_maps);
+    WirePut16(w, p + 30, s->max_maps);
+    WirePut32(w, p + 32, s->root_visual->visualid);
+    p[36] = s->backing_store;
+    p[37] = s->save_unders;
+    p[38] = p[40] = s->root_depth;
+    p[39] = 2;
+    WirePut16(w, p + 42, 1);
+    WirePut32(w, p + 48, s->root_visual->visualid);
+    p[52] = s->root_visual->c_class;
+    p[53] = s->root_visual->bits_per_rgb;
+    WirePut16(w, p + 54, s->root_visual->map_entries);
+    WirePut32(w, p + 56, s->root_visual->red_mask);
+    WirePut32(w, p + 60, s->root_visual->green_mask);
+    WirePut32(w, p + 64, s->root_visual->blue_mask);
+    p[72] = 1; /* Pixmap-only depth, with zero visuals. */
+    w->ready = 1;
+}
+
+static size_t FrameSize(X11WasmWire *w)
+{
+    unsigned char *p = w->input.data + w->input.start;
+    size_t n = w->input.end - w->input.start;
+    if (!w->ready) {
+        if (n < 12)
+            return 12;
+        if (p[0] != 'l' && p[0] != 'B') {
+            w->failed = 1;
+            return 0;
+        }
+        w->msb = p[0] == 'B';
+        return 12 + ((WireU16(w, p + 6) + 3u) & ~3u) + ((WireU16(w, p + 8) + 3u) & ~3u);
+    }
+    if (n < 4)
+        return 4;
+    size_t length = (size_t)WireU16(w, p + 2) * 4;
+    return length ? length : 4;
+}
+
+/* A grab suspends other clients' requests. Keep incomplete and deferred
+ * frames on their original connection until the grab is released. */
+static int ServiceClient(X11WasmWire *w)
+{
+    int processed = 0;
+    while (w->display && !w->failed && w->input.start < w->input.end) {
+        Display *owner = x11wasm_browserDisplay.serverGrabClient;
+        if (owner && owner != w->display)
+            break;
+        size_t frame = FrameSize(w);
+        if (!frame || frame > w->input.end - w->input.start)
+            break;
+        unsigned char *request = w->input.data + w->input.start;
+        if (!w->ready) {
+            Setup(w, request);
+        } else {
+            WireDrainEvents(w);
+            w->sequence++;
+            w->opcode = request[0];
+            w->requestError = 0;
+            if (!WireU16(w, request + 2))
+                WireError(w, BadLength, 0);
+            else
+                WireDispatch(w, request, frame);
+            if (w->display)
+                BrowserClientForDisplay(w->display)->requestedId = 0;
+        }
+        w->input.start += frame;
+        processed = 1;
+    }
+    if (w->input.start == w->input.end)
+        w->input.start = w->input.end = 0;
+    return processed;
+}
+
+void WireServiceConnections(void)
+{
+    if (servicing)
+        return;
+    servicing = 1;
+    int progressed;
+    do {
+        progressed = 0;
+        for (X11WasmWire *w = connections; w; w = w->next)
+            progressed |= ServiceClient(w);
+    } while (progressed);
+    servicing = 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int X11WasmWireWrite(X11WasmWire *w, const void *data, size_t length)
+{
+    if (!w || !w->display || w->failed || (!data && length))
+        return 0;
+    if (!WireAppend(&w->input, data, length)) {
+        w->failed = 1;
+        return 0;
+    }
+    WireServiceConnections();
+    /* A rejected setup is also a successful write: read its failure reply. */
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int X11WasmWireClosed(const X11WasmWire *w)
+{
+    return !w || !w->display || w->failed;
+}
+
+EMSCRIPTEN_KEEPALIVE unsigned long X11WasmWireClientId(const X11WasmWire *w) { return w->clientId; }
+
+EMSCRIPTEN_KEEPALIVE size_t X11WasmWirePending(const X11WasmWire *wire)
+{
+    if (!wire)
+        return 0;
+    WireDrainEvents((X11WasmWire *)wire);
+    return wire->output.end - wire->output.start;
+}
+
+EMSCRIPTEN_KEEPALIVE size_t X11WasmWireRead(X11WasmWire *w, void *data, size_t size)
+{
+    size_t n = X11WasmWirePending(w);
+    if (n > size)
+        n = size;
+    if (!n || !data)
+        return 0;
+    memcpy(data, w->output.data + w->output.start, n);
+    w->output.start += n;
+    if (w->output.start == w->output.end)
+        w->output.start = w->output.end = 0;
+    return n;
+}
+
+EMSCRIPTEN_KEEPALIVE void X11WasmWireClose(X11WasmWire *w)
+{
+    if (!w)
+        return;
+    X11WasmWire **link = &connections;
+    while (*link != w)
+        link = &(*link)->next;
+    *link = w->next;
+    if (w->display)
+        XCloseDisplay(w->display);
+    free(w->input.data);
+    free(w->output.data);
+    free(w);
+}

@@ -10,6 +10,13 @@ from pathlib import Path
 
 XLIB_SOURCES = [
     "Alloc.c",
+    "Wire.c",
+    "WireEvents.c",
+    "WireDispatch.c",
+    "WireControl.c",
+    "WireColors.c",
+    "WireFonts.c",
+    "WireGraphics.c",
     "Connection.c",
     "XlibInt.c",
     "StrKeysym.c",

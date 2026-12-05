@@ -1,0 +1,6 @@
+rule x11wasm_wire_server
+  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc --no-entry $x11wasm_lib --js-library $x11wasm_js_library --pre-js $x11wasm_js_pre --post-js src/protocol-server/stream.js $x11wasm_server_flags -sMODULARIZE -sEXPORT_NAME=createX11Server -sALLOW_MEMORY_GROWTH -sEXPORTED_FUNCTIONS=_malloc,_free,_X11WasmWireOpen,_X11WasmWireClose,_X11WasmWireRead,_X11WasmWireWrite,_X11WasmWirePending,_X11WasmWireClosed,_X11WasmWireClientId -o $x11wasm_browser_dist/x11-server.js
+  description = link browser X11 wire server
+
+build $x11wasm_browser_dist/x11-server.js $x11wasm_browser_dist/x11-server.wasm: x11wasm_wire_server $x11wasm_lib $x11wasm_js_library $x11wasm_js_pre src/protocol-server/stream.js $x11wasm_server_extra_deps
+build wire-server: phony $x11wasm_browser_dist/x11-server.js

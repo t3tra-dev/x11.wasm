@@ -1434,6 +1434,13 @@ XInternAtom(
     _Xconst char *name,
     Bool onlyIfExists)
 {
+    return BrowserInternAtomBytes(display, name, name ? strlen(name) : 0, onlyIfExists);
+}
+
+/* name has a trailing NUL for Xlib callers and can contain embedded NULs. */
+Atom
+BrowserInternAtomBytes(Display *display, const char *name, size_t length, Bool onlyIfExists)
+{
     X11WasmAtomName *atomPtr;
     Atom predefined;
 
@@ -1447,12 +1454,12 @@ XInternAtom(
     if (name == NULL) {
 	return None;
     }
-    predefined = BrowserPredefinedAtom(name);
+    predefined = strlen(name) == length ? BrowserPredefinedAtom(name) : None;
     if (predefined != None) {
 	return predefined;
     }
     for (atomPtr = x11wasm_atomList; atomPtr != NULL; atomPtr = atomPtr->nextPtr) {
-	if (strcmp(atomPtr->name, name) == 0) {
+	if (atomPtr->length == length && memcmp(atomPtr->name, name, length) == 0) {
 	    return atomPtr->atom;
 	}
     }
@@ -1461,7 +1468,9 @@ XInternAtom(
     }
     atomPtr = (X11WasmAtomName *)ckalloc(sizeof(X11WasmAtomName));
     atomPtr->atom = ++x11wasm_nextAtom;
-    atomPtr->name = BrowserDupString(name);
+    atomPtr->length = length;
+    atomPtr->name = ckalloc(length + 1);
+    memcpy(atomPtr->name, name, length);
     atomPtr->nextPtr = x11wasm_atomList;
     x11wasm_atomList = atomPtr;
     return atomPtr->atom;
@@ -1516,16 +1525,29 @@ XGetAtomName(
     Display *display,
     Atom atom)
 {
+    size_t length;
+    const char *source = BrowserAtomNameBytes(display, atom, &length);
+    if (!source) return NULL;
+    char *copy = ckalloc(length + 1);
+    memcpy(copy, source, length + 1);
+    return copy;
+}
+
+const char *
+BrowserAtomNameBytes(Display *display, Atom atom, size_t *length)
+{
     X11WasmAtomName *atomPtr;
     const char *predefined;
 
     predefined = BrowserPredefinedAtomName(atom);
     if (predefined != NULL) {
-	return BrowserDupString(predefined);
+	*length = strlen(predefined);
+        return predefined;
     }
     for (atomPtr = x11wasm_atomList; atomPtr != NULL; atomPtr = atomPtr->nextPtr) {
 	if (atomPtr->atom == atom) {
-	    return BrowserDupString(atomPtr->name);
+	    *length = atomPtr->length;
+            return atomPtr->name;
 	}
     }
     if (display == NULL) {
