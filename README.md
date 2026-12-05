@@ -88,6 +88,9 @@ independent Wasm clients.
 The XTS adapter runs unmodified native test binaries against the Wasm display in
 Chromium. Build XTS on the host and use the LLVM tools matching the Emscripten
 compiler. Set `XTS_SRC` and `XTS_BUILD` to the XTS source and build directories.
+CI links the native tests to libX11 built with `--disable-loadable-xcursor`.
+This keeps the first depth-1 pixmap creation buffered as XSync purpose 2
+expects. Loading Xcursor can flush that request while probing for RENDER.
 
 ```sh
 make test-xts XTS_SRC="$XTS_SRC" XTS_BUILD="$XTS_BUILD"

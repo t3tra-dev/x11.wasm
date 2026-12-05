@@ -46,12 +46,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y meson xfonts-utils x11-utils x11-xserver-utils \
             libx11-dev libxext-dev libxi-dev libxt-dev libxtst-dev libxau-dev \
-            xtrans-dev libxmu-dev libxaw7-dev
+            xtrans-dev libxmu-dev libxaw7-dev libxcb1-dev
+          # XSync TP 2 needs CreatePixmap to stay buffered. The optional
+          # Xcursor hook queries RENDER on the first depth-1 pixmap.
+          curl -fsSL --retry 3 https://www.x.org/releases/individual/lib/libX11-1.8.14.tar.xz -o "$RUNNER_TEMP/libX11.tar.xz"
+          echo "bbc78c46217174655c2b32b138ad119f3ac15f50808b4d0b3a2677a4b1afc950  $RUNNER_TEMP/libX11.tar.xz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/libX11.tar.xz" -C "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP/libX11-1.8.14" && ./configure --prefix="$RUNNER_TEMP/xts-xlib" \
+            --disable-loadable-xcursor --disable-static --disable-specs && make -j"$(nproc)" && make install)
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/xts-xlib/lib/pkgconfig"
+          export LDFLAGS="-Wl,-rpath,$RUNNER_TEMP/xts-xlib/lib"
           git init -q build/xts-src
           git -C build/xts-src fetch --depth=1 https://gitlab.freedesktop.org/xorg/test/xts.git "$XTS_REVISION"
           git -C build/xts-src checkout --detach FETCH_HEAD
           meson setup build/xts-host build/xts-src -Dmanpages=disabled
           xvfb-run -a ninja -C build/xts-host
+          ldd build/xts-host/xts5/Xlib12/XSync | grep -F "$RUNNER_TEMP/xts-xlib/lib/libX11.so"
 
       - name: Run XTS against the Wasm display and record wire coverage
         if: matrix.suite == 'XTS'

@@ -1039,42 +1039,6 @@ BrowserAllowEventsTimeIsValid(
 	    || BrowserRequestTimeIsValid(time, x11wasm_browserDisplay.keyboardGrabTime));
 }
 
-static X11WasmPassiveButtonGrab *
-BrowserFindExactPassiveButtonGrab(
-    Window window,
-    unsigned int button,
-    unsigned int modifiers)
-{
-    X11WasmPassiveButtonGrab *grabPtr;
-
-    for (grabPtr = x11wasm_browserDisplay.passiveButtonGrabs; grabPtr != NULL;
-	    grabPtr = grabPtr->nextPtr) {
-	if ((grabPtr->window == window) && (grabPtr->button == button)
-		&& (grabPtr->modifiers == modifiers)) {
-	    return grabPtr;
-	}
-    }
-    return NULL;
-}
-
-static X11WasmPassiveKeyGrab *
-BrowserFindExactPassiveKeyGrab(
-    Window window,
-    int keycode,
-    unsigned int modifiers)
-{
-    X11WasmPassiveKeyGrab *grabPtr;
-
-    for (grabPtr = x11wasm_browserDisplay.passiveKeyGrabs; grabPtr != NULL;
-	    grabPtr = grabPtr->nextPtr) {
-	if ((grabPtr->window == window) && (grabPtr->keycode == keycode)
-		&& (grabPtr->modifiers == modifiers)) {
-	    return grabPtr;
-	}
-    }
-    return NULL;
-}
-
 static void
 BrowserInstallExactPassiveButtonGrab(
     Display *display,
@@ -1088,31 +1052,20 @@ BrowserInstallExactPassiveButtonGrab(
     Window confineTo,
     Cursor cursor)
 {
-    X11WasmPassiveButtonGrab *grabPtr =
-	    BrowserFindExactPassiveButtonGrab(window, button, modifiers);
-
-    if (grabPtr == NULL) {
-	grabPtr = (X11WasmPassiveButtonGrab *)ckalloc(sizeof(*grabPtr));
-	memset(grabPtr, 0, sizeof(*grabPtr));
-	grabPtr->window = window;
-	grabPtr->client = display;
-	grabPtr->button = button;
-	grabPtr->modifiers = modifiers;
-	grabPtr->nextPtr = x11wasm_browserDisplay.passiveButtonGrabs;
-	x11wasm_browserDisplay.passiveButtonGrabs = grabPtr;
-    }
+    X11WasmPassiveButtonGrab *grabPtr = (X11WasmPassiveButtonGrab *)ckalloc(sizeof(*grabPtr));
+    grabPtr->window = window;
+    grabPtr->client = display;
+    grabPtr->button = button;
+    grabPtr->modifiers = modifiers;
+    grabPtr->nextPtr = x11wasm_browserDisplay.passiveButtonGrabs;
+    x11wasm_browserDisplay.passiveButtonGrabs = grabPtr;
     grabPtr->ownerEvents = ownerEvents ? 1 : 0;
     grabPtr->eventMask = eventMask;
     grabPtr->pointerMode = pointerMode;
     grabPtr->keyboardMode = keyboardMode;
     grabPtr->confineTo = confineTo;
-    if (grabPtr->cursor != cursor) {
-	Cursor oldCursor = grabPtr->cursor;
-
-	BrowserRetainCursor(cursor);
-	grabPtr->cursor = cursor;
-	BrowserReleaseCursor(oldCursor);
-    }
+    BrowserRetainCursor(cursor);
+    grabPtr->cursor = cursor;
 }
 
 static void
@@ -1165,19 +1118,13 @@ BrowserInstallExactPassiveKeyGrab(
     int pointerMode,
     int keyboardMode)
 {
-    X11WasmPassiveKeyGrab *grabPtr =
-	    BrowserFindExactPassiveKeyGrab(window, keycode, modifiers);
-
-    if (grabPtr == NULL) {
-	grabPtr = (X11WasmPassiveKeyGrab *)ckalloc(sizeof(*grabPtr));
-	memset(grabPtr, 0, sizeof(*grabPtr));
-	grabPtr->window = window;
-	grabPtr->client = display;
-	grabPtr->keycode = keycode;
-	grabPtr->modifiers = modifiers;
-	grabPtr->nextPtr = x11wasm_browserDisplay.passiveKeyGrabs;
-	x11wasm_browserDisplay.passiveKeyGrabs = grabPtr;
-    }
+    X11WasmPassiveKeyGrab *grabPtr = (X11WasmPassiveKeyGrab *)ckalloc(sizeof(*grabPtr));
+    grabPtr->window = window;
+    grabPtr->client = display;
+    grabPtr->keycode = keycode;
+    grabPtr->modifiers = modifiers;
+    grabPtr->nextPtr = x11wasm_browserDisplay.passiveKeyGrabs;
+    x11wasm_browserDisplay.passiveKeyGrabs = grabPtr;
     grabPtr->ownerEvents = ownerEvents ? 1 : 0;
     grabPtr->pointerMode = pointerMode;
     grabPtr->keyboardMode = keyboardMode;
@@ -2045,6 +1992,7 @@ XGrabButton(
         }
     }
     if (BrowserClientForDisplay(display)) {
+	BrowserRemovePassiveButtonGrabs(display, grabWindow, button, modifiers);
 	BrowserInstallPassiveButtonGrab(display, grabWindow, button, modifiers,
 		ownerEvents, eventMask, pointerMode, keyboardMode, confineTo,
 		cursor);
@@ -2094,6 +2042,7 @@ XGrabKey(
         }
     }
     if (BrowserClientForDisplay(display)) {
+	BrowserRemovePassiveKeyGrabs(display, grabWindow, keycode, modifiers);
 	BrowserInstallPassiveKeyGrab(display, grabWindow, keycode, modifiers,
 		ownerEvents, pointerMode, keyboardMode);
     }
