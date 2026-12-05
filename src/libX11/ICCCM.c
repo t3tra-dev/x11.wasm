@@ -4426,7 +4426,9 @@ XReparentWindow(
 	return Success;
     }
     if (BrowserIsRoot(resourcePtr) || parentPtr->screen != resourcePtr->screen
-            || (resourcePtr->atts.background_pixmap == ParentRelative && parentPtr->depth != resourcePtr->depth)
+	    || (!resourcePtr->hasBackgroundPixel
+		    && resourcePtr->atts.background_pixmap == ParentRelative
+		    && resourcePtr->depth != parentPtr->depth)
 	    || BrowserWindowInTree(parent, window)) {
 	(void)BrowserBadMatchOrError(&display, (XID)window,
 		X11_WASM_XREQ_REPARENT_WINDOW);

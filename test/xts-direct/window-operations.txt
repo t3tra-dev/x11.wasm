@@ -14,8 +14,9 @@ Xlib4/XRaiseWindow 1 2 3 4
 Xlib4/XResizeWindow 1 2 3 4 5 6 7 8 9 10 11 12 13
 Xlib4/XRestackWindows 1 2 3 4 5 6
 Xlib4/XSetWindowBorder 1 2 3 4 5
-Xlib4/XSetWindowBorderPixmap 1 2 3 5 6 8 9
+Xlib4/XSetWindowBorderPixmap 1 2 3 5 6 7 8 9
 Xlib4/XSetWindowBorderWidth 1 3 4 5 6 7
-Xlib4/XSetWindowColormap 1 3 4
+Xlib4/XSetWindowColormap 1 2 3 4
 Xlib4/XUnmapSubwindows 1 2 3 4 5
 Xlib4/XUnmapWindow 1 2 3 4 5 6
+Xlib4/XVisualIDFromVisual 1

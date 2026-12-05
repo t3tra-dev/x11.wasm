@@ -409,7 +409,7 @@ for (const littleEndian of [true, false]) {
   });
 }
 
-test("an indexed wire window reports its visual and returns the original ZPixmap indices", async ({ page }) => {
+test("an indexed wire window preserves its visual and pixels and enforces reparent depth rules", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createX11Server } = await import(new URL("/index.js", location.href).href);
@@ -457,9 +457,20 @@ test("an indexed wire window reports its visual and returns the original ZPixmap
     send(72, 2, windowId, gc, 2 | (1 << 16), 0, 8 << 8, 0xf227); // PutImage ZPixmap
     send(73, 2, windowId, 0, 2 | (1 << 16), 0xffffffff); // GetImage
     const reply = read();
+
+    // ParentRelative restricts reparenting across depths until replaced by a solid background.
+    const child = base + 4;
+    send(1, 0, child, root, 0, 1 | (1 << 16), 1 << 16, 0, 1, 1);
+    send(7, 0, child, windowId, 0);
+    const rejected = read();
+    send(2, 0, child, 1 << 1, 0);
+    send(7, 0, child, windowId, 0);
+    send(15, 0, child); // QueryTree
+    const tree = read();
     client.close();
     return [reply.getUint8(0), reply.getUint8(1), reply.getUint32(8, true) === visual,
-            reply.getUint8(32), reply.getUint8(33)];
+            reply.getUint8(32), reply.getUint8(33), rejected.getUint8(1),
+            tree.getUint8(0) === 1 && tree.getUint32(12, true) === windowId];
   });
-  expect(result).toEqual([1, 8, true, 0x27, 0xf2]);
+  expect(result).toEqual([1, 8, true, 0x27, 0xf2, 8, true]);
 });
