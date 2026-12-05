@@ -213,7 +213,7 @@ const X11WasmExtensionInfo x11wasm_browserExtensions[] = {
 	0,
 	0
     },
-    { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0 },
+    { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0, True },
     {
 	ScreenSaverName,
 	X11_WASM_SCREENSAVER_MAJOR_OPCODE,

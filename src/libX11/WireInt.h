@@ -18,7 +18,7 @@ struct X11WasmWire {
     unsigned long sequence;
     uint32_t base;
     int ready, msb, failed, requestError;
-    unsigned char opcode;
+    unsigned char opcode, minor;
     int delayTimer;
     double resumeTime;
 };
