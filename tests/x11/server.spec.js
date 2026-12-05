@@ -1343,6 +1343,9 @@ test("X passive grabs activate on queued input", async ({ page }) => {
       shiftMask,
       311,
     );
+    const frozenKeyRelease = root.getAttribute("data-x11-wasm-keyboard-grab-active");
+    const asyncKeyboard = 3;
+    module._XAllowEvents(0, asyncKeyboard, 0);
     const afterKeyboardRelease = {
       active: root.getAttribute("data-x11-wasm-keyboard-grab-active"),
       rootWindow: root.getAttribute("data-x11-wasm-keyboard-grab-window"),
@@ -1357,6 +1360,7 @@ test("X passive grabs activate on queued input", async ({ page }) => {
 
     return {
       afterKeyboardPress,
+      frozenKeyRelease,
       afterKeyboardRelease,
       afterPointerPress,
       afterPointerRelease,
@@ -1406,6 +1410,7 @@ test("X passive grabs activate on queued input", async ({ page }) => {
       rootWindow: String(metadata.rootWindow),
       window: metadata.rootWindow,
     },
+    frozenKeyRelease: "1",
     afterKeyboardRelease: {
       active: "0",
       rootWindow: null,

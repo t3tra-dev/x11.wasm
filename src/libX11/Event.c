@@ -1563,9 +1563,11 @@ BrowserDeletePassiveGrabsForWindow(Window window)
 void
 BrowserForgetClientGrabs(Display *display)
 {
+    BrowserHoldInputProcessing();
     BrowserForgetPassiveGrabs(None, display);
     if (x11wasm_browserDisplay.pointerGrabClient == display) BrowserDeactivatePointerGrab();
     if (x11wasm_browserDisplay.keyboardGrabClient == display) BrowserDeactivateKeyboardGrab();
+    BrowserReleaseInputProcessing();
     if (x11wasm_browserDisplay.serverGrabClient == display) {
         x11wasm_browserDisplay.serverGrabDepth = 0;
         x11wasm_browserDisplay.serverGrabClient = NULL;

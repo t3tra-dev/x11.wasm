@@ -119,11 +119,8 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
     BrowserPhysicalPointerPosition(&px, &py);
     unsigned state = BrowserPhysicalInputState();
     if (type == KeyPress || type == KeyRelease) {
-        unsigned logical = x11wasm_browserDisplay.pointerState;
-        int wasDown = BrowserKeycodeIsDown(detail);
-        (void)BrowserQueueKeyEventFields(type, x11wasm_browserDisplay.pointerWindow,
-                detail, NoSymbol, logical, px, py, CurrentTime, 0);
-        BrowserApplyTestModifier(detail, type == KeyPress, wasDown);
+        (void)BrowserQueueTestKeyInput(type, x11wasm_browserDisplay.pointerWindow,
+                detail, px, py, CurrentTime);
     } else {
         if (type == MotionNotify) {
             px = ClampCoordinate(detail ? px + x : x, DisplayWidth(d, screen));
