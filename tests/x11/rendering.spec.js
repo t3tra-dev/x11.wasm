@@ -28,6 +28,53 @@ test("XClearArea clips Expose rectangles and suppresses empty or unrequested eve
   expect(result).toBe(1);
 });
 
+test("indexed windows present a shared border pixmap with their own colormaps", async ({ page }) => {
+  await page.setContent('<div id="root" style="width:64px;height:32px"></div>');
+  for (const source of X11_WASM_DOM_SOURCES) await page.addScriptTag({ path: source });
+  const samples = await page.evaluate(async () => {
+    const backend = /** @type {X11WasmBackend & {
+      init(width: number, height: number, root: number): number,
+      setWindowColormap(id: number, map: number, palette: Int32Array): number
+    }} */ (X11WasmDOM.createBackend({ root: "#root" }));
+    backend.init(64, 32, 1);
+    backend.createPixmap(2, 1, 2, 1, 8);
+    backend.putImage(2, new Uint8Array([7, 9]), 0, 0, 0, 0, 2, 1, 2, 8);
+    const first = new Int32Array(256), second = new Int32Array(256);
+    first[7] = first[9] = 0xff0000;
+    second[7] = 0x00ff00;
+    second[9] = 0x0000ff;
+    for (const id of [3, 4]) {
+      backend.createWindow(id, 1, 0, 0, 8, 4, 8, 0);
+      backend.setWindowColormap(id, id + 10, id === 3 ? first : second);
+      backend.setWindowStyle(id, true, 7, 0, false, 0, 2, false, 0);
+      backend.configureWindow(id, 0, 0, 8, 4, 1, 16);
+      backend.mapWindow(id);
+    }
+    backend.flush();
+    async function sampleBorder(id) {
+      const element = backend.resources.get(id)?.element;
+      if (!element) throw new Error("missing indexed window");
+      const image = new Image();
+      image.src = element.style.borderImageSource.slice(5, -2);
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("missing 2D context");
+      context.drawImage(image, 0, 0);
+      return Array.from(context.getImageData(0, 0, 2, 1).data);
+    }
+    const before = await sampleBorder(3);
+    first[9] = 0xffff00;
+    backend.setWindowColormap(3, 13, first);
+    return [before, await sampleBorder(3), await sampleBorder(4)];
+  });
+  expect(samples).toEqual([
+    [255, 0, 0, 255, 255, 0, 0, 255],
+    [255, 0, 0, 255, 255, 255, 0, 255],
+    [0, 255, 0, 255, 0, 0, 255, 255],
+  ]);
+});
+
 test("browser backend copyPlane honors the requested source plane", async ({
   page,
 }) => {

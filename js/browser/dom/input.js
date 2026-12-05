@@ -507,6 +507,8 @@
       if (!resource) {
         return 0;
       }
+      resource.backgroundPixel = hasBackground ? backgroundPixel : undefined;
+      resource.borderPixel = hasBorder ? borderPixel : undefined;
       resource.backgroundColor = hasBackground
         ? pixelToCss(backgroundPixel)
         : null;

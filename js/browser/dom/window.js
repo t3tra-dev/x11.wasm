@@ -988,12 +988,31 @@ applyRootPointerState() {
     /**
      * @param {number} id
      * @param {number} colormap
+     * @param {Int32Array=} palette
      * @returns {number}
      */
-    setWindowColormap(id, colormap) {
+    setWindowColormap(id, colormap, palette) {
       const resource = this.resources.get(id);
       if (resource) {
         resource.colormap = Math.max(0, Math.trunc(colormap));
+        if (palette && resource.element && resource.canvas && resource.context) {
+          // Keep the original (possibly caller-supplied) canvas on screen.
+          // Drawing and image transfers continue to use unmodified X pixel IDs.
+          if (!resource.presentationCanvas) {
+            const original = resource.canvas;
+            const backing = this.createCanvas(original.width, original.height);
+            const context = backing.getContext("2d", { willReadFrequently: true });
+            if (!context) return 0;
+            if (original.width && original.height) context.drawImage(original, 0, 0);
+            resource.presentationCanvas = original;
+            resource.canvas = backing;
+            resource.context = context;
+          }
+          resource.depth = 8;
+          resource.palette = palette;
+          this.applyStyle(resource);
+          this.markDirty(resource, 0, 0, resource.pendingWidth, resource.pendingHeight);
+        }
         if (resource.element) {
           if (resource.colormap) {
             resource.element.setAttribute(

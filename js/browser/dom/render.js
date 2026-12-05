@@ -139,6 +139,30 @@
     throw new Error("X11WasmDOMBackend core must be loaded first");
   }
 
+  /**
+   * @param {CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D} source
+   * @param {HTMLCanvasElement | OffscreenCanvas} target
+   * @param {Int32Array} palette
+   * @param {number} x
+   * @param {number} y
+   * @param {number} width
+   * @param {number} height
+   */
+  function paintIndexedPixels(source, target, palette, x, y, width, height) {
+    const context = target.getContext("2d");
+    if (!context || width <= 0 || height <= 0) return;
+    const image = source.getImageData(x, y, width, height);
+    const pixels = image.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const color = palette[pixels[i + 2]];
+      pixels[i] = (color >> 16) & 255;
+      pixels[i + 1] = (color >> 8) & 255;
+      pixels[i + 2] = color & 255;
+      pixels[i + 3] = 255;
+    }
+    context.putImageData(image, x, y);
+  }
+
   Object.assign(X11WasmDOMBackend.prototype, /** @type {any} */ ({
     /**
      * @returns {number}
@@ -686,6 +710,16 @@ scheduleFlush() {
       }
       if (resource.kind === "pixmap") {
         this.syncPixmapDependents(resource);
+      } else if (resource.presentationCanvas && resource.palette && resource.context) {
+        const canvas = resource.presentationCanvas;
+        let damage = resource.damage;
+        if (canvas.width !== resource.width || canvas.height !== resource.height) {
+          canvas.width = resource.width;
+          canvas.height = resource.height;
+          damage = { x: 0, y: 0, width: canvas.width, height: canvas.height };
+        }
+        if (damage) paintIndexedPixels(resource.context, canvas, resource.palette,
+          damage.x, damage.y, damage.width, damage.height);
       }
       resource.dirty = false;
       resource.damage = null;
@@ -1341,14 +1375,16 @@ syncTransientStacking() {
       if (!resource.element) {
         return;
       }
-      resource.element.style.backgroundColor = resource.backgroundColor || "";
+      const palette = resource.palette;
+      resource.element.style.backgroundColor = palette && resource.backgroundPixel !== undefined
+        ? pixelToCss(palette[resource.backgroundPixel & 255]) : resource.backgroundColor || "";
       resource.element.style.cursor = resource.cursor || "";
       resource.element.style.borderStyle =
         resource.borderWidth > 0 ? "solid" : "none";
       resource.element.style.borderWidth = `${resource.borderWidth}px`;
-      resource.element.style.borderColor =
-        resource.borderColor || "transparent";
-      const borderImage = this.borderImageSource(resource.borderPixmap);
+      resource.element.style.borderColor = palette && resource.borderPixel !== undefined
+        ? pixelToCss(palette[resource.borderPixel & 255]) : resource.borderColor || "transparent";
+      const borderImage = this.borderImageSource(resource.borderPixmap, palette);
       resource.element.style.borderImageSource = borderImage || "";
       resource.element.style.borderImageSlice = borderImage ? "1" : "";
       resource.element.style.borderImageRepeat = borderImage ? "repeat" : "";
@@ -1401,9 +1437,10 @@ syncTransientStacking() {
 
     /**
      * @param {number} pixmapId
+     * @param {Int32Array=} palette
      * @returns {string}
      */
-    borderImageSource(pixmapId) {
+    borderImageSource(pixmapId, palette) {
       if (pixmapId === 0) {
         return "";
       }
@@ -1420,7 +1457,12 @@ syncTransientStacking() {
       if (pixmap.geometryDirty) {
         this.flushResourceGeometry(pixmap);
       }
-      const dataUrl = this.canvasDataUrl(pixmap.canvas, pixmap.width, pixmap.height);
+      let canvas = pixmap.canvas;
+      if (palette && pixmap.context) {
+        canvas = this.createCanvas(pixmap.width, pixmap.height);
+        paintIndexedPixels(pixmap.context, canvas, palette, 0, 0, pixmap.width, pixmap.height);
+      }
+      const dataUrl = this.canvasDataUrl(canvas, pixmap.width, pixmap.height);
       return dataUrl ? `url("${dataUrl}")` : "";
     },
 
