@@ -221,6 +221,19 @@ BrowserFreePropertyList(
     resourcePtr->propertyList = NULL;
 }
 
+void
+BrowserResetAtomsAndProperties(void)
+{
+    BrowserFreePropertyList(&x11wasm_browserDisplay.rootResource);
+    while (x11wasm_atomList != NULL) {
+        X11WasmAtomName *atom = x11wasm_atomList;
+        x11wasm_atomList = atom->nextPtr;
+        ckfree(atom->name);
+        ckfree(atom);
+    }
+    x11wasm_nextAtom = XA_LAST_PREDEFINED;
+}
+
 int
 BrowserDeleteProperty(
     X11WasmResource *resourcePtr,
