@@ -1311,6 +1311,11 @@ int BrowserIsUnicodeKeySym(
     KeySym keySym);
 unsigned int BrowserJsXId(
     XID xid);
+KeySym BrowserLookupDeviceKeySym(unsigned int keycode, int index, int width,
+    const KeySym base[256][2], const unsigned char explicitMap[256],
+    const KeySym (*extra)[256]);
+int BrowserModifierMappingIsBusy(const XModifierKeymap *, int oldMaxKeyPerMod,
+    const KeyCode *oldMap, const char down[32]);
 KeySym BrowserKeySymForKeycodeLevel(
     unsigned int keycode,
     int index);
@@ -1810,11 +1815,7 @@ void BrowserSetGCDashes(
     int count);
 void BrowserSetImageMasks(
     XImage *imagePtr);
-void BrowserSetModifierKey(
-    X11WasmDisplayState *state,
-    int index,
-    int slot,
-    KeySym keySym);
+void BrowserFillDefaultModifierMap(KeyCode *map);
 int BrowserSetProperty(
     X11WasmResource *resourcePtr,
     Atom atom,
