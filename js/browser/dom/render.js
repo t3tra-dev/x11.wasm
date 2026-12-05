@@ -58,6 +58,7 @@
     SOUTH_WEST_GRAVITY,
     SOUTH_GRAVITY,
     SOUTH_EAST_GRAVITY,
+    STATIC_GRAVITY,
     SHIFT_MASK,
     CONTROL_MASK,
     MOD1_MASK,
@@ -724,6 +725,8 @@ scheduleFlush() {
      * @param {X11WasmDOMResource} resource
      */
     flushResourceGeometry(resource) {
+      const oldOriginX = resource.x + resource.borderWidth;
+      const oldOriginY = resource.y + resource.borderWidth;
       resource.x = resource.pendingX;
       resource.y = resource.pendingY;
       resource.width = resource.pendingWidth;
@@ -731,7 +734,9 @@ scheduleFlush() {
       resource.borderWidth = resource.pendingBorderWidth;
       resource.mapped = resource.pendingMapped;
       resource.geometryDirty = false;
-      this.applyGeometry(resource);
+      this.applyGeometry(resource,
+        oldOriginX - resource.x - resource.borderWidth,
+        oldOriginY - resource.y - resource.borderWidth);
       this.syncIconWindowPresentationForOwner(resource);
     },
 
@@ -755,8 +760,10 @@ scheduleFlush() {
 
     /**
      * @param {X11WasmDOMResource} resource
+     * @param {number} [staticX]
+     * @param {number} [staticY]
      */
-    applyGeometry(resource) {
+    applyGeometry(resource, staticX = 0, staticY = 0) {
       if (!resource.element) {
         return;
       }
@@ -790,7 +797,7 @@ scheduleFlush() {
         : "";
       this.applyStyle(resource);
       if (resource.canvas) {
-        this.resizeCanvasForBitGravity(resource);
+        this.resizeCanvasForBitGravity(resource, staticX, staticY);
       }
       this.syncWindowManager?.();
     },
@@ -1041,8 +1048,10 @@ scheduleFlush() {
 
     /**
      * @param {X11WasmDOMResource} resource
+     * @param {number} [staticX]
+     * @param {number} [staticY]
      */
-    resizeCanvasForBitGravity(resource) {
+    resizeCanvasForBitGravity(resource, staticX = 0, staticY = 0) {
       const canvas = resource.canvas;
       if (!canvas) {
         return;
@@ -1054,13 +1063,9 @@ scheduleFlush() {
       if (oldWidth === newWidth && oldHeight === newHeight) {
         return;
       }
-      const offset = this.bitGravityOffset(
-        resource.bitGravity,
-        oldWidth,
-        oldHeight,
-        newWidth,
-        newHeight,
-      );
+      const offset = resource.bitGravity === STATIC_GRAVITY
+        ? { x: staticX, y: staticY, preserve: true }
+        : this.bitGravityOffset(resource.bitGravity, oldWidth, oldHeight, newWidth, newHeight);
       if (!offset.preserve || oldWidth <= 0 || oldHeight <= 0) {
         canvas.width = newWidth;
         canvas.height = newHeight;
