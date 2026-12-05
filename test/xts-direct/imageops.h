@@ -16,12 +16,6 @@ unsigned long getpix(unsigned long, unsigned long);
 union regtypes;
 void regid(Display *, union regtypes *, int);
 
-static Drawable makewinpos(Display *display, XVisualInfo *visual, int x, int y) {
-    struct area area = {x, y, W_STDWIDTH, W_STDHEIGHT};
-    return visual->visual ? mkwinchild(display, visual, &area, True,
-                                       RootWindow(display, visual->screen), 1)
-                          : makepixm(display, visual);
-}
 
 static void winpair(Display *display, XVisualInfo *visual, Window *first, Window *second) {
     *first = makewin(display, visual);
