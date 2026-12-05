@@ -1488,6 +1488,7 @@ X11WasmDeleteResource(
 	    }
 	    if (resourcePtr->type == X11_WASM_RESOURCE_FONT) {
 		resourcePtr->fontStruct = NULL;
+                BrowserFreeBdfBitmaps(resourcePtr->bdfBitmaps);
                 if (resourcePtr->bdfMetrics) XFreeFontInfo(NULL, resourcePtr->bdfMetrics, 1);
 	    }
 	    if (resourcePtr->fontFamily != NULL) {

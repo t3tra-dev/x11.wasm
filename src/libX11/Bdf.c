@@ -5,7 +5,29 @@
 typedef struct {
     int code;
     XCharStruct metrics, ink;
+    unsigned char *bitmap;
 } BdfGlyph;
+
+typedef struct BrowserBdfBitmaps {
+    BdfGlyph *glyphs;
+    int count;
+} BrowserBdfBitmaps;
+
+static int
+CompareGlyphs(const void *a, const void *b)
+{
+    return ((const BdfGlyph *)a)->code - ((const BdfGlyph *)b)->code;
+}
+
+void
+BrowserFreeBdfBitmaps(BrowserBdfBitmaps *font)
+{
+    if (!font) return;
+    for (int i = 0; i < font->count; i++) free(font->glyphs[i].bitmap);
+    free(font->glyphs);
+    free(font);
+}
+
 
 /* Fixed terminal cells report the ink bearings while retaining their advance. */
 static int
@@ -18,6 +40,10 @@ ReadInkRow(BdfGlyph *glyph, const char *line, int row)
     for (int x = 0; x < width; x += 4) {
         int nibble = BrowserHexDigit(line[x / 4]);
         if (nibble < 0) return 0;
+        if (glyph->bitmap) {
+            size_t offset = (size_t)row * ((width + 7) / 8) + x / 8;
+            glyph->bitmap[offset] |= nibble << ((x & 4) ? 0 : 4);
+        }
         for (int bit = 0; bit < 4 && x + bit < width; bit++) {
             if (!(nibble & (8 >> bit))) continue;
             int left = glyph->metrics.lbearing + x + bit;
@@ -121,7 +147,7 @@ ReadProperty(Display *display, XFontStruct *font, char *line)
 }
 
 static XFontStruct *
-ReadMetrics(Display *display, const char *path)
+ReadMetrics(Display *display, const char *path, BrowserBdfBitmaps **bitmaps)
 {
     FILE *file = fopen(path, "r");
     if (!file) return NULL;
@@ -136,6 +162,15 @@ ReadMetrics(Display *display, const char *path)
         if (bitmapRow >= 0 && strcmp(line, "ENDCHAR")) {
             if (!ReadInkRow(&glyph, line, bitmapRow++)) break;
         } else if (!strcmp(line, "BITMAP")) {
+            if (bitmaps && glyph.code >= 0 && glyph.code <= 65535) {
+                size_t stride = (glyph.metrics.rbearing - glyph.metrics.lbearing + 7) / 8;
+                int height = glyph.metrics.ascent + glyph.metrics.descent;
+                if (glyph.bitmap) break;
+                if (stride && height > 0) {
+                    glyph.bitmap = calloc(height, stride);
+                    if (!glyph.bitmap) break;
+                }
+            }
             bitmapRow = 0;
             glyph.ink.width = glyph.metrics.width;
             glyph.ink.attributes = glyph.metrics.attributes;
@@ -155,6 +190,7 @@ ReadMetrics(Display *display, const char *path)
             glyphs = calloc(glyphCapacity, sizeof(*glyphs));
             if (!glyphs) break;
         } else if (!strncmp(line, "STARTCHAR ", 10)) {
+            free(glyph.bitmap);
             glyph = (BdfGlyph){ .code = -1 };
         } else if (!strncmp(line, "ENCODING ", 9)) {
             int alternate;
@@ -183,13 +219,29 @@ ReadMetrics(Display *display, const char *path)
             bitmapRow = -1;
             if (glyph.code < 0 || glyph.code > 65535) continue;
             glyphs[count++] = glyph;
+            glyph.bitmap = NULL;
         } else if (!strcmp(line, "ENDFONT")) {
             complete = parsed == glyphCapacity && SetGlyphTable(font, glyphs, count);
             break;
         }
     }
+    if (complete && bitmaps) {
+        *bitmaps = malloc(sizeof(**bitmaps));
+        if (*bitmaps) {
+            qsort(glyphs, count, sizeof(*glyphs), CompareGlyphs);
+            (*bitmaps)->glyphs = glyphs;
+            (*bitmaps)->count = count;
+            glyphs = NULL;
+        } else {
+            complete = 0;
+        }
+    }
     free(line);
-    free(glyphs);
+    free(glyph.bitmap);
+    if (glyphs) {
+        for (int i = 0; i < count; i++) free(glyphs[i].bitmap);
+        free(glyphs);
+    }
     fclose(file);
     if (!complete && font) {
         XFreeFontInfo(NULL, font, 1);
@@ -200,9 +252,9 @@ ReadMetrics(Display *display, const char *path)
 
 /* Search the current font path in order. Loading and listing use the same
  * names, including the spelling recorded by the font directory. */
-int
-BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int limit,
-        XFontStruct **metrics)
+static int
+FindBdfFonts(Display *display, const char *pattern, char **names, int limit,
+        XFontStruct **metrics, BrowserBdfBitmaps **bitmaps)
 {
     if (!pattern || limit <= 0) return 0;
     int dirs, count = 0;
@@ -225,7 +277,7 @@ BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int lim
                     !BrowserFontPatternMatches(pattern, strlen(pattern), name)) continue;
             if (metrics) {
                 if (snprintf(path, sizeof(path), "%s/%s", paths[i], line) >= (int)sizeof(path)) continue;
-                *metrics = ReadMetrics(display, path);
+                *metrics = ReadMetrics(display, path, bitmaps);
                 if (!*metrics) continue;
             }
             if (names) {
@@ -242,6 +294,69 @@ BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int lim
     }
     XFreeFontPath(paths);
     return count;
+}
+
+int
+BrowserFindBdfFonts(Display *display, const char *pattern, char **names, int limit,
+        XFontStruct **metrics)
+{
+    return FindBdfFonts(display, pattern, names, limit, metrics, NULL);
+}
+
+void
+BrowserLoadBdfFont(Display *display, const char *name, X11WasmResource *font)
+{
+    FindBdfFonts(display, name, NULL, 1, &font->bdfMetrics, &font->bdfBitmaps);
+}
+
+static const BdfGlyph *
+LookupGlyph(const X11WasmResource *font, unsigned int code)
+{
+    const BrowserBdfBitmaps *bitmaps = font->bdfBitmaps;
+    BdfGlyph key = { .code = code };
+    const BdfGlyph *glyph = bsearch(&key, bitmaps->glyphs, bitmaps->count,
+            sizeof(*glyph), CompareGlyphs);
+    if (!glyph && code != font->bdfMetrics->default_char) {
+        key.code = font->bdfMetrics->default_char;
+        glyph = bsearch(&key, bitmaps->glyphs, bitmaps->count, sizeof(*glyph), CompareGlyphs);
+    }
+    return glyph;
+}
+
+/* Core text uses font encoding indices, including embedded zero bytes. */
+int
+BrowserBdfGlyphRun(const X11WasmResource *font, Drawable drawable, unsigned long pixel,
+        int x, int y, const unsigned char *text, int count, int twoByte, int draw)
+{
+    int advance = 0;
+    for (int i = 0; i < count; i++) {
+        unsigned int code = *text++;
+        if (twoByte) code = (code << 8) | *text++;
+        const BdfGlyph *glyph = LookupGlyph(font, code);
+        if (!glyph) continue;
+        const XCharStruct *c = &glyph->metrics;
+        if (draw && glyph->bitmap) {
+            int width = c->rbearing - c->lbearing;
+            int stride = (width + 7) / 8;
+            for (int row = 0; row < c->ascent + c->descent; row++) {
+                const unsigned char *bits = glyph->bitmap + (size_t)row * stride;
+                int left = 0;
+                while (left < width) {
+                    while (left < width && !(bits[left / 8] & (0x80 >> (left % 8)))) left++;
+                    int right = left;
+                    while (right < width && (bits[right / 8] & (0x80 >> (right % 8)))) right++;
+                    if (right > left) {
+                        X11WasmJsDrawRectangle(BrowserJsXId(drawable), pixel,
+                                x + advance + c->lbearing + left, y - c->ascent + row,
+                                right - left, 1, 1);
+                    }
+                    left = right;
+                }
+            }
+        }
+        advance += c->width;
+    }
+    return advance;
 }
 
 XFontStruct *

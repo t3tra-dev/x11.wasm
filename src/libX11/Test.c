@@ -9908,12 +9908,13 @@ X11WasmTestXlibApis(void)
     textItems16[1].font = None;
     if ((XDrawText(&x11wasm_browserDisplay.display, (Drawable)pixmap, queryGC,
 		    0, textAscent * 3, textItems, 3) != Success)
-	    || (queryGC->font != queryFont)
+	    || (queryGC->font != textItemFont)
 	    || (XDrawText16(&x11wasm_browserDisplay.display, (Drawable)pixmap, queryGC,
 		    0, textAscent * 4, textItems16, 2) != Success)
-	    || (queryGC->font != queryFont)) {
+	    || (queryGC->font != textItemFont)) {
 	goto cleanup;
     }
+    XSetFont(&x11wasm_browserDisplay.display, queryGC, queryFont);
     (void)XUnloadFont(&x11wasm_browserDisplay.display, textItemFont);
     textItemFont = None;
     memset(&textExtents, 0, sizeof(textExtents));

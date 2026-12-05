@@ -93,6 +93,7 @@ typedef struct X11WasmResource {
     int temporary;
     struct BrowserSubscription *subscriptions;
     XFontStruct *bdfMetrics;
+    struct BrowserBdfBitmaps *bdfBitmaps;
 } X11WasmResource;
 
 /* The first member is the Xlib GC handle. Server references survive
