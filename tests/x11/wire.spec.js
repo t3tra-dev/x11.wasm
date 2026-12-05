@@ -214,3 +214,61 @@ for (const senderLSB of [true, false]) {
     }
   });
 }
+
+test("GC tiles survive owner close and reuse of a freed pixmap XID", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const server = await createX11Server();
+    function read(client) {
+      const bytes = new Uint8Array(client.pending);
+      client.readInto(bytes);
+      return new DataView(bytes.buffer);
+    }
+    function open() {
+      const client = server.openConnection();
+      client.write(Uint8Array.of(108, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+      const setup = read(client);
+      return { client, root: setup.getUint32(64, true), base: setup.getUint32(12, true) };
+    }
+    function send(client, opcode, argument, ...words) {
+      const packet = new DataView(new ArrayBuffer(4 + words.length * 4));
+      packet.setUint8(0, opcode);
+      packet.setUint8(1, argument);
+      packet.setUint16(2, packet.byteLength / 4, true);
+      words.forEach((word, index) => packet.setUint32(4 + 4 * index, word, true));
+      client.write(new Uint8Array(packet.buffer));
+    }
+    const owner = open(), user = open();
+    const tile = owner.base + 1, painter = owner.base + 2;
+    const target = user.base + 1, first = user.base + 2, copy = user.base + 3;
+    const oneByOne = 0x00010001, twoByOne = 0x00010002;
+    const fillStyle = 1 << 8, gcTile = 1 << 10, foreground = 1 << 2;
+    const tiled = 1;
+    send(owner.client, 53, 24, tile, owner.root, oneByOne); // CreatePixmap
+    send(owner.client, 55, 0, painter, tile, foreground, 0x123456); // CreateGC
+    send(owner.client, 70, 0, tile, painter, 0, oneByOne); // PolyFillRectangle
+    send(user.client, 53, 24, target, user.root, twoByOne);
+    send(user.client, 55, 0, first, target, fillStyle | gcTile, tiled, tile);
+    send(user.client, 55, 0, copy, target, 0);
+    send(owner.client, 54, 0, tile); // FreePixmap
+    send(user.client, 56, 0, first, gcTile, tile); // ChangeGC with freed XID
+    const error = read(user.client);
+
+    send(owner.client, 53, 24, tile, owner.root, oneByOne); // Reuse the same XID.
+    send(owner.client, 56, 0, painter, foreground, 0xabcdef);
+    send(owner.client, 70, 0, tile, painter, 0, oneByOne);
+    send(user.client, 57, 0, first, copy, fillStyle | gcTile); // CopyGC retains the old tile.
+    send(user.client, 56, 0, first, gcTile, tile); // Resolve the new tile by its public XID.
+    owner.client.close();
+    send(user.client, 70, 0, target, first, 1, oneByOne);
+    send(user.client, 60, 0, first); // FreeGC
+    send(user.client, 70, 0, target, copy, 0, oneByOne);
+    send(user.client, 73, 2, target, 0, twoByOne, 0xffffff); // GetImage, ZPixmap
+    const image = read(user.client);
+    user.client.close();
+    return { error: [error.getUint8(0), error.getUint8(1), error.getUint8(10)],
+      pixels: [image.getUint32(32, true), image.getUint32(36, true)] };
+  });
+  expect(result).toEqual({ error: [0, 4, 56], pixels: [0x123456, 0xabcdef] });
+});

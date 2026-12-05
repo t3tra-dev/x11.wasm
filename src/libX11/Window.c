@@ -359,9 +359,9 @@ BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY)
     } else {
 	(void)X11WasmJsSetClipRect(0, 0, 0, 0, 0);
     }
-    if ((gc != NULL) && (gc->clip_mask != None)) {
-	(void)X11WasmJsSetClipMask(1, BrowserJsXId(gc->clip_mask),
-		originX, originY);
+    X11WasmResource *mask = gc ? ((X11WasmGC *)gc)->clipMask : NULL;
+    if (mask) {
+	(void)X11WasmJsSetClipMask(1, BrowserJsXId(mask->id), originX, originY);
     } else {
 	(void)X11WasmJsSetClipMask(0, 0, 0, 0);
     }
@@ -392,13 +392,16 @@ BrowserApplyGCStyle(
 	    fontFamily = fontPtr->fontFamily;
 	}
     }
+    X11WasmGC *state = (X11WasmGC *)gc;
     (void)BrowserGetGCDashes(gc, &dashPattern, &dashCount);
     (void)X11WasmJsSetDrawStyle(gc->function, BrowserGCLineWidth(gc),
 	    gc->line_style, gc->cap_style, gc->join_style,
 	    gc->dash_offset, (unsigned int)((unsigned char)gc->dashes),
-	    dashPattern, dashCount, gc->fill_style, BrowserJsXId(gc->stipple),
-	    BrowserJsXId(gc->tile), gc->ts_x_origin, gc->ts_y_origin,
-	    gc->background, fontPixelSize, fontFamily, gc->plane_mask);
+	    dashPattern, dashCount, gc->fill_style,
+            state->stipple ? BrowserJsXId(state->stipple->id) : None,
+            state->tile ? BrowserJsXId(state->tile->id) : None,
+            gc->ts_x_origin, gc->ts_y_origin, gc->background, fontPixelSize,
+            fontFamily, gc->plane_mask);
 }
 
 int
@@ -545,7 +548,7 @@ BrowserGCClipMaskContains(
     if ((gc == NULL) || (gc->clip_mask == None)) {
 	return 1;
     }
-    maskPtr = X11WasmFindResource(gc->clip_mask);
+    maskPtr = ((X11WasmGC *)gc)->clipMask;
     if ((maskPtr == NULL) || (maskPtr->type != X11_WASM_RESOURCE_PIXMAP)
 	    || (maskPtr->width == 0)
 	    || (maskPtr->height == 0)) {
