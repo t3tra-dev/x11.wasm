@@ -29,6 +29,8 @@
 #define EMSCRIPTEN_KEEPALIVE
 #endif
 
+int BrowserEffectiveBellPercent(int basePercent, int percent);
+
 #ifndef c_class
 #define c_class class
 #endif
@@ -252,6 +254,7 @@ typedef struct BrowserClient {
     int capacity;
     XAfterFunction afterFunction;
     int runningAfterFunction;
+    unsigned xiOpenDevices;
     unsigned long screenSaverMask;
     int saverSuspensions;
     Bool imperviousToServerGrabs;
@@ -278,6 +281,8 @@ void BrowserResizeClientScreens(int screen);
 int BrowserResizeScreen(int screen, unsigned int width, unsigned int height, int queueEvents);
 int BrowserDisplayScreenNumber(const char *name);
 Window BrowserRootForWindow(Window window);
+Window BrowserPointerRoot(void);
+Bool BrowserPointerCoordinates(Window window, int rootX, int rootY, int *x, int *y);
 int BrowserIsRoot(const X11WasmResource *resource);
 int BrowserColormapScreen(Colormap colormap);
 Colormap *BrowserScreenInstalledColormap(int screen);
@@ -570,8 +575,8 @@ int BrowserQueuePointerEventFields(
     unsigned int time,
     int resetScreenSaver);
 unsigned int BrowserPhysicalInputState(void);
-int BrowserKeycodeIsDown(KeyCode);
-void BrowserApplyTestModifier(KeyCode, Bool, Bool);
+int BrowserKeycodeIsDown(KeyCode, const char down[32]);
+void BrowserApplyTestModifier(KeyCode);
 int BrowserPhysicalPointerPosition(int *x, int *y);
 void BrowserQueuePointerWarp(Window root, int x, int y);
 typedef enum { BrowserPointerDevice, BrowserKeyboardDevice } BrowserGrabDevice;
@@ -583,12 +588,17 @@ typedef struct {
     int rootX, rootY;
     Time time;
     KeySym keysym;
-    int ime, pinned;
+    int ime, pinned, testKey;
 } BrowserGrabInput;
 int BrowserHoldGrabInput(BrowserGrabDevice, const BrowserGrabInput *);
 void BrowserGrabInputDelivered(BrowserGrabDevice, const BrowserGrabInput *, int);
 void BrowserResetGrabStep(BrowserGrabDevice);
+int BrowserQueueTestKeyInput(int, Window, KeyCode, int, int, Time);
 void BrowserResumeGrabbedInput(void);
+void BrowserHoldInputProcessing(void);
+void BrowserReleaseInputProcessing(void);
+int BrowserCoreFrozenBy(Display *, int keyboard);
+void BrowserCoreThawForXI(Display *, int pointer, int keyboard);
 void BrowserAllowGrabbedInput(Display *, int);
 int BrowserReplaySkipsGrab(Window);
 void BrowserDeactivateKeyboardGrab(void);
@@ -1323,6 +1333,11 @@ int BrowserIsUnicodeKeySym(
     KeySym keySym);
 unsigned int BrowserJsXId(
     XID xid);
+KeySym BrowserLookupDeviceKeySym(unsigned int keycode, int index, int width,
+    const KeySym base[256][2], const unsigned char explicitMap[256],
+    const KeySym (*extra)[256]);
+int BrowserModifierMappingIsBusy(const XModifierKeymap *, int oldMaxKeyPerMod,
+    const KeyCode *oldMap, const char down[32]);
 KeySym BrowserKeySymForKeycodeLevel(
     unsigned int keycode,
     int index);
@@ -1819,11 +1834,7 @@ void BrowserSetGCDashes(
     int count);
 void BrowserSetImageMasks(
     XImage *imagePtr);
-void BrowserSetModifierKey(
-    X11WasmDisplayState *state,
-    int index,
-    int slot,
-    KeySym keySym);
+void BrowserFillDefaultModifierMap(KeyCode *map);
 int BrowserSetProperty(
     X11WasmResource *resourcePtr,
     Atom atom,

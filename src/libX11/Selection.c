@@ -1495,6 +1495,23 @@ BrowserWindowCoordinatesFromRoot(
     }
 }
 
+Window
+BrowserPointerRoot(void)
+{
+    return RootWindow(&x11wasm_browserDisplay.display, x11wasm_browserDisplay.pointerScreen);
+}
+
+Bool
+BrowserPointerCoordinates(Window window, int rootX, int rootY, int *x, int *y)
+{
+    if (BrowserRootForWindow(window) != BrowserPointerRoot()) {
+        *x = *y = 0;
+        return False;
+    }
+    BrowserWindowCoordinatesFromRoot(window, rootX, rootY, x, y);
+    return True;
+}
+
 void
 BrowserClampPointerToGrabConfine(
     int *rootXPtr,
@@ -1723,7 +1740,6 @@ BrowserResolvePinnedKeyEventWindow(
 {
     Window target;
     Window grabWindow;
-    int grabOwnerEvents = 1;
 
     if (!BrowserWindowCanReceiveEvents(window)) {
 	return BrowserResolveKeyEventWindow(window);
@@ -1731,16 +1747,8 @@ BrowserResolvePinnedKeyEventWindow(
     target = window;
 
     grabWindow = x11wasm_browserDisplay.keyboardGrabWindow;
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	grabOwnerEvents = x11wasm_browserDisplay.keyboardGrabOwnerEvents;
-    } else {
-	grabWindow = BrowserGetGrabWindow();
-	grabOwnerEvents = 1;
-    }
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	if (!grabOwnerEvents || !BrowserWindowInTree(target, grabWindow)) {
-	    target = grabWindow;
-	}
+    if (BrowserWindowCanReceiveEvents(grabWindow) && !x11wasm_browserDisplay.keyboardGrabOwnerEvents) {
+        target = grabWindow;
     }
     if (!BrowserWindowCanReceiveEvents(target)) {
 	target = BrowserResolveKeyEventWindow(window);
@@ -1759,7 +1767,8 @@ BrowserQueueKeyEventFieldsToTarget(
     int y,
     unsigned int time,
     int imeControl,
-    int forceWindow)
+    int forceWindow,
+    int testKey)
 {
     XEvent event;
     Window target;
@@ -1775,8 +1784,12 @@ BrowserQueueKeyEventFieldsToTarget(
     if ((type != KeyPress) && (type != KeyRelease)) {
 	return 0;
     }
-    BrowserGrabInput input = {type, window, (int)keycode, state, x, y, time, keySym, imeControl, forceWindow};
+    if (!time) time = x11wasm_eventTime + 1;
+    if (testKey) state = x11wasm_browserDisplay.pointerState;
+    BrowserGrabInput input = {type, window, (int)keycode, state, x, y, time, keySym,
+            imeControl, forceWindow, testKey};
     if (BrowserHoldGrabInput(BrowserKeyboardDevice, &input)) return 1;
+    BrowserHoldInputProcessing();
     BrowserResetScreenSaverForInput();
     resolvedKeycode = BrowserNormalizeKeycode(keycode, resolvedKeySym);
     target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
@@ -1790,14 +1803,9 @@ BrowserQueueKeyEventFieldsToTarget(
 	target = forceWindow ? BrowserResolvePinnedKeyEventWindow((Window)window)
 		: BrowserResolveKeyEventWindow((Window)window);
     }
-    BrowserWindowCoordinatesFromRoot(target, rootX, rootY, &x, &y);
-
     BrowserSetCommonEventFields(&event, type, target, (Time)time);
-    event.xkey.root = x11wasm_browserDisplay.rootWindow;
-    event.xkey.subwindow = None;
+    event.xkey.root = BrowserPointerRoot();
     event.xkey.time = x11wasm_eventTime;
-    event.xkey.x = x;
-    event.xkey.y = y;
     event.xkey.x_root = rootX;
     event.xkey.y_root = rootY;
     event.xkey.state = state;
@@ -1808,8 +1816,8 @@ BrowserQueueKeyEventFieldsToTarget(
 	event.xkey.state |= X11_WASM_PINNED_KEY_EVENT_STATE;
     }
     event.xkey.keycode = resolvedKeycode;
-    event.xkey.same_screen = True;
     BrowserUpdateKeymapState(resolvedKeycode, type == KeyPress);
+    if (testKey) BrowserApplyTestModifier(resolvedKeycode);
     forceTarget = BrowserWindowCanReceiveEvents(x11wasm_browserDisplay.keyboardGrabWindow)
 	    && !x11wasm_browserDisplay.keyboardGrabOwnerEvents;
     deliveryTarget = forceTarget ? target
@@ -1821,16 +1829,14 @@ BrowserQueueKeyEventFieldsToTarget(
 	if (type == KeyRelease) {
 	    BrowserReleasePassiveKeyboardGrabIfIdle();
 	}
+	BrowserReleaseInputProcessing();
 	return 0;
     }
-    if (deliveryTarget != target) {
-	target = deliveryTarget;
-	BrowserWindowCoordinatesFromRoot(target, rootX, rootY, &x, &y);
-	event.xany.window = target;
-	event.xkey.x = x;
-	event.xkey.y = y;
-    }
-    X11WasmResource *child = BrowserFindTopVisibleChildAt(BrowserWindowResource(target), x, y);
+    event.xkey.window = deliveryTarget;
+    event.xkey.same_screen = BrowserPointerCoordinates(deliveryTarget, rootX, rootY,
+            &event.xkey.x, &event.xkey.y);
+    X11WasmResource *child = event.xkey.same_screen ? BrowserFindTopVisibleChildAt(
+            BrowserWindowResource(deliveryTarget), event.xkey.x, event.xkey.y) : NULL;
     event.xkey.subwindow = child ? child->id : None;
     queued = x11wasm_browserDisplay.keyboardGrabClient
             ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.keyboardGrabClient),
@@ -1840,6 +1846,7 @@ BrowserQueueKeyEventFieldsToTarget(
 	BrowserReleasePassiveKeyboardGrabIfIdle();
     }
     BrowserGrabInputDelivered(BrowserKeyboardDevice, &input, queued);
+    BrowserReleaseInputProcessing();
     return queued;
 }
 
@@ -1856,7 +1863,7 @@ BrowserQueueKeyEventFields(
     int imeControl)
 {
     return BrowserQueueKeyEventFieldsToTarget(type, window, keycode, keySym,
-	    state, x, y, time, imeControl, 0);
+	    state, x, y, time, imeControl, 0, 0);
 }
 
 int
@@ -1872,5 +1879,13 @@ BrowserQueueKeyEventFieldsAtWindow(
     int imeControl)
 {
     return BrowserQueueKeyEventFieldsToTarget(type, window, keycode, keySym,
-	    state, x, y, time, imeControl, 1);
+	    state, x, y, time, imeControl, 1, 0);
+}
+
+
+int
+BrowserQueueTestKeyInput(int type, Window window, KeyCode key, int x, int y, Time time)
+{
+    return BrowserQueueKeyEventFieldsToTarget(type, window, key, NoSymbol,
+            0, x, y, time, 0, 0, 1);
 }

@@ -3023,7 +3023,7 @@ BrowserModifierRowsDiffer(
 
 int
 BrowserKeycodeIsDown(
-    KeyCode keycode)
+    KeyCode keycode, const char down[32])
 {
     unsigned int index = ((unsigned int)keycode) >> 3;
     unsigned int mask = 1U << (((unsigned int)keycode) & 7U);
@@ -3031,27 +3031,27 @@ BrowserKeycodeIsDown(
     if (index >= sizeof(x11wasm_browserDisplay.keymap)) {
 	return 0;
     }
-    return (((unsigned char)x11wasm_browserDisplay.keymap[index] & mask) != 0);
+    return (((unsigned char)down[index] & mask) != 0);
 }
 
 static int
 BrowserModifierRowHasDownKey(
     const KeyCode *row,
-    int maxKeyPerMod)
+    int maxKeyPerMod, const char down[32])
 {
     int slot;
 
     for (slot = 0; slot < maxKeyPerMod; slot++) {
 	KeyCode keycode = row[slot];
 
-	if ((keycode != 0) && BrowserKeycodeIsDown(keycode)) {
+	if ((keycode != 0) && BrowserKeycodeIsDown(keycode, down)) {
 	    return 1;
 	}
     }
     return 0;
 }
 
-void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
+void BrowserApplyTestModifier(KeyCode key)
 {
     int width = x11wasm_browserDisplay.modifierMapMaxKeyPerMod;
     unsigned state = x11wasm_browserDisplay.pointerState;
@@ -3059,10 +3059,8 @@ void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
         const KeyCode *row = x11wasm_browserDisplay.modifierMap + i * width;
         if (!BrowserModifierRowHasKey(row, width, key)) continue;
         unsigned mask = 1u << i;
-        KeySym sym = BrowserKeySymForKeycodeLevel(key, 0);
-        if (sym == XK_Caps_Lock || sym == XK_Shift_Lock || sym == XK_Num_Lock) {
-            if (press && !wasDown) state ^= mask;
-        } else if (BrowserModifierRowHasDownKey(row, width)) state |= mask;
+        /* Core modifiers reflect the down keys in their assigned row. */
+        if (BrowserModifierRowHasDownKey(row, width, x11wasm_browserDisplay.keymap)) state |= mask;
         else state &= ~mask;
     }
     if (state != x11wasm_browserDisplay.pointerState) {
@@ -3071,17 +3069,17 @@ void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
     }
 }
 
-static int
+int
 BrowserModifierMappingIsBusy(
-    const XModifierKeymap *mapPtr)
+    const XModifierKeymap *mapPtr, int oldMaxKeyPerMod,
+    const KeyCode *oldMap, const char down[32])
 {
     int modifier;
-    int oldMaxKeyPerMod = x11wasm_browserDisplay.modifierMapMaxKeyPerMod;
     int newMaxKeyPerMod = mapPtr->max_keypermod;
 
     for (modifier = 0; modifier < X11_WASM_MODIFIER_COUNT; modifier++) {
 	const KeyCode *oldRow = (oldMaxKeyPerMod > 0)
-		? x11wasm_browserDisplay.modifierMap + modifier * oldMaxKeyPerMod
+		? oldMap + modifier * oldMaxKeyPerMod
 		: NULL;
 	const KeyCode *newRow = (newMaxKeyPerMod > 0)
 		? mapPtr->modifiermap + modifier * newMaxKeyPerMod : NULL;
@@ -3090,8 +3088,8 @@ BrowserModifierMappingIsBusy(
 		newMaxKeyPerMod)) {
 	    continue;
 	}
-	if (BrowserModifierRowHasDownKey(oldRow, oldMaxKeyPerMod)
-		|| BrowserModifierRowHasDownKey(newRow, newMaxKeyPerMod)) {
+	if (BrowserModifierRowHasDownKey(oldRow, oldMaxKeyPerMod, down)
+		|| BrowserModifierRowHasDownKey(newRow, newMaxKeyPerMod, down)) {
 	    return 1;
 	}
     }
@@ -3163,7 +3161,8 @@ XSetModifierMapping(
 	    }
 	}
     }
-    if (BrowserModifierMappingIsBusy(mapPtr)) {
+    if (BrowserModifierMappingIsBusy(mapPtr, x11wasm_browserDisplay.modifierMapMaxKeyPerMod,
+            x11wasm_browserDisplay.modifierMap, x11wasm_browserDisplay.keymap)) {
 	(void)XNoOp(display);
 	return MappingBusy;
     }

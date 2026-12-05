@@ -143,6 +143,19 @@
   const clipboardWriteRequests = new WeakMap();
 
   Object.assign(X11WasmDOMBackend.prototype, /** @type {any} */ ({
+    /** @param {number} deviceId @param {number} feedbackClass @param {number|string} value */
+    deviceFeedback(deviceId, feedbackClass, value) {
+      const target = this.rootElement || this.document;
+      const view = this.document?.defaultView;
+      if (target && view) {
+        target.dispatchEvent(new view.CustomEvent("x11wasmdevicefeedback", {
+          bubbles: true,
+          detail: { deviceId, feedbackClass, feedbackId: 0,
+              value: (feedbackClass === 0 || feedbackClass === 4) && typeof value === "number" ? value >>> 0 : value },
+        }));
+      }
+    },
+
     /**
      * @param {number} percent
      * @param {number} pitch

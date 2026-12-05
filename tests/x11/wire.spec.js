@@ -474,3 +474,284 @@ test("an indexed wire window preserves its visual and pixels and enforces repare
   });
   expect(result).toEqual([1, 8, true, 0x27, 0xf2, 8, true]);
 });
+
+for (const littleEndian of [true, false]) {
+  test(`XI discovery describes the wire devices and their classes (${littleEndian ? "LSB" : "MSB"})`, async ({ page }) => {
+    await page.goto("/");
+    const result = await page.evaluate(async (le) => {
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const server = await createX11Server();
+      const client = server.openConnection();
+      const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const read = () => {
+        const data = new Uint8Array(client.pending);
+        client.readInto(data);
+        return data;
+      };
+      const write = (major, minor, size) => {
+        const p = new Uint8Array(size);
+        p[0] = major;
+        p[1] = minor;
+        view(p).setUint16(2, size / 4, le);
+        return p;
+      };
+      const exchange = (request) => { client.write(request); return read(); };
+      const setup = new Uint8Array(12);
+      setup[0] = le ? 108 : 66;
+      view(setup).setUint16(2, 11, le);
+      exchange(setup);
+      const names = exchange(write(99, 0, 4));
+      const extensions = [];
+      const decoder = new TextDecoder();
+      for (let offset = 32, i = 0; i < names[1]; ++i) {
+        const len = names[offset++];
+        extensions.push(decoder.decode(names.subarray(offset, offset + len)));
+        offset += len;
+      }
+      const query = (name) => {
+        const chars = new TextEncoder().encode(name);
+        const p = write(98, 0, 8 + ((chars.length + 3) & ~3));
+        view(p).setUint16(4, chars.length, le);
+        p.set(chars, 8);
+        return exchange(p);
+      };
+      const absent = query("XInputExtension\x00suffix")[8];
+      const [, opcode, eventBase, errorBase] = query("XInputExtension").slice(8);
+      const packet = exchange(write(opcode, 2, 4));
+      const devices = [];
+      let offset = 32 + 8 * packet[8];
+      for (let i = 0; i < packet[8]; ++i) {
+        const header = 32 + i * 8;
+        const classes = [];
+        for (let c = 0; c < packet[header + 5]; ++c) {
+          const kind = packet[offset], length = packet[offset + 1];
+          if (length < 2 || offset + length > packet.length) throw Error("invalid XI device class");
+          if (kind === 0) {
+            classes.push(["keys", packet[offset + 2], packet[offset + 3], view(packet).getUint16(offset + 4, le)]);
+          } else if (kind === 1) {
+            classes.push(["buttons", view(packet).getUint16(offset + 2, le)]);
+          } else if (kind === 2) {
+            classes.push(["axes", packet[offset + 2], length]);
+          }
+          offset += length;
+        }
+        devices.push({ id: packet[header + 4], use: packet[header + 6], classes, name: "" });
+      }
+      for (const device of devices) {
+        const length = packet[offset++];
+        device.name = decoder.decode(packet.subarray(offset, offset + length));
+        offset += length;
+      }
+      const keyboard = devices.find((device) => device.use === 2 && device.classes[0]?.[0] === "keys");
+      if (!keyboard) throw Error("extension keyboard missing");
+      const request = write(opcode, 3, 8);
+      request[4] = keyboard.id;
+      const open = exchange(request);
+      const unknown = exchange(write(opcode, 250, 4));
+      client.close();
+      return { listed: extensions.includes("XInputExtension"), absent,
+        replyType: packet[1], openType: open[1], keysEvent: open[33] - eventBase,
+        error: [unknown[1], unknown[10] === opcode, view(unknown).getUint16(8, le)],
+        errorBase: errorBase > 0, classes: devices.filter((d) => d.use === 2).map((d) => [d.name, d.classes]) };
+    }, littleEndian);
+    expect(result).toEqual({ listed: true, absent: 0, replyType: 2, openType: 3, keysEvent: 1,
+      error: [1, true, 250], errorBase: true, classes: [
+        ["Browser pointer", [["buttons", 5], ["axes", 2, 32]]],
+        ["Browser keyboard", [["keys", 8, 255, 248]]],
+      ] });
+  });
+}
+
+for (const le of [true, false]) {
+  test(`XTEST preserves input state and delays only its issuing connection (${le ? "LSB" : "MSB"})`, async ({page}) => {
+    await page.goto("/");
+    const result = await page.evaluate(async (le) => {
+      const { createX11Server } = await import(new URL("index.js", location.href).href);
+      const screens = [0, 1].map(() => {
+        const root = document.createElement("div");
+        root.style.cssText = "width:320px;height:240px";
+        document.body.appendChild(root);
+        return { root };
+      });
+      const server = await createX11Server({ screens });
+      const view = (bytes) => new DataView(bytes.buffer);
+      const packet = (op, length, data = 0) => {
+        const bytes = new Uint8Array(length);
+        bytes[0] = op; bytes[1] = data;
+        view(bytes).setUint16(2, length / 4, le);
+        return bytes;
+      };
+      const read = (client) => {
+        const bytes = new Uint8Array(client.pending);
+        client.readInto(bytes);
+        return view(bytes);
+      };
+      const setup = new Uint8Array(12);
+      setup[0] = le ? 108 : 66;
+      view(setup).setUint16(2, 11, le);
+      const input = server.openConnection(), watch = server.openConnection();
+      input.write(setup); watch.write(setup);
+      const inputSetup = read(input);
+      const firstScreen = 40 + ((inputSetup.getUint16(24, le) + 3) & ~3) + 8 * inputSetup.getUint8(29);
+      const root = inputSetup.getUint32(firstScreen, le);
+      read(watch);
+      const query = packet(98, 16);
+      view(query).setUint16(4, 5, le);
+      query.set(new TextEncoder().encode("XTEST"), 8);
+      input.write(query);
+      const extension = read(input);
+      const xtest = extension.getUint8(9);
+      const version = packet(xtest, 8);
+      input.write(version);
+      const v = read(input);
+      const fake = (type, detail, delay = 0, x = 0, y = 0) => {
+        const p = packet(xtest, 36, 2);
+        p[4] = type; p[5] = detail;
+        view(p).setUint32(8, delay, le);
+        view(p).setInt16(24, x, le); view(p).setInt16(26, y, le);
+        return p;
+      };
+      const pointer = packet(38, 8);
+      view(pointer).setUint32(4, root, le);
+      const mask = (d) => d.getUint16(24, le);
+      input.write(fake(6, 0, 0, 45, 80));
+      input.write(fake(6, 1, 0, 9, -10));
+      input.write(fake(4, 1, 70));
+      input.write(pointer);
+      const blocked = input.pending;
+      watch.write(pointer);
+      const first = read(watch);
+      await input.waitReadable();
+      const next = read(input);
+      input.write(fake(5, 1));
+      input.write(fake(2, 65));
+      input.write(packet(44, 4));
+      const keys = read(input).getUint8(8 + (65 >> 3));
+      input.write(fake(3, 65));
+      input.write(fake(2, 1));
+      const error = read(input);
+      const control = packet(xtest, 8, 3);
+      control[4] = 1;
+      input.write(control);
+      watch.write(packet(36, 4));
+      input.write(pointer);
+      const independent = read(input);
+      control[4] = 0; input.write(control);
+      input.write(pointer);
+      const grabbed = input.pending;
+      watch.write(packet(37, 4));
+      const resumed = read(input);
+      input.write(packet(130, 4)); // BIG-REQUESTS Enable
+      if (read(input).getUint32(8, le) <= 65535) throw Error("missing extended request support");
+      const otherRoot = Number(screens[1].root.dataset.x11WasmXid);
+      const motion = fake(6, 0, 40, 29, 19);
+      view(motion).setUint32(12, otherRoot, le);
+      const long = new Uint8Array(40);
+      long.set(motion.subarray(0, 2)); long.set(motion.subarray(4), 8);
+      view(long).setUint32(4, long.length / 4, le);
+      input.write(long);
+      input.write(fake(6, 1, 0, 3, -4)); // stay on the current screen
+      input.write(fake(4, 2));
+      input.write(pointer);
+      const extendedBlocked = input.pending;
+      await input.waitReadable();
+      const moved = read(input);
+      input.write(fake(5, 2));
+      input.write(fake(6, 0, 15, 200, 300));
+      input.close();
+      await new Promise(resolve => setTimeout(resolve, 25));
+      watch.write(pointer);
+      const afterClose = read(watch);
+      watch.close();
+      return {
+        extension: [extension.getUint8(8), xtest, extension.getUint8(10), extension.getUint8(11)],
+        version: [v.getUint8(1), v.getUint16(8, le)],
+        pointer: [first.getInt16(16, le), first.getInt16(18, le), mask(first), mask(next)],
+        blocked, keys, error: [error.getUint8(1), error.getUint32(4, le),
+          error.getUint16(8, le), error.getUint8(10)],
+        grab: [mask(independent), grabbed, resumed.getUint8(0)],
+        extended: [extendedBlocked, moved.getUint8(1), moved.getUint32(8, le) === otherRoot,
+          moved.getInt16(16, le), moved.getInt16(18, le), mask(moved)], afterClose: afterClose.getInt16(16, le),
+      };
+    }, le);
+    expect(result).toEqual({
+      extension: [1, 133, 0, 0], version: [2, 2], pointer: [54, 70, 0, 256],
+      blocked: 0, keys: 2, error: [2, 1, 2, 133], grab: [0, 0, 1], extended: [0, 0, true, 32, 15, 512], afterClose: 32,
+    });
+  });
+}
+
+for (const le of [true, false]) {
+  test(`XTEST decodes XI1 valuators and validates device classes (${le ? "LSB" : "MSB"})`, async ({page}) => {
+    await page.goto("/");
+    const result = await page.evaluate(async le => {
+      const { createX11Server } = await import(new URL("index.js", location.href).href);
+      const client = (await createX11Server()).openConnection();
+      const send = (p) => client.write(new Uint8Array(p.buffer));
+      const read = () => {
+        const bytes = new Uint8Array(client.pending);
+        client.readInto(bytes);
+        return new DataView(bytes.buffer);
+      };
+      const packet = (opcode, minor, length) => {
+        const p = new DataView(new ArrayBuffer(length));
+        p.setUint8(0, opcode); p.setUint8(1, minor); p.setUint16(2, length / 4, le);
+        return p;
+      };
+      const setup = new DataView(new ArrayBuffer(12));
+      setup.setUint8(0, le ? 108 : 66); setup.setUint16(2, 11, le);
+      send(setup); read();
+      function extension(name) {
+        const p = packet(98, 0, 8 + Math.ceil(name.length / 4) * 4);
+        p.setUint16(4, name.length, le);
+        new Uint8Array(p.buffer).set(new TextEncoder().encode(name), 8);
+        send(p);
+        return read();
+      }
+      const xi = extension("XInputExtension");
+      const opcode = xi.getUint8(9), event = xi.getUint8(10), errorBase = xi.getUint8(11);
+      const xtest = extension("XTEST").getUint8(9);
+      send(packet(opcode, 2, 4));
+      const list = read();
+      let pointer = 0;
+      for (let i = 0; i < list.getUint8(8); i++) {
+        const at = 32 + i * 8;
+        if (list.getUint8(at + 6) === 2 && pointer === 0) pointer = list.getUint8(at + 4);
+      }
+      const open = packet(opcode, 3, 8);
+      open.setUint8(4, pointer); send(open); read();
+      const mode = packet(opcode, 5, 8);
+      mode.setUint8(4, pointer); mode.setUint8(5, 1); send(mode); read();
+      function motion(detail, firstAxis, values) {
+        const p = packet(xtest, 2, 68);
+        p.setUint8(4, event + 5); p.setUint8(5, detail); p.setUint8(35, pointer | 128);
+        p.setUint8(36, event); p.setUint8(37, pointer);
+        p.setUint8(42, values.length); p.setUint8(43, firstAxis);
+        values.forEach((v, i) => p.setInt32(44 + 4 * i, v, le));
+        send(p);
+      }
+      motion(0, 0, [123, 87]);
+      motion(1, 1, [-52]);
+      const snapshot = packet(opcode, 30, 8);
+      snapshot.setUint8(4, pointer); send(snapshot);
+      const state = read(), axes = [];
+      for (let i = 0, at = 32; i < state.getUint8(8); i++, at += state.getUint8(at + 1)) {
+        if (state.getUint8(at) === 2)
+          axes.push(state.getInt32(at + 4, le), state.getInt32(at + 8, le));
+      }
+      motion(0, 1, [7, 8]);
+      const range = read();
+      const bad = packet(xtest, 2, 36);
+      bad.setUint8(35, pointer); bad.setUint8(4, event + 8); send(bad);
+      const proximity = read();
+      bad.setUint8(35, 127); send(bad);
+      const device = read();
+      client.close();
+      return {axes, range: [range.getUint8(1), range.getUint16(8, le)],
+        proximity: [proximity.getUint8(1), proximity.getUint32(4, le) === event + 8],
+        device: [device.getUint8(1) === errorBase, device.getUint32(4, le)]};
+    }, le);
+    expect(result).toEqual({ axes: [123, 35], range: [2, 2],
+      proximity: [2, true], device: [true, 127] });
+  });
+}

@@ -294,6 +294,10 @@ void WireDrainEvents(X11WasmWire *w)
     XEvent event;
     unsigned char packet[32];
     while (BrowserTakeQueuedEvent(w->display, NULL, NULL, 1, &event, NULL, NULL)) {
+        if (WireXIWriteEvent(w, &event)) {
+            if (w->failed) break;
+            continue;
+        }
         if (WireEvent(w, packet, &event, 1) && !WireAppend(&w->output, packet, sizeof(packet))) {
             w->failed = 1;
             break;

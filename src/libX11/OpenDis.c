@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "XIEvents.h"
 
 int
 BrowserScreenMillimeters(
@@ -374,7 +374,6 @@ BrowserResolveKeyEventWindow(
     Window focusWindow = BrowserGetFocusWindow();
     Window target = None;
     Window grabWindow;
-    int grabOwnerEvents = 1;
 
     BrowserInitDisplay();
     if (BrowserWindowCanReceiveEvents(focusWindow)) {
@@ -389,16 +388,8 @@ BrowserResolveKeyEventWindow(
     }
 
     grabWindow = x11wasm_browserDisplay.keyboardGrabWindow;
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	grabOwnerEvents = x11wasm_browserDisplay.keyboardGrabOwnerEvents;
-    } else {
-	grabWindow = BrowserGetGrabWindow();
-	grabOwnerEvents = 1;
-    }
-    if (BrowserWindowCanReceiveEvents(grabWindow)) {
-	if (!grabOwnerEvents || !BrowserWindowInTree(target, grabWindow)) {
-	    target = grabWindow;
-	}
+    if (BrowserWindowCanReceiveEvents(grabWindow) && !x11wasm_browserDisplay.keyboardGrabOwnerEvents) {
+        target = grabWindow;
     }
     if (!BrowserWindowCanReceiveEvents(target)) {
 	target = BrowserResolveEventWindow(window);
@@ -445,6 +436,13 @@ int
 BrowserQueueTransitionEvent(XEvent *event)
 {
     int queued = BrowserQueueEvent(event);
+    if (event->type == EnterNotify) {
+        for (XID id = BROWSER_XI_CORE_POINTER; id <= BROWSER_XI_KEYBOARD; id++) {
+            if (id == BrowserXiCorePointer || id == BrowserXiCoreKeyboard) continue;
+            BrowserXIResetMotionHint(NULL, id);
+            BrowserXIStateNotify(id, event->xcrossing.window, event->xcrossing.time);
+        }
+    }
     if (event->type == FocusIn || event->type == EnterNotify) {
         XEvent keys = {0};
         keys.xany = event->xany;

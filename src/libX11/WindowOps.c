@@ -1,5 +1,9 @@
 #include "XlibInt.h"
 #include <X11/extensions/shapeconst.h>
+#include "XiInt.h"
+#include "XIDevice.h"
+#include "XIEvents.h"
+#include "XIFeedback.h"
 #include <sys/param.h>
 #include <unistd.h>
 #include <X11/Xresource.h>
@@ -2378,6 +2382,10 @@ XCloseDisplay(
     if (reset) {
         BrowserDeleteRetainedResources(False);
         BrowserResetAtomsAndProperties();
+        BrowserXiCorePointer = BROWSER_XI_CORE_POINTER;
+        BrowserXiCoreKeyboard = BROWSER_XI_CORE_KEYBOARD;
+        BrowserXIDeviceReset();
+        BrowserXIResetFeedback();
         x11wasm_browserDisplay.focusWindow = PointerRoot;
         x11wasm_browserDisplay.focusRevertTo = RevertToParent;
         x11wasm_browserDisplay.focusTime = CurrentTime;
@@ -2564,6 +2572,7 @@ BrowserDestroyWindowTree(X11WasmResource *resourcePtr)
     while (resourcePtr->firstChildPtr != NULL) {
         BrowserDestroyWindowTree(resourcePtr->firstChildPtr);
     }
+    BrowserXIDestroyInputWindow(window);
     BrowserForgetWindowMetadataSource(window);
     (void)BrowserQueueDestroyNotify(resourcePtr);
     (void)X11WasmJsDestroyResource(BrowserJsXId(window));
@@ -2737,6 +2746,8 @@ BrowserUnmapWindowResource(
     (void)X11WasmJsUnmapWindow(BrowserJsXId(resourcePtr->id));
     (void)BrowserQueueUnmapNotify(resourcePtr, fromConfigure);
     BrowserRevertInputFocusForUnviewableWindow(resourcePtr);
+    BrowserXIUnmapInputWindow(resourcePtr->id);
+    BrowserXIDeviceRevertFocus(resourcePtr->id);
     BrowserRefreshVisibilityTree(visibilityRootPtr);
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
 	    (Window)resourcePtr->id);

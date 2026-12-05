@@ -51,6 +51,14 @@ and `XQueryFont` returns the character metrics and properties for a font or GC.
 Core text drawing uses the BDF glyph bitmaps, bearings and advances for both
 8-bit and 16-bit strings. Browser-backed font families use Canvas text rendering.
 
+Virtual XI1 keyboard devices emit an `x11wasmdevicefeedback` DOM event on
+the server root when a client changes their LEDs or displays a string or
+integer. Its `detail` contains `deviceId`, `feedbackClass`, `feedbackId`
+and `value`. Strings support up to 16 printable ASCII symbols. Integer
+outputs use signed 32-bit values and LED outputs use a 32-bit mask.
+`XDeviceBell` uses the browser bell with the selected feedback's volume,
+pitch and duration.
+
 ## Buffered Xlib and XCB clients
 
 Build the X11 server and the upstream client libraries with `make protocol-sdk`.
@@ -93,6 +101,12 @@ The existing `libx11wasm.a` and bundled headers provide the direct-call ABI
 used by embedded applications such as Tk. This ABI retains immediate request
 execution. Use the protocol SDK when client-side buffering or a pollable
 `ConnectionNumber` is required.
+
+XTEST 2.2 accepts core and XI1 input through `<X11/extensions/XTest.h>` and
+the wire protocol. A delayed wire request suspends only the issuing connection.
+Direct-call applications use Asyncify to yield while a positive delay elapses.
+Without stack suspension a direct-call delayed input function returns zero.
+The direct ABI submits immediately, so `XTestDiscard` returns false.
 
 ## Browser tests and X Test Suite
 

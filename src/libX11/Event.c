@@ -1,4 +1,6 @@
-#include "XlibInt.h"
+#include "XIEvents.h"
+#include "XIGrabs.h"
+#include "XIDevice.h"
 
 typedef struct BrowserTypedEventMatch {
     Window window;
@@ -51,7 +53,7 @@ BrowserKeyboardAutoRepeatModeIsValid(
 	    || (mode == AutoRepeatModeDefault);
 }
 
-static int
+int
 BrowserEffectiveBellPercent(
     int basePercent,
     int percent)
@@ -59,7 +61,7 @@ BrowserEffectiveBellPercent(
     if (percent < 0) {
 	return basePercent + ((basePercent * percent) / 100);
     }
-    return basePercent + (((100 - basePercent) * percent) / 100);
+    return basePercent - (basePercent * percent) / 100 + percent;
 }
 
 static unsigned long
@@ -230,6 +232,7 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
+    BrowserXICoreGrabEnded(0);
     BrowserResumeGrabbedInput();
 }
 
@@ -253,6 +256,7 @@ BrowserDeactivateKeyboardGrab(void)
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
+    BrowserXICoreGrabEnded(1);
     BrowserResumeGrabbedInput();
 }
 
@@ -812,7 +816,7 @@ BrowserFocusEndpointDetail(
 }
 
 static int
-BrowserQueueFocusEventForWindow(
+BrowserQueueFocusEventForWindow(XID device,
     Window window,
     int type,
     int detail,
@@ -823,6 +827,19 @@ BrowserQueueFocusEventForWindow(
 
     if (!BrowserWindowCanReceiveEvents(window)) {
 	return 0;
+    }
+    if (device) {
+        memset(&event, 0, sizeof(event));
+        XDeviceFocusChangeEvent *focus = (XDeviceFocusChangeEvent *)&event;
+        focus->type = BROWSER_XI_EVENT + (type == FocusIn ? XI_DeviceFocusIn : XI_DeviceFocusOut);
+        focus->deviceid = device;
+        focus->window = window;
+        focus->mode = mode;
+        focus->detail = detail;
+        focus->time = BrowserRequestEffectiveTime(time);
+        BrowserXINotify(device, window, &event);
+        if (type == FocusIn) BrowserXIStateNotify(device, window, focus->time);
+        return 0;
     }
     BrowserSetCommonEventFields(&event, type, window, time);
     event.xfocus.serial = ++LastKnownRequestProcessed(&x11wasm_browserDisplay.display);
@@ -838,12 +855,12 @@ BrowserQueueRawFocusEvent(
     int type,
     Time time)
 {
-    return BrowserQueueFocusEventForWindow(window, type, NotifyNonlinear,
+    return BrowserQueueFocusEventForWindow(None, window, type, NotifyNonlinear,
 	    time, NotifyNormal);
 }
 
 static int
-BrowserQueueFocusForResource(
+BrowserQueueFocusForResource(XID device,
     X11WasmResource *resourcePtr,
     int type,
     int detail,
@@ -853,14 +870,14 @@ BrowserQueueFocusForResource(
     if (resourcePtr == NULL) {
 	return 0;
     }
-    return BrowserQueueFocusEventForWindow((Window)resourcePtr->id, type,
+    return BrowserQueueFocusEventForWindow(device, (Window)resourcePtr->id, type,
 	    detail, time, mode);
 }
 
 /* Walk the focus branch towards the root on loss, towards the leaf on
  * acquisition. The stop window is excluded from the branch. */
 static int
-BrowserQueueFocusBranch(Window leaf, Window stop, int type, int leafDetail,
+BrowserQueueFocusBranch(XID device, Window leaf, Window stop, int type, int leafDetail,
 	int ancestorDetail, Time time, int mode)
 {
     X11WasmResource *node = BrowserWindowResource(leaf);
@@ -872,7 +889,7 @@ BrowserQueueFocusBranch(Window leaf, Window stop, int type, int leafDetail,
     for (int i = 0; i < depth; i++) {
 	int level = type == FocusOut ? i : depth - 1 - i;
 	X11WasmResource *p = BrowserWindowAncestorResource(node, level);
-	queued += BrowserQueueFocusForResource(p, type,
+	queued += BrowserQueueFocusForResource(device, p, type,
 		level ? ancestorDetail : leafDetail, time, mode);
     }
     return queued;
@@ -881,27 +898,30 @@ BrowserQueueFocusBranch(Window leaf, Window stop, int type, int leafDetail,
 /* None and PointerRoot have distinct events on the screen root, including
  * the pointer's ancestor path when PointerRoot gains or loses focus. */
 static int
-BrowserQueueSpecialFocusEndpoint(Window focus, int type, Time time, int mode)
+BrowserQueueSpecialFocusEndpoint(XID device, Window focus, int type, Time time, int mode)
 {
-    Window root = x11wasm_browserDisplay.rootWindow;
     Window pointer = x11wasm_browserDisplay.pointerWindow;
     int queued = 0;
 
     if (focus == None || focus == PointerRoot) {
-	int detail = focus == None ? NotifyDetailNone : NotifyPointerRoot;
-	if (type == FocusIn) queued += BrowserQueueFocusEventForWindow(root, type, detail, time, mode);
-	if (focus == PointerRoot) {
-	    queued += BrowserQueueFocusBranch(pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
-	}
-	if (type == FocusOut) queued += BrowserQueueFocusEventForWindow(root, type, detail, time, mode);
+        int detail = focus == None ? NotifyDetailNone : NotifyPointerRoot;
+        if (focus == PointerRoot && type == FocusOut)
+            queued += BrowserQueueFocusBranch(device, pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
+
+        Display *display = &x11wasm_browserDisplay.display;
+        for (int i = 0; i < ScreenCount(display); i++)
+            queued += BrowserQueueFocusEventForWindow(device, RootWindow(display, i), type, detail, time, mode);
+
+        if (focus == PointerRoot && type == FocusIn)
+            queued += BrowserQueueFocusBranch(device, pointer, None, type, NotifyPointer, NotifyPointer, time, mode);
     } else {
 	int pointerInferior = pointer != focus && BrowserWindowInTree(pointer, focus);
 	if (type == FocusOut && pointerInferior) {
-	    queued += BrowserQueueFocusBranch(pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
+	    queued += BrowserQueueFocusBranch(device, pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
 	}
-	queued += BrowserQueueFocusBranch(focus, None, type, NotifyNonlinear, NotifyNonlinearVirtual, time, mode);
+	queued += BrowserQueueFocusBranch(device, focus, None, type, NotifyNonlinear, NotifyNonlinearVirtual, time, mode);
 	if (type == FocusIn && pointerInferior) {
-	    queued += BrowserQueueFocusBranch(pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
+	    queued += BrowserQueueFocusBranch(device, pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
 	}
     }
     return queued;
@@ -910,16 +930,16 @@ BrowserQueueSpecialFocusEndpoint(Window focus, int type, Time time, int mode)
 /* When focus moves across the pointer's branch, its effective keyboard
  * focus changes on every window between the real focus and the pointer. */
 static int
-BrowserQueuePointerFocusBranch(Window focus, Window other, int type, Time time, int mode)
+BrowserQueuePointerFocusBranch(XID device, Window focus, Window other, int type, Time time, int mode)
 {
     Window pointer = x11wasm_browserDisplay.pointerWindow;
     if (!BrowserWindowInTree(pointer, focus) || BrowserWindowInTree(pointer, other)
             || BrowserWindowInTree(other, pointer)) return 0;
-    return BrowserQueueFocusBranch(pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
+    return BrowserQueueFocusBranch(device, pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
 }
 
 static int
-BrowserQueueFocusEventPath(
+BrowserQueueDeviceFocusPath(XID device,
     Window source,
     Window dest,
     Time time,
@@ -936,68 +956,88 @@ BrowserQueueFocusEventPath(
 	return 0;
     }
     if (source == None || source == PointerRoot || dest == None || dest == PointerRoot) {
-	queued = BrowserQueueSpecialFocusEndpoint(source, FocusOut, time, mode);
-	return queued + BrowserQueueSpecialFocusEndpoint(dest, FocusIn, time, mode);
+	queued = BrowserQueueSpecialFocusEndpoint(device, source, FocusOut, time, mode);
+	return queued + BrowserQueueSpecialFocusEndpoint(device, dest, FocusIn, time, mode);
     }
     if ((sourcePtr == NULL) || (destPtr == NULL)) {
-	queued += BrowserQueueFocusEventForWindow(source, FocusOut,
+	queued += BrowserQueueFocusEventForWindow(device, source, FocusOut,
 		NotifyNonlinear, time, mode);
-	queued += BrowserQueueFocusEventForWindow(dest, FocusIn,
+	queued += BrowserQueueFocusEventForWindow(device, dest, FocusIn,
 		NotifyNonlinear, time, mode);
 	return queued;
     }
 
-    queued += BrowserQueuePointerFocusBranch(source, dest, FocusOut, time, mode);
+    queued += BrowserQueuePointerFocusBranch(device, source, dest, FocusOut, time, mode);
     (void)BrowserWindowCommonAncestorResource(sourcePtr, destPtr, &upLevels,
 	    &downLevels);
     if (downLevels == 0) {
 	X11WasmResource *resourcePtr;
 
-	queued += BrowserQueueFocusForResource(sourcePtr, FocusOut,
+	queued += BrowserQueueFocusForResource(device, sourcePtr, FocusOut,
 		NotifyAncestor, time, mode);
 	for (resourcePtr = BrowserWindowParentResource(sourcePtr),
 		i = upLevels - 1;
 		(resourcePtr != NULL) && (i > 0);
 		resourcePtr = BrowserWindowParentResource(resourcePtr), i--) {
-	    queued += BrowserQueueFocusForResource(resourcePtr, FocusOut,
+	    queued += BrowserQueueFocusForResource(device, resourcePtr, FocusOut,
 		    NotifyVirtual, time, mode);
 	}
-	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
+	queued += BrowserQueueFocusForResource(device, destPtr, FocusIn,
 		NotifyInferior, time, mode);
     } else if (upLevels == 0) {
-	queued += BrowserQueueFocusForResource(sourcePtr, FocusOut,
+	queued += BrowserQueueFocusForResource(device, sourcePtr, FocusOut,
 		NotifyInferior, time, mode);
 	for (i = downLevels - 1; i > 0; i--) {
 	    X11WasmResource *resourcePtr =
 		    BrowserWindowAncestorResource(destPtr, i);
 
-	    queued += BrowserQueueFocusForResource(resourcePtr, FocusIn,
+	    queued += BrowserQueueFocusForResource(device, resourcePtr, FocusIn,
 		    NotifyVirtual, time, mode);
 	}
-	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
+	queued += BrowserQueueFocusForResource(device, destPtr, FocusIn,
 		NotifyAncestor, time, mode);
     } else {
 	X11WasmResource *resourcePtr;
 
-	queued += BrowserQueueFocusForResource(sourcePtr, FocusOut,
+	queued += BrowserQueueFocusForResource(device, sourcePtr, FocusOut,
 		NotifyNonlinear, time, mode);
 	for (resourcePtr = BrowserWindowParentResource(sourcePtr),
 		i = upLevels - 1;
 		(resourcePtr != NULL) && (i > 0);
 		resourcePtr = BrowserWindowParentResource(resourcePtr), i--) {
-	    queued += BrowserQueueFocusForResource(resourcePtr, FocusOut,
+	    queued += BrowserQueueFocusForResource(device, resourcePtr, FocusOut,
 		    NotifyNonlinearVirtual, time, mode);
 	}
 	for (i = downLevels - 1; i > 0; i--) {
 	    resourcePtr = BrowserWindowAncestorResource(destPtr, i);
-	    queued += BrowserQueueFocusForResource(resourcePtr, FocusIn,
+	    queued += BrowserQueueFocusForResource(device, resourcePtr, FocusIn,
 		    NotifyNonlinearVirtual, time, mode);
 	}
-	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
+	queued += BrowserQueueFocusForResource(device, destPtr, FocusIn,
 		NotifyNonlinear, time, mode);
     }
-    queued += BrowserQueuePointerFocusBranch(dest, source, FocusIn, time, mode);
+    queued += BrowserQueuePointerFocusBranch(device, dest, source, FocusIn, time, mode);
     return queued;
+}
+
+void
+BrowserXIFocusTransition(XID device, Window from, Window to, Time time, int mode)
+{
+    if (from == FollowKeyboard) from = x11wasm_browserDisplay.focusWindow;
+    if (to == FollowKeyboard) to = x11wasm_browserDisplay.focusWindow;
+    BrowserQueueDeviceFocusPath(device, from, to, time, mode);
+}
+
+static int
+BrowserQueueFocusEventPath(Window from, Window to, Time time, int mode)
+{
+    if (mode == NotifyNormal || mode == NotifyWhileGrabbed) {
+        for (XID id = BROWSER_XI_CORE_POINTER; id <= BROWSER_XI_KEYBOARD; id++)
+            if (id != BrowserXiCorePointer && id != BrowserXiCoreKeyboard &&
+                    BrowserXIDeviceRawFocus(id) == FollowKeyboard)
+                BrowserXIFocusTransition(id, from, to, time, mode);
+    }
+    return BrowserQueueDeviceFocusPath(None, from, to, time, mode);
 }
 
 static Window
@@ -1412,6 +1452,7 @@ BrowserActivatePassiveButtonGrab(
 	if (!confine || !BrowserResourceIsVisible(confine)
 		|| !BrowserVisibilityVisibleRect(confine, &bounds, False)) return 0;
     }
+    x11wasm_browserDisplay.pointerState = state | BrowserPointerButtonMask(button);
     BrowserEnterPointerGrab(grabPtr->window, grabPtr->confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
     x11wasm_browserDisplay.pointerGrabWindow = grabPtr->window;
@@ -1533,9 +1574,11 @@ BrowserDeletePassiveGrabsForWindow(Window window)
 void
 BrowserForgetClientGrabs(Display *display)
 {
+    BrowserHoldInputProcessing();
     BrowserForgetPassiveGrabs(None, display);
     if (x11wasm_browserDisplay.pointerGrabClient == display) BrowserDeactivatePointerGrab();
     if (x11wasm_browserDisplay.keyboardGrabClient == display) BrowserDeactivateKeyboardGrab();
+    BrowserReleaseInputProcessing();
     if (x11wasm_browserDisplay.serverGrabClient == display) {
         x11wasm_browserDisplay.serverGrabDepth = 0;
         x11wasm_browserDisplay.serverGrabClient = NULL;
@@ -1880,6 +1923,9 @@ XGrabKeyboard(
 	    && x11wasm_browserDisplay.pointerGrabKeyboardMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    int status = BrowserXIGrabStatus(display, BrowserXiCoreKeyboard);
+    if (status != GrabSuccess) return status;
+    BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserKeyboardDevice);
     Window previous = x11wasm_browserDisplay.keyboardGrabClient
 	    ? x11wasm_browserDisplay.keyboardGrabWindow : x11wasm_browserDisplay.focusWindow;
@@ -1897,7 +1943,8 @@ XGrabKeyboard(
         BrowserSyncPointerGrabState();
     }
     BrowserSyncKeyboardGrabState();
-    BrowserResumeGrabbedInput();
+    BrowserXICoreGrabEnded(1);
+    BrowserReleaseInputProcessing();
     return GrabSuccess;
 }
 EMSCRIPTEN_KEEPALIVE int
@@ -1972,6 +2019,9 @@ XGrabPointer(
 	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
 	return GrabFrozen;
     }
+    int status = BrowserXIGrabStatus(display, BrowserXiCorePointer);
+    if (status != GrabSuccess) return status;
+    BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserPointerDevice);
     BrowserEnterPointerGrab(resolvedGrabWindow, confineTo, time);
     x11wasm_browserDisplay.pointerGrabClient = display;
@@ -1991,7 +2041,8 @@ XGrabPointer(
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
-    BrowserResumeGrabbedInput();
+    BrowserXICoreGrabEnded(0);
+    BrowserReleaseInputProcessing();
     return GrabSuccess;
 }
 
