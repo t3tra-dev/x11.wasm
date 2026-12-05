@@ -1616,6 +1616,7 @@ X11WasmDeleteResource(
             if (resourcePtr->type == X11_WASM_RESOURCE_WINDOW) {
                 BrowserForgetSavedWindow(resourcePtr->id);
             }
+	    BrowserFreeWindowShapes(resourcePtr);
 	    BrowserFreeSubscriptions(resourcePtr);
 	    BrowserFreePropertyList(resourcePtr);
 	    if (resourcePtr->type == X11_WASM_RESOURCE_COLORMAP) {
