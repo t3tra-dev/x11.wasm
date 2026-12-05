@@ -1120,6 +1120,11 @@ BrowserQueuePointerEventFieldsWithState(
 
 	activated = BrowserActivatePassiveButtonGrab(passiveWindow, button, state,
 		(Time)time);
+        if (activated) {
+            BrowserClampPointerToGrabConfine(&rootX, &rootY);
+            x = rootX;
+            y = rootY;
+        }
     }
     target = BrowserResolvePointerEventWindow((Window)window, &x, &y);
     captureTarget = target;
@@ -1191,7 +1196,7 @@ BrowserQueuePointerEventFieldsWithState(
 	    event.xbutton.y = y;
 	}
     }
-    if (type == ButtonPress) {
+    if (type == ButtonPress && !hasPointerGrab) {
 	x11wasm_browserDisplay.pointerCaptureWindow = captureTarget;
 	BrowserSyncPointerState();
     }

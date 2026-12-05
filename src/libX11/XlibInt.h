@@ -582,7 +582,7 @@ int BrowserQueuePointerEventFields(
     int resetScreenSaver);
 unsigned int BrowserPhysicalInputState(void);
 int BrowserKeycodeIsDown(KeyCode, const char down[32]);
-void BrowserApplyTestModifier(KeyCode, Bool, Bool);
+void BrowserApplyTestModifier(KeyCode);
 int BrowserPhysicalPointerPosition(int *x, int *y);
 void BrowserQueuePointerWarp(Window root, int x, int y);
 typedef enum { BrowserPointerDevice, BrowserKeyboardDevice } BrowserGrabDevice;

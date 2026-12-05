@@ -3051,7 +3051,7 @@ BrowserModifierRowHasDownKey(
     return 0;
 }
 
-void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
+void BrowserApplyTestModifier(KeyCode key)
 {
     int width = x11wasm_browserDisplay.modifierMapMaxKeyPerMod;
     unsigned state = x11wasm_browserDisplay.pointerState;
@@ -3059,10 +3059,8 @@ void BrowserApplyTestModifier(KeyCode key, Bool press, Bool wasDown)
         const KeyCode *row = x11wasm_browserDisplay.modifierMap + i * width;
         if (!BrowserModifierRowHasKey(row, width, key)) continue;
         unsigned mask = 1u << i;
-        KeySym sym = BrowserKeySymForKeycodeLevel(key, 0);
-        if (sym == XK_Caps_Lock || sym == XK_Shift_Lock || sym == XK_Num_Lock) {
-            if (press && !wasDown) state ^= mask;
-        } else if (BrowserModifierRowHasDownKey(row, width, x11wasm_browserDisplay.keymap)) state |= mask;
+        /* Core modifiers reflect the down keys in their assigned row. */
+        if (BrowserModifierRowHasDownKey(row, width, x11wasm_browserDisplay.keymap)) state |= mask;
         else state &= ~mask;
     }
     if (state != x11wasm_browserDisplay.pointerState) {
