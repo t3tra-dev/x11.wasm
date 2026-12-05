@@ -1275,7 +1275,7 @@ syncDocumentIconFromResources() {
       const previousWindow = this.fullscreenRequestWindow;
       this.fullscreenChangeCount += 1;
       this.fullscreenElement = activeElement;
-      this.syncRootElementSize(true);
+      for (const id of this.screenRoots) this.syncRootElementSize(true, id);
       if (activeResource) {
         this.fullscreenRequestWindow = activeResource.id;
         this.fullscreenRequestStatus = "active";
