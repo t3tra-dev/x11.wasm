@@ -69,6 +69,8 @@ build build/typecheck-js.stamp: x11wasm_typecheck_js $
   tests/x11/public-api.spec.js $
   tests/x11/wire.spec.js $
   tests/x11/wire-shape.spec.js $
+  tests/x11/wire-xi-events.spec.js $
+  tests/x11/xi-wire-state.spec.js $
   tests/x11/server.spec.js $
   tests/x11/wm.spec.js $
   tests/x11/fullscreen-lifecycle.spec.js $

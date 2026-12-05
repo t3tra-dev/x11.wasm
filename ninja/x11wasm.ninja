@@ -20,7 +20,16 @@ x11wasm_objs = $xcms_objects $
   $x11wasm_builddir/WireFonts.o $
   $x11wasm_builddir/WireGraphics.o $
   $x11wasm_builddir/WireShape.o $
+  $x11wasm_builddir/WireXI.o $
+  $x11wasm_builddir/WireXIState.o $
+  $x11wasm_builddir/WireXIEvents.o $
   $x11wasm_builddir/Connection.o $
+  $x11wasm_builddir/XInput.o $
+  $x11wasm_builddir/XIDevice.o $
+  $x11wasm_builddir/XIDeviceMap.o $
+  $x11wasm_builddir/XIFeedback.o $
+  $x11wasm_builddir/XIEvents.o $
+  $x11wasm_builddir/XIGrabs.o $
   $x11wasm_builddir/XlibInt.o $
   $x11wasm_builddir/Context.o $
   $x11wasm_builddir/Geometry.o $
@@ -77,6 +86,12 @@ x11wasm_js_pre_sources = $x11wasm_js_dom_private $x11wasm_js_dom_types $x11wasm_
 
 build $x11wasm_xlib_common_deps: phony $
   $x11wasm_root/src/libX11/WireInt.h $
+  $x11wasm_root/src/libX11/XiInt.h $
+  $x11wasm_root/src/libX11/XIDevice.h $
+  $x11wasm_root/src/libX11/XIEvents.h $
+  $x11wasm_root/include/X11/extensions/XI.h $
+  $x11wasm_root/include/X11/extensions/XInput.h $
+  $x11wasm_root/include/X11/extensions/XIproto.h $
   $x11wasm_root/include/X11Wasm/Wire.h $
   $x11wasm_root/include/X11/Xproto.h $
   $x11wasm_root/include/X11/Xmd.h $
@@ -113,7 +128,16 @@ build $x11wasm_xlib_objects: phony $x11wasm_builddir/xcms-objects $
   $x11wasm_builddir/WireFonts.o $
   $x11wasm_builddir/WireGraphics.o $
   $x11wasm_builddir/WireShape.o $
+  $x11wasm_builddir/WireXI.o $
+  $x11wasm_builddir/WireXIState.o $
+  $x11wasm_builddir/WireXIEvents.o $
   $x11wasm_builddir/Connection.o $
+  $x11wasm_builddir/XInput.o $
+  $x11wasm_builddir/XIDevice.o $
+  $x11wasm_builddir/XIDeviceMap.o $
+  $x11wasm_builddir/XIFeedback.o $
+  $x11wasm_builddir/XIEvents.o $
+  $x11wasm_builddir/XIGrabs.o $
   $x11wasm_builddir/XlibInt.o $
   $x11wasm_builddir/Context.o $
   $x11wasm_builddir/Geometry.o $
@@ -183,8 +207,17 @@ build $x11wasm_builddir/WireDispatch.o: x11wasm_compile_c $x11wasm_root/src/libX
 build $x11wasm_builddir/WireControl.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireControl.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireColors.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireColors.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireFonts.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireFonts.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireXI.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireXI.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireXIState.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireXIState.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/WireXIEvents.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireXIEvents.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireGraphics.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireGraphics.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/WireShape.o: x11wasm_compile_c $x11wasm_root/src/libX11/WireShape.c | $x11wasm_xlib_common_deps $x11wasm_root/include/X11/extensions/shape.h $x11wasm_root/include/X11/extensions/shapeproto.h $x11wasm_root/include/X11/extensions/shapeconst.h
+build $x11wasm_builddir/XInput.o: x11wasm_compile_c $x11wasm_root/src/libX11/XInput.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/XIDevice.o: x11wasm_compile_c $x11wasm_root/src/libX11/XIDevice.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/XIDeviceMap.o: x11wasm_compile_c $x11wasm_root/src/libX11/XIDeviceMap.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/XIFeedback.o: x11wasm_compile_c $x11wasm_root/src/libX11/XIFeedback.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/XIEvents.o: x11wasm_compile_c $x11wasm_root/src/libX11/XIEvents.c | $x11wasm_xlib_common_deps
+build $x11wasm_builddir/XIGrabs.o: x11wasm_compile_c $x11wasm_root/src/libX11/XIGrabs.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Connection.o: x11wasm_compile_c $x11wasm_root/src/libX11/Connection.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/XlibInt.o: x11wasm_compile_c $x11wasm_root/src/libX11/XlibInt.c | $x11wasm_xlib_common_deps
 build $x11wasm_builddir/Context.o: x11wasm_compile_c $x11wasm_root/src/libX11/Context.c | $x11wasm_xlib_common_deps

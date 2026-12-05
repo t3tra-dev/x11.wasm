@@ -1,4 +1,5 @@
 #include "WireInt.h"
+#include "XiInt.h"
 
 char *
 BrowserDupString(
@@ -103,6 +104,11 @@ BrowserErrorText(
     case BadName: return "BadName";
     case BadLength: return "BadLength";
     case BadImplementation: return "BadImplementation";
+    case BROWSER_XI_ERROR + XI_BadDevice: return "XI_BadDevice (invalid Device parameter)";
+    case BROWSER_XI_ERROR + XI_BadEvent: return "XI_BadEvent (invalid Event parameter)";
+    case BROWSER_XI_ERROR + XI_BadMode: return "XI_BadMode (invalid Mode parameter)";
+    case BROWSER_XI_ERROR + XI_DeviceBusy: return "XI_DeviceBusy";
+    case BROWSER_XI_ERROR + XI_BadClass: return "XI_BadClass (invalid Class parameter)";
     default:
 	if ((code >= FirstExtensionError) && (code <= LastExtensionError)) {
 	    return "Extension error";
@@ -1404,14 +1410,14 @@ BrowserKeySymFromCodepoint(
 unsigned int BrowserKnownKeycodeForKeySym(KeySym keySym);
 unsigned int BrowserAsciiKeycodeFromKeySym(KeySym keySym);
 
-void
+static void
 BrowserSetModifierKey(
-    X11WasmDisplayState *state,
+    KeyCode *map,
     int index,
     int slot,
     KeySym keySym)
 {
-    int maxKeyPerMod = state->modifierMapMaxKeyPerMod;
+    const int maxKeyPerMod = 2;
     KeyCode keycode;
 
     if ((index < 0) || (index >= 8) || (slot < 0)
@@ -1425,26 +1431,31 @@ BrowserSetModifierKey(
     if (keycode == 0) {
 	keycode = (KeyCode)keySym;
     }
-    state->modifierMap[index * maxKeyPerMod + slot] = keycode;
+    map[index * maxKeyPerMod + slot] = keycode;
 }
 
 void
-BrowserInitModifierMap(
-    X11WasmDisplayState *state)
+BrowserFillDefaultModifierMap(KeyCode *map)
+{
+    memset(map, 0, 2 * X11_WASM_MODIFIER_COUNT * sizeof(*map));
+    BrowserSetModifierKey(map, ShiftMapIndex, 0, XK_Shift_L);
+    BrowserSetModifierKey(map, ShiftMapIndex, 1, XK_Shift_R);
+    BrowserSetModifierKey(map, LockMapIndex, 0, XK_Caps_Lock);
+    BrowserSetModifierKey(map, ControlMapIndex, 0, XK_Control_L);
+    BrowserSetModifierKey(map, ControlMapIndex, 1, XK_Control_R);
+    BrowserSetModifierKey(map, Mod1MapIndex, 0, XK_Alt_L);
+    BrowserSetModifierKey(map, Mod1MapIndex, 1, XK_Alt_R);
+    BrowserSetModifierKey(map, Mod2MapIndex, 0, XK_Num_Lock);
+    BrowserSetModifierKey(map, Mod4MapIndex, 0, XK_Meta_L);
+    BrowserSetModifierKey(map, Mod4MapIndex, 1, XK_Meta_R);
+    BrowserSetModifierKey(map, Mod5MapIndex, 0, XK_Mode_switch);
+}
+
+void
+BrowserInitModifierMap(X11WasmDisplayState *state)
 {
     state->modifierMapMaxKeyPerMod = 2;
-    memset(state->modifierMap, 0, sizeof(state->modifierMap));
-    BrowserSetModifierKey(state, ShiftMapIndex, 0, XK_Shift_L);
-    BrowserSetModifierKey(state, ShiftMapIndex, 1, XK_Shift_R);
-    BrowserSetModifierKey(state, LockMapIndex, 0, XK_Caps_Lock);
-    BrowserSetModifierKey(state, ControlMapIndex, 0, XK_Control_L);
-    BrowserSetModifierKey(state, ControlMapIndex, 1, XK_Control_R);
-    BrowserSetModifierKey(state, Mod1MapIndex, 0, XK_Alt_L);
-    BrowserSetModifierKey(state, Mod1MapIndex, 1, XK_Alt_R);
-    BrowserSetModifierKey(state, Mod2MapIndex, 0, XK_Num_Lock);
-    BrowserSetModifierKey(state, Mod4MapIndex, 0, XK_Meta_L);
-    BrowserSetModifierKey(state, Mod4MapIndex, 1, XK_Meta_R);
-    BrowserSetModifierKey(state, Mod5MapIndex, 0, XK_Mode_switch);
+    BrowserFillDefaultModifierMap(state->modifierMap);
     state->modifierMapSerial++;
 }
 
@@ -1840,20 +1851,22 @@ BrowserBaseAsciiKeySymForKeycode(
 }
 
 KeySym
-BrowserKeySymForKeycodeLevel(
-    unsigned int keycode,
-    int index)
+BrowserLookupDeviceKeySym(
+    unsigned int keycode, int index, int width,
+    const KeySym base[256][2], const unsigned char explicitMap[256],
+    const KeySym (*extra)[256])
 {
     KeySym baseKeySym = BrowserBaseAsciiKeySymForKeycode(keycode);
     KeySym knownKeySym;
 
-    if (index < 0 || index >= x11wasm_browserDisplay.keysymsPerKeycode
+    if (index < 0 || index >= width
 	    || keycode > X11_WASM_MAX_KEYCODE) {
 	return NoSymbol;
     }
     if (index >= X11_WASM_KEYSYMS_PER_KEYCODE
-	    || x11wasm_browserDisplay.keycodeMapExplicit[keycode]) {
-	return *BrowserKeycodeLevelSlot(keycode, index);
+	    || explicitMap[keycode]) {
+	return index < X11_WASM_KEYSYMS_PER_KEYCODE ? base[keycode][index]
+                : extra[index - X11_WASM_KEYSYMS_PER_KEYCODE][keycode];
     }
     if (baseKeySym != NoSymbol) {
 	if (index & 1) {
@@ -1871,14 +1884,22 @@ BrowserKeySymForKeycodeLevel(
     }
     if ((keycode <= X11_WASM_MAX_KEYCODE)
 	    && (index == 0)
-	    && (x11wasm_browserDisplay.keycodeMap[keycode][0] != NoSymbol)) {
-	return x11wasm_browserDisplay.keycodeMap[keycode][0];
+	    && (base[keycode][0] != NoSymbol)) {
+	return base[keycode][0];
     }
     if ((keycode >= X11_WASM_MIN_KEYCODE)
 	    && (keycode <= X11_WASM_MAX_KEYCODE)) {
 	return (KeySym)keycode;
     }
     return NoSymbol;
+}
+
+KeySym
+BrowserKeySymForKeycodeLevel(unsigned int keycode, int index)
+{
+    X11WasmDisplayState *s = &x11wasm_browserDisplay;
+    return BrowserLookupDeviceKeySym(keycode, index, s->keysymsPerKeycode,
+            s->keycodeMap, s->keycodeMapExplicit, s->extraKeycodeLevels);
 }
 
 unsigned int

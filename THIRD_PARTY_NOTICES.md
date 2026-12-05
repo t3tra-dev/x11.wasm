@@ -17,8 +17,8 @@ public Xlib color calls for server-dependent operations.
 
 `include/X11/Xmd.h`, `Xproto.h`, and `Xprotostr.h` are from X.Org xorgproto
 2026.1. The original copyright and permission notices are in the headers and
-in `LICENSES/X11.txt`.
-
+in `LICENSES/X11.txt`. The X.Org XTEST protocol headers `xtestproto.h` and
+`xtestconst.h` retain their Open Group notices as well.
 
 The SHAPE public C header in `include/X11/extensions/shape.h` is from X.Org
 libXext 1.3.5. The SHAPE constants and wire structures in `shapeconst.h` and

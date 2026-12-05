@@ -1,4 +1,5 @@
 #include "WireInt.h"
+#include "XIEvents.h"
 
 typedef struct {
     BrowserClient client;
@@ -354,6 +355,8 @@ BrowserCloseConnection(BrowserClient *client)
         client->saverSuspensions = 1;
         XScreenSaverSuspend(display, False);
     }
+    BrowserXICloseInputClient(display);
+    client->xiOpenDevices = 0;
     BrowserForgetClientSelections(client);
     BrowserForgetContexts(display);
     BrowserForgetClientGrabs(display);

@@ -5958,7 +5958,8 @@ X11WasmTestXlibApis(void)
             || extensionCount != (int)x11wasm_browserExtensionCount
             || extensionList[extensionCount] != NULL) goto cleanup;
     for (int i = 0; i < extensionCount; i++) {
-        if (!extensionList[i] || !XQueryExtension(&x11wasm_browserDisplay.display,
+        if (!extensionList[i] || strcmp(extensionList[i], x11wasm_browserExtensions[i].name)
+                || !XQueryExtension(&x11wasm_browserDisplay.display,
                 extensionList[i], &majorOpcode, &firstEvent, &firstError)
                 || majorOpcode != x11wasm_browserExtensions[i].majorOpcode)
             goto cleanup;
@@ -10373,6 +10374,9 @@ X11WasmTestXlibApis(void)
 		    || !BrowserQueueKeyEventFields(KeyRelease,
 			    x11wasm_browserDisplay.rootWindow, passiveGrabKeycode, XK_a,
 			    ShiftMask, 7, 9, 1211, 0)
+		    || !x11wasm_browserDisplay.keyboardGrabPassive
+		    || (XAllowEvents(&x11wasm_browserDisplay.display, AsyncKeyboard,
+			    CurrentTime) != Success)
 		    || (x11wasm_browserDisplay.keyboardGrabWindow != None)
 		    || x11wasm_browserDisplay.keyboardGrabPassive
 		    || (XUngrabKey(&x11wasm_browserDisplay.display, passiveGrabKeycode,
