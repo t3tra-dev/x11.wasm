@@ -91,6 +91,15 @@ XListInputDevices(Display *display, int *count)
     if (!display) display = X11WasmGetDisplay(NULL);
     DeviceList *list = calloc(1, sizeof(*list));
     if (!list) return NULL;
+    /* DOM positions are relative to the event's root. The physical axes
+     * cover every root, independent of the listing client's default screen. */
+    int maxX = 0, maxY = 0;
+    for (int screen = 0; screen < ScreenCount(display); screen++) {
+        int x = DisplayWidth(display, screen) - 1;
+        int y = DisplayHeight(display, screen) - 1;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+    }
     Atom pointerType = XInternAtom(display, XI_MOUSE, False);
     Atom keyboardType = XInternAtom(display, XI_KEYBOARD, False);
     for (i = 0; i < 4; i++) {
@@ -114,8 +123,8 @@ XListInputDevices(Display *display, int *count)
             classes->valuators.mode = BrowserXIDeviceMode(id);
             classes->valuators.motion_buffer = X11_WASM_MOTION_BUFFER_SIZE;
             classes->valuators.axes = classes->axes;
-            classes->axes[0].max_value = DisplayWidth(display, DefaultScreen(display)) - 1;
-            classes->axes[1].max_value = DisplayHeight(display, DefaultScreen(display)) - 1;
+            classes->axes[0].max_value = maxX;
+            classes->axes[1].max_value = maxY;
             for (int axis = 0; axis < BrowserXIAxes; axis++) {
                 classes->axes[axis].resolution = BrowserXIDeviceResolution(id, axis);
             }
