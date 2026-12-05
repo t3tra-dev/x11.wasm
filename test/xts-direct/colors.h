@@ -67,26 +67,5 @@ static char *color_config_var(const char *name)
 #define tet_getvar color_config_var
 
 #ifdef T_XCreateFontCursor
-static char **savedFontPath;
-static int savedFontPathCount;
-
-static void fontstartup(void)
-{
-    char *path = "/browser/fonts"; /* The port's built-in cursor font. */
-    startup();
-    if (Dsp) {
-        savedFontPath = XGetFontPath(Dsp, &savedFontPathCount);
-        XSetFontPath(Dsp, &path, 1);
-        XSync(Dsp, True);
-    }
-}
-
-static void fontcleanup(void)
-{
-    if (Dsp) {
-        XSetFontPath(Dsp, savedFontPath, savedFontPathCount);
-        XFreeFontPath(savedFontPath);
-    }
-    cleanup();
-}
+#include "fonts.h"
 #endif
