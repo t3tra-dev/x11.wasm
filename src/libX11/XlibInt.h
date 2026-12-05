@@ -967,6 +967,7 @@ X11WasmGCDashes *BrowserFindGCDashes(
     int create);
 int BrowserFindHostAddress(
     const XHostAddress *hostPtr);
+char *BrowserCopyStringProperty(X11WasmResource *resource, Atom atom);
 X11WasmProperty *BrowserFindProperty(
     X11WasmResource *resourcePtr,
     Atom atom);

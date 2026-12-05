@@ -12791,7 +12791,6 @@ X11WasmTestResourceManagerApis(void)
     Atom screenResourcesAtom;
     XrmDatabase defaultDatabase;
     XrmDatabase manualDefaultDatabase = NULL;
-    const char *resourceManagerString;
     char *screenResourceString = NULL;
     char *defaultValue;
 
@@ -12817,9 +12816,8 @@ X11WasmTestResourceManagerApis(void)
 	    (int)strlen(resourceText)) != Success) {
 	return 0;
     }
-    resourceManagerString = XResourceManagerString(display);
-    if ((resourceManagerString == NULL)
-	    || (strcmp(resourceManagerString, resourceText) != 0)) {
+    display = BrowserOpenAdditionalConnection();
+    if (display == NULL) {
 	return 0;
     }
     defaultValue = XGetDefault(display, "wish", "geometry");
@@ -12904,6 +12902,11 @@ X11WasmTestResourceManagerApis(void)
 	    (int)strlen(replacementText)) != Success) {
 	return 0;
     }
+    XCloseDisplay(display);
+    display = BrowserOpenAdditionalConnection();
+    if (display == NULL) {
+	return 0;
+    }
     defaultValue = XGetDefault(display, "wish", "geometry");
     if ((defaultValue == NULL) || (strcmp(defaultValue, "second") != 0)) {
 	return 0;
@@ -12914,6 +12917,8 @@ X11WasmTestResourceManagerApis(void)
     if (defaultDatabase != NULL) {
 	XrmDestroyDatabase(defaultDatabase);
     }
+    XCloseDisplay(display);
+    display = &x11wasm_browserDisplay.display;
     (void)XDeleteProperty(display, x11wasm_browserDisplay.rootWindow,
 	    XA_RESOURCE_MANAGER);
     (void)XDeleteProperty(display, x11wasm_browserDisplay.rootWindow,

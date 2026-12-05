@@ -11,21 +11,27 @@ typedef struct BrowserXrmEntry {
     char *type;
     unsigned int valueSize;
     struct BrowserXrmEntry *nextPtr;
+    struct BrowserXrmEntry *nextLeafPtr;
 } BrowserXrmEntry;
 
-typedef struct BrowserXrmSearchContext {
-    XrmDatabase database;
-    XrmQuark *names;
-    XrmQuark *classes;
-    int nameCount;
-    int classCount;
-    struct BrowserXrmSearchContext *nextPtr;
-} BrowserXrmSearchContext;
+/* Siblings share a database level. A loose leaf can also match when
+ * its parent matches before the end of the search prefix. */
+typedef struct BrowserXrmLevel BrowserXrmLevel;
+typedef struct BrowserXrmSearchTable {
+    BrowserXrmLevel *level;
+    unsigned int bindingMask;
+} BrowserXrmSearchTable;
+
+struct BrowserXrmLevel {
+    BrowserXrmEntry *leaves[2];
+    BrowserXrmSearchTable tables[3]; /* tight, loose, or both */
+    BrowserXrmLevel *nextPtr;
+};
 
 struct _XrmHashBucketRec {
     BrowserXrmEntry *firstEntryPtr;
     BrowserXrmEntry *lastEntryPtr;
-    BrowserXrmSearchContext *firstSearchPtr;
+    BrowserXrmLevel *levels;
     char *localeName;
 };
 
@@ -61,19 +67,20 @@ XDisplayName(
 	    ? displayName : "browser");
 }
 
-static const char *
-BrowserResourceManagerString(void)
+char *
+BrowserCopyStringProperty(X11WasmResource *resource, Atom atom)
 {
-    X11WasmProperty *propertyPtr;
+    X11WasmProperty *propertyPtr = BrowserFindProperty(resource, atom);
+    char *copy;
 
-    BrowserInitDisplay();
-    propertyPtr = BrowserFindProperty(&x11wasm_browserDisplay.rootResource,
-	    XA_RESOURCE_MANAGER);
-    if ((propertyPtr == NULL) || (propertyPtr->type != XA_STRING)
-	    || (propertyPtr->format != 8) || (propertyPtr->data == NULL)) {
+    if (propertyPtr == NULL || propertyPtr->type != XA_STRING
+	    || propertyPtr->format != 8 || propertyPtr->data == NULL) {
 	return NULL;
     }
-    return (const char *)propertyPtr->data;
+    copy = (char *)ckalloc((size_t)propertyPtr->dataLength + 1U);
+    memcpy(copy, propertyPtr->data, (size_t)propertyPtr->dataLength);
+    copy[propertyPtr->dataLength] = '\0';
+    return copy;
 }
 
 static const char *
@@ -417,72 +424,21 @@ BrowserXrmNewDatabase(void)
 
     database->firstEntryPtr = NULL;
     database->lastEntryPtr = NULL;
-    database->firstSearchPtr = NULL;
+    database->levels = NULL;
     database->localeName = BrowserDupString(
 	    (localeName != NULL) ? localeName : "C");
     return database;
 }
 
 static void
-BrowserXrmDestroySearchContexts(
-    XrmDatabase database)
+BrowserXrmDestroyLevels(XrmDatabase database)
 {
-    BrowserXrmSearchContext *contextPtr;
+    BrowserXrmLevel *level = database->levels;
 
-    if (database == NULL) {
-	return;
-    }
-    for (contextPtr = database->firstSearchPtr; contextPtr != NULL; ) {
-	BrowserXrmSearchContext *nextPtr = contextPtr->nextPtr;
-
-	if (contextPtr->names != NULL) {
-	    ckfree(contextPtr->names);
-	}
-	if (contextPtr->classes != NULL) {
-	    ckfree(contextPtr->classes);
-	}
-	ckfree(contextPtr);
-	contextPtr = nextPtr;
-    }
-    database->firstSearchPtr = NULL;
-}
-
-static void
-BrowserXrmJoinQuarkPrefix(
-    XrmQuarkList prefix,
-    int prefixCount,
-    XrmQuark leaf,
-    XrmQuark **quarksPtr,
-    int *countPtr)
-{
-    int count = prefixCount + ((leaf != NULLQUARK) ? 1 : 0);
-    XrmQuark *quarks = NULL;
-    int index;
-
-    if (quarksPtr != NULL) {
-	*quarksPtr = NULL;
-    }
-    if (countPtr != NULL) {
-	*countPtr = 0;
-    }
-    if (count <= 0) {
-	return;
-    }
-    quarks = (XrmQuark *)ckalloc(sizeof(*quarks) * (size_t)(count + 1));
-    for (index = 0; index < prefixCount; index++) {
-	quarks[index] = prefix[index];
-    }
-    if (leaf != NULLQUARK) {
-	quarks[index++] = leaf;
-    }
-    quarks[index] = NULLQUARK;
-    if (quarksPtr != NULL) {
-	*quarksPtr = quarks;
-    } else {
-	ckfree(quarks);
-    }
-    if (countPtr != NULL) {
-	*countPtr = count;
+    while (level != NULL) {
+	BrowserXrmLevel *next = level->nextPtr;
+	ckfree(level);
+	level = next;
     }
 }
 
@@ -1205,6 +1161,37 @@ BrowserXrmAppendEntryObject(
     XrmDatabase database,
     BrowserXrmEntry *entryPtr)
 {
+    BrowserXrmLevel *level;
+    int prefixCount = entryPtr->quarkCount - 1;
+    int binding;
+
+    if (prefixCount >= 0) {
+	binding = entryPtr->bindings[prefixCount];
+	for (level = database->levels; level != NULL; level = level->nextPtr) {
+	    const BrowserXrmEntry *sibling = level->leaves[0] != NULL
+		    ? level->leaves[0] : level->leaves[1];
+	    if (sibling->quarkCount == entryPtr->quarkCount
+		    && memcmp(sibling->quarks, entryPtr->quarks,
+			    prefixCount * sizeof(*entryPtr->quarks)) == 0
+		    && memcmp(sibling->bindings, entryPtr->bindings,
+			    prefixCount * sizeof(*entryPtr->bindings)) == 0) {
+		break;
+	    }
+	}
+	if (level == NULL) {
+	    unsigned int mask;
+	    level = (BrowserXrmLevel *)ckalloc(sizeof(*level));
+	    memset(level, 0, sizeof(*level));
+	    for (mask = 1; mask <= 3; mask++) {
+		level->tables[mask - 1].level = level;
+		level->tables[mask - 1].bindingMask = mask;
+	    }
+	    level->nextPtr = database->levels;
+	    database->levels = level;
+	}
+	entryPtr->nextLeafPtr = level->leaves[binding];
+	level->leaves[binding] = entryPtr;
+    }
     entryPtr->nextPtr = NULL;
     if (database->lastEntryPtr != NULL) {
 	database->lastEntryPtr->nextPtr = entryPtr;
@@ -1460,7 +1447,7 @@ BrowserGetDefaultDatabase(
     if (display->db != NULL) {
 	return (XrmDatabase)display->db;
     }
-    resources = BrowserResourceManagerString();
+    resources = XResourceManagerString(display);
     if (resources != NULL) {
 	display->db = (struct _XrmHashBucketRec *)XrmGetStringDatabase(
 		resources);
@@ -1505,8 +1492,7 @@ char *
 XResourceManagerString(
     Display *display)
 {
-    (void)display;
-    return (char *)BrowserResourceManagerString();
+    return display != NULL ? display->xdefaults : NULL;
 }
 
 char *
@@ -1515,9 +1501,7 @@ XScreenResourceString(
 {
     Display *display;
     X11WasmResource *rootPtr;
-    X11WasmProperty *propertyPtr;
     Atom screenResourcesAtom;
-    char *copy;
 
     if (screen == NULL) {
 	return NULL;
@@ -1526,17 +1510,7 @@ XScreenResourceString(
     display = XDisplayOfScreen(screen);
     screenResourcesAtom = XInternAtom(display, "SCREEN_RESOURCES", False);
     rootPtr = X11WasmFindResource((XID)XRootWindowOfScreen(screen));
-    propertyPtr = BrowserFindProperty(rootPtr, screenResourcesAtom);
-    if ((propertyPtr == NULL) || (propertyPtr->type != XA_STRING)
-	    || (propertyPtr->format != 8) || (propertyPtr->data == NULL)) {
-	return NULL;
-    }
-    copy = (char *)ckalloc((size_t)propertyPtr->dataLength + 1U);
-    if (propertyPtr->dataLength > 0) {
-	memcpy(copy, propertyPtr->data, (size_t)propertyPtr->dataLength);
-    }
-    copy[propertyPtr->dataLength] = '\0';
-    return copy;
+    return BrowserCopyStringProperty(rootPtr, screenResourcesAtom);
 }
 
 const char *
@@ -1893,6 +1867,42 @@ XrmQGetResource(
     return result;
 }
 
+typedef struct BrowserXrmRankedTable {
+    BrowserXrmSearchTable *table;
+    struct BrowserXrmRankedTable *next;
+    unsigned char prefixScore[];
+} BrowserXrmRankedTable;
+
+static void
+BrowserXrmRankSearchTable(
+    BrowserXrmRankedTable **slot,
+    BrowserXrmLevel *level,
+    XrmBinding binding,
+    const unsigned char *score,
+    int prefixCount)
+{
+    unsigned int mask = 1U << binding;
+    BrowserXrmRankedTable *rank;
+
+    while ((rank = *slot) != NULL) {
+	int cmp = memcmp(score, rank->prefixScore, (size_t)prefixCount);
+	if (cmp > 0) {
+	    break;
+	}
+	if (cmp == 0 && rank->table->level == level) {
+	    mask |= rank->table->bindingMask;
+	    rank->table = &level->tables[mask - 1];
+	    return;
+	}
+	slot = &rank->next;
+    }
+    rank = (BrowserXrmRankedTable *)ckalloc(sizeof(*rank) + (size_t)prefixCount);
+    rank->table = &level->tables[mask - 1];
+    memcpy(rank->prefixScore, score, (size_t)prefixCount);
+    rank->next = *slot;
+    *slot = rank;
+}
+
 Bool
 XrmQGetSearchList(
     XrmDatabase database,
@@ -1901,32 +1911,59 @@ XrmQGetSearchList(
     XrmSearchList listReturn,
     int listLength)
 {
-    BrowserXrmSearchContext *contextPtr;
+    BrowserXrmRankedTable *ranked = NULL;
+    BrowserXrmLevel *level;
+    int prefixCount = BrowserXrmQuarkListLength(names);
+    int classCount = BrowserXrmQuarkListLength(classes);
+    int count = 0;
+    XrmQuark *probe;
+    unsigned char *score;
 
-    if ((listReturn == NULL) || (listLength <= 0)) {
+    if (listReturn == NULL || listLength <= 0) {
 	return False;
     }
     listReturn[0] = NULL;
-    if (database == NULL) {
+    if (database == NULL || database->levels == NULL) {
 	return True;
     }
-    if (listLength < 2) {
+    probe = (XrmQuark *)ckalloc(sizeof(*probe) * ((size_t)prefixCount + 1));
+    if (prefixCount > 0) {
+	memcpy(probe, names, sizeof(*probe) * (size_t)prefixCount);
+    }
+    score = (unsigned char *)ckalloc((size_t)prefixCount + 1);
+    for (level = database->levels; level != NULL; level = level->nextPtr) {
+	int binding;
+
+	for (binding = XrmBindTightly; binding <= XrmBindLoosely; binding++) {
+	    BrowserXrmEntry *leaf = level->leaves[binding];
+	    if (leaf != NULL) {
+		/* Probe with a known leaf to rank its parent, keeping wildcard
+		 * precedence identical to a fully qualified resource lookup. */
+		probe[prefixCount] = leaf->quarks[leaf->quarkCount - 1];
+		if (BrowserXrmEntryMatch(leaf, probe, prefixCount + 1,
+			classes, classCount, score)) {
+		    BrowserXrmRankSearchTable(&ranked, level, binding,
+			    score, prefixCount);
+		}
+	    }
+	}
+    }
+    ckfree(score);
+    ckfree(probe);
+    while (ranked != NULL) {
+	BrowserXrmRankedTable *next = ranked->next;
+	if (count < listLength - 1) {
+	    listReturn[count] = (XrmHashTable)(void *)ranked->table;
+	}
+	count++;
+	ckfree(ranked);
+	ranked = next;
+    }
+    if (count >= listLength) {
+	listReturn[0] = NULL;
 	return False;
     }
-    contextPtr = (BrowserXrmSearchContext *)ckalloc(sizeof(*contextPtr));
-    contextPtr->database = database;
-    contextPtr->names = NULL;
-    contextPtr->classes = NULL;
-    contextPtr->nameCount = 0;
-    contextPtr->classCount = 0;
-    BrowserXrmCopyQuarkList(NULL, names, NULL, &contextPtr->names,
-	    &contextPtr->nameCount);
-    BrowserXrmCopyQuarkList(NULL, classes, NULL, &contextPtr->classes,
-	    &contextPtr->classCount);
-    contextPtr->nextPtr = database->firstSearchPtr;
-    database->firstSearchPtr = contextPtr;
-    listReturn[0] = (XrmHashTable)(void *)contextPtr;
-    listReturn[1] = NULL;
+    listReturn[count] = NULL;
     return True;
 }
 
@@ -1938,52 +1975,41 @@ XrmQGetSearchResource(
     XrmRepresentation *typeReturn,
     XrmValue *valueReturn)
 {
-    BrowserXrmSearchContext *contextPtr;
-    XrmQuark resourceLeaf;
-    XrmQuark *resourceNames = NULL;
-    XrmQuark *resourceClasses = NULL;
-    int resourceNameCount = 0;
-    int resourceClassCount = 0;
-    char *resourceType = NULL;
-    Bool result = False;
+    XrmQuark keys[] = {name, class};
+    int key, binding;
 
-    if ((list == NULL) || (list[0] == NULL)) {
-	goto cleanup;
+    for (; list != NULL && *list != NULL; list++) {
+	BrowserXrmSearchTable *table = (BrowserXrmSearchTable *)(void *)*list;
+	for (key = 0; key < 2; key++) {
+	    for (binding = XrmBindTightly; binding <= XrmBindLoosely; binding++) {
+		BrowserXrmEntry *leaf;
+		if (!(table->bindingMask & (1U << binding))) {
+		    continue;
+		}
+		for (leaf = table->level->leaves[binding]; leaf != NULL;
+			leaf = leaf->nextLeafPtr) {
+		    if (leaf->quarks[leaf->quarkCount - 1] == keys[key]) {
+			if (typeReturn != NULL) {
+			    *typeReturn = XrmStringToRepresentation(leaf->type);
+			}
+			if (valueReturn != NULL) {
+			    valueReturn->size = leaf->valueSize;
+			    valueReturn->addr = leaf->value;
+			}
+			return True;
+		    }
+		}
+	    }
+	}
     }
-    contextPtr = (BrowserXrmSearchContext *)(void *)list[0];
-    resourceLeaf = (name != NULLQUARK) ? name : class;
-    if (resourceLeaf == NULLQUARK) {
-	goto cleanup;
-    }
-    BrowserXrmJoinQuarkPrefix(contextPtr->names, contextPtr->nameCount,
-	    resourceLeaf, &resourceNames, &resourceNameCount);
-    BrowserXrmJoinQuarkPrefix(contextPtr->classes, contextPtr->classCount,
-	    class, &resourceClasses, &resourceClassCount);
-    result = BrowserXrmGetResourceByQuarks(contextPtr->database,
-	    resourceNames, resourceNameCount, resourceClasses, resourceClassCount,
-	    &resourceType, valueReturn);
     if (typeReturn != NULL) {
-	*typeReturn = (result && (resourceType != NULL))
-		? XrmStringToRepresentation(resourceType) : NULLQUARK;
+	*typeReturn = NULLQUARK;
     }
-
-cleanup:
-    if (!result) {
-	if (typeReturn != NULL) {
-	    *typeReturn = NULLQUARK;
-	}
-	if (valueReturn != NULL) {
-	    valueReturn->size = 0U;
-	    valueReturn->addr = NULL;
-	}
+    if (valueReturn != NULL) {
+	valueReturn->size = 0;
+	valueReturn->addr = NULL;
     }
-    if (resourceNames != NULL) {
-	ckfree(resourceNames);
-    }
-    if (resourceClasses != NULL) {
-	ckfree(resourceClasses);
-    }
-    return result;
+    return False;
 }
 
 Bool
@@ -2047,7 +2073,7 @@ XrmDestroyDatabase(
 	BrowserXrmDestroyEntry(entryPtr);
 	entryPtr = nextPtr;
     }
-    BrowserXrmDestroySearchContexts(database);
+    BrowserXrmDestroyLevels(database);
     if (database->localeName != NULL) {
 	ckfree(database->localeName);
     }
@@ -2091,7 +2117,7 @@ XrmCombineDatabase(
 	}
 	entryPtr = nextPtr;
     }
-    BrowserXrmDestroySearchContexts(sourceDatabase);
+    BrowserXrmDestroyLevels(sourceDatabase);
     if (sourceDatabase->localeName != NULL) {
 	ckfree(sourceDatabase->localeName);
     }

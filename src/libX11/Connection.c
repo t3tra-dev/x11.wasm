@@ -46,6 +46,8 @@ BrowserOpenConnection(const char *name)
             x11wasm_browserDisplay.defaultGCContext = X11WasmAllocXId(primary);
         }
         primaryState = PrimaryOpen;
+        primary->xdefaults = BrowserCopyStringProperty(
+                &x11wasm_browserDisplay.rootResource, XA_RESOURCE_MANAGER);
         primary->request = 0;
         return primary;
     }
@@ -77,6 +79,8 @@ BrowserOpenAdditionalConnection(void)
         free(opened);
         return NULL;
     }
+    opened->display.xdefaults = BrowserCopyStringProperty(
+            &x11wasm_browserDisplay.rootResource, XA_RESOURCE_MANAGER);
     return client->display;
 }
 
@@ -292,6 +296,10 @@ BrowserCloseConnection(BrowserClient *client)
     BrowserClearClientQueue(client);
     if (client->queue) ckfree(client->queue);
     X11WasmJsNotifyEvent(client->id, 0);
+    if (display->xdefaults != NULL) {
+        ckfree(display->xdefaults);
+        display->xdefaults = NULL;
+    }
     x11wasm_browserDisplay.closeSerial++;
     if (client == &x11wasm_primaryClient) {
         primaryState = PrimaryClosed;
