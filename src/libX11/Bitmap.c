@@ -425,7 +425,6 @@ XReadBitmapFile(
     int *y_hot_return)
 {
     unsigned char *data = NULL;
-    Pixmap bitmap;
     int status;
 
     if (bitmap_return != NULL) {
@@ -440,13 +439,11 @@ XReadBitmapFile(
     if (status != BitmapSuccess) {
 	return status;
     }
-    bitmap = XCreateBitmapFromData(display, drawable, (char *)data,
+    /* Pixmap request errors go to the display's error handler.  The
+     * return status describes the local read and its working storage. */
+    *bitmap_return = XCreateBitmapFromData(display, drawable, (char *)data,
 	    *width_return, *height_return);
     XFree(data);
-    if (bitmap == None) {
-	return BitmapNoMemory;
-    }
-    *bitmap_return = bitmap;
     return BitmapSuccess;
 }
 

@@ -1,0 +1,6 @@
+checkpixel.c
+dumpimage.c
+outfile.c
+regid.c
+savimage.c
+nextvclass.c

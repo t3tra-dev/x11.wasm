@@ -35,3 +35,18 @@ Xlib17/XCreatePixmapFromBitmapData 1 2 5
 Xlib17/XSetRegion 1
 Xlib17/XOffsetRegion 1
 Xlib17/XPolygonRegion 1
+Xlib17/XFetchBuffer 1 2
+Xlib17/XFetchBytes 1 2
+Xlib17/XRotateBuffers 1 2
+Xlib17/XStoreBuffer 1
+Xlib17/XStoreBytes 1
+Xlib17/XKeycodeToKeysym 1 2
+Xlib17/XKeysymToKeycode 1
+Xlib17/XLookupKeysym 1 2
+Xlib17/XLookupString 1 2
+Xlib17/XRefreshKeyboardMapping 1
+Xlib17/XReadBitmapFile 1 2 3 4 5 6 9
+Xlib17/XWriteBitmapFile 1 2 5 6
+Xlib17/XRebindKeysym 1
+Xlib17/XGetVisualInfo 1 2
+Xlib17/XMatchVisualInfo 1 2
