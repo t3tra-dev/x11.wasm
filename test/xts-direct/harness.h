@@ -25,6 +25,8 @@ extern Font ErrdefFont;
 
 void startup(void);
 void cleanup(void);
+void focusstartup(void);
+void focuscleanup(void);
 void rmstartup(void);
 void tpstartup(void);
 void tpcleanup(void);

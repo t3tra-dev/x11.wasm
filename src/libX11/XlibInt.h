@@ -1531,6 +1531,7 @@ int BrowserQueueCreateNotify(
     X11WasmResource *resourcePtr);
 int BrowserQueueDestroyNotify(
     X11WasmResource *resourcePtr);
+int BrowserQueueTransitionEvent(XEvent *event);
 int BrowserQueueEvent(
     XEvent *eventPtr);
 int BrowserQueueEventInternal(

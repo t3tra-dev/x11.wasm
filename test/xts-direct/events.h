@@ -40,24 +40,3 @@ void modrel(Display *, unsigned int);
 void buttonpress(Display *, unsigned int);
 static void restoredevstate(void) {}
 #endif
-
-#if defined(T_XSendEvent) || defined(T_XGetInputFocus) || defined(T_XSetInputFocus) || defined(T_XGrabKeyboard) || defined(T_XGrabPointer) || defined(T_XGrabKey)
-static Window saved_focus;
-static int saved_revert_to;
-
-static void focusstartup(void)
-{
-    startup();
-    if (Dsp) {
-        XGetInputFocus(Dsp, &saved_focus, &saved_revert_to);
-        XSetInputFocus(Dsp, DefaultRootWindow(Dsp), RevertToPointerRoot, CurrentTime);
-        XSync(Dsp, True);
-    }
-}
-
-static void focuscleanup(void)
-{
-    if (Dsp) XSetInputFocus(Dsp, saved_focus, saved_revert_to, CurrentTime);
-    cleanup();
-}
-#endif

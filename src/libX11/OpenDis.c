@@ -302,6 +302,24 @@ BrowserQueueEvent(XEvent *event)
     return BrowserQueueEventInternal(event, 0);
 }
 
+/* EnterNotify and FocusIn generate a keyboard snapshot for the clients
+ * selecting KeymapState on that window, whether they select the first event
+ * or not. A client selecting both must receive the snapshot immediately after. */
+int
+BrowserQueueTransitionEvent(XEvent *event)
+{
+    int queued = BrowserQueueEvent(event);
+    if (event->type == FocusIn || event->type == EnterNotify) {
+        XEvent keys = {0};
+        keys.xany = event->xany;
+        keys.type = KeymapNotify;
+        memcpy(keys.xkeymap.key_vector, x11wasm_browserDisplay.keymap,
+                sizeof(keys.xkeymap.key_vector));
+        queued |= BrowserQueueEvent(&keys);
+    }
+    return queued;
+}
+
 int
 BrowserQueueEventWhenIdle(
     const XEvent *eventPtr)

@@ -1,13 +1,10 @@
 Xlib11/ColormapNotify 1
 Xlib11/CreateNotify 1
 Xlib11/DestroyNotify 1 2
-Xlib11/Expose 1
-Xlib11/MapNotify 2 3
 Xlib11/MappingNotify 1
 Xlib11/PropertyNotify 1
 Xlib11/ReparentNotify 1 2
 Xlib11/UnmapNotify 1 2
-Xlib11/VisibilityNotify 1 4 7 8 9
 Xlib12/XCheckIfEvent 1 2 3 4 5
 Xlib12/XCheckMaskEvent 1 3 5
 Xlib12/XCheckTypedEvent 1 3 5

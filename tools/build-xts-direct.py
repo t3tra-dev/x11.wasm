@@ -163,7 +163,7 @@ def main():
     env = dict(os.environ, EM_CACHE=str(lib / "em-cache"))
     env.setdefault("BINARYEN_CORES", "1")
     flags = ["-std=gnu11", "-O1", "-Wno-deprecated-non-prototype",
-             "-Wno-implicit-int", "-DXT_X_RELEASE=6", "-DTET_LITE", "-D_PIX_VAL_",
+             "-Wno-implicit-int", "-DXT_X_RELEASE=6", "-DTET_LITE",
              "-I", cases.parents[1] / "include", "-I", cases, "-I", HARNESS,
              "-I", xts / "include", "-I", upstream / "include"]
     common = []
@@ -179,7 +179,7 @@ def main():
     objects = []
     for name in sorted(helpers):
         obj = out / (Path(name).stem + ".o")
-        run(["emcc", *flags, "-c", upstream / "src/lib" / name,
+        run(["emcc", *flags, "-D_PIX_VAL_", "-c", upstream / "src/lib" / name,
              "-o", obj], env=env)
         objects.append(obj)
     archive = out / "xts-helpers.a"
@@ -254,7 +254,9 @@ def main():
         # The X/Open keysym tests split their assertions across additional C files.
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
-        private_flags = ["-I", test_dir] if companions else []
+        private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
+        if entry["category"] == "event-hierarchy":
+            private_flags.append("-D_PIX_VAL_")
         run(["emcc", *flags, *private_flags, generated, *companions, *common,
              *([proto] if group == "Xproto" else []), archive, lib / "libx11wasm.a",
              "--pre-js", lib / "js/browser/dom.js", "--js-library", lib / "js/emscripten/library.js",

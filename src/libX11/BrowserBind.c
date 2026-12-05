@@ -1000,11 +1000,7 @@ BrowserQueueCrossingEventForTarget(
     if (mode == NotifyNormal && !BrowserPointerGrabAllowsEvent(&event)) {
 	return 0;
     }
-    if (BrowserSelectedEventTarget(target, BrowserEventMask(&event), 0)
-	    == None) {
-	return 0;
-    }
-    return BrowserQueueEvent(&event);
+    return BrowserQueueTransitionEvent(&event);
 }
 
 static int

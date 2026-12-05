@@ -1,2 +1,4 @@
-winh.c
+events.c
+pointer.c
 regid.c
+winh.c

@@ -816,11 +816,7 @@ BrowserQueueFocusEventForWindow(
     BrowserSyncRequestState(&x11wasm_browserDisplay.display);
     event.xfocus.mode = mode;
     event.xfocus.detail = detail;
-    if (BrowserSelectedEventTarget(window, BrowserEventMask(&event), 0)
-	    == None) {
-	return 0;
-    }
-    return BrowserQueueEvent(&event);
+    return BrowserQueueTransitionEvent(&event);
 }
 
 int
@@ -898,6 +894,17 @@ BrowserQueueSpecialFocusEndpoint(Window focus, int type, Time time, int mode)
     return queued;
 }
 
+/* When focus moves across the pointer's branch, its effective keyboard
+ * focus changes on every window between the real focus and the pointer. */
+static int
+BrowserQueuePointerFocusBranch(Window focus, Window other, int type, Time time, int mode)
+{
+    Window pointer = x11wasm_browserDisplay.pointerWindow;
+    if (!BrowserWindowInTree(pointer, focus) || BrowserWindowInTree(pointer, other)
+            || BrowserWindowInTree(other, pointer)) return 0;
+    return BrowserQueueFocusBranch(pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
+}
+
 static int
 BrowserQueueFocusEventPath(
     Window source,
@@ -927,6 +934,7 @@ BrowserQueueFocusEventPath(
 	return queued;
     }
 
+    queued += BrowserQueuePointerFocusBranch(source, dest, FocusOut, time, mode);
     (void)BrowserWindowCommonAncestorResource(sourcePtr, destPtr, &upLevels,
 	    &downLevels);
     if (downLevels == 0) {
@@ -975,6 +983,7 @@ BrowserQueueFocusEventPath(
 	queued += BrowserQueueFocusForResource(destPtr, FocusIn,
 		NotifyNonlinear, time, mode);
     }
+    queued += BrowserQueuePointerFocusBranch(dest, source, FocusIn, time, mode);
     return queued;
 }
 

@@ -142,6 +142,25 @@ void startup(void)
     ErrdefAtom = XInternAtom(Dsp, "XT_ERRDEFATOM", False);
 }
 
+static Window saved_focus;
+static int saved_revert_to;
+
+void focusstartup(void)
+{
+    startup();
+    if (Dsp) {
+        XGetInputFocus(Dsp, &saved_focus, &saved_revert_to);
+        XSetInputFocus(Dsp, DefaultRootWindow(Dsp), RevertToPointerRoot, CurrentTime);
+        XSync(Dsp, True);
+    }
+}
+
+void focuscleanup(void)
+{
+    if (Dsp) XSetInputFocus(Dsp, saved_focus, saved_revert_to, CurrentTime);
+    cleanup();
+}
+
 void rmstartup(void) { startup(); XrmInitialize(); }
 void cleanup(void) { if (Dsp) XCloseDisplay(Dsp); Dsp = NULL; }
 void tpstartup(void)
