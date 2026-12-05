@@ -19,6 +19,12 @@ typedef struct {
     unsigned int motionNext, motionCount;
 } DeviceState;
 
+typedef struct {
+    XButtonState buttons;
+    XValuatorState axes;
+    int values[BrowserXIAxes];
+} PointerStateReply;
+
 static int coreAxes[2] = {0, 1};
 static DeviceState devices[BROWSER_XI_KEYBOARD + 1];
 
@@ -181,6 +187,8 @@ BrowserXIDeviceSnapshot(XID id, XDeviceStateNotifyEvent *event)
     if (BrowserXiIsKeyboard(id)) {
         XKeyState keys;
         FillKeyState(s, &keys);
+        /* KeyStateNotify extends the initial 32 bits to a full 256-bit vector. */
+        if (keys.num_keys > 32) keys.num_keys = 256;
         memcpy(event->data, &keys, sizeof(keys));
         event->num_classes = 1;
     } else {
@@ -205,8 +213,7 @@ XQueryDeviceState(Display *d, XDevice *dev)
     int pointer;
     if (!s) return NULL;
     pointer = BrowserXiIsPointer(dev->device_id);
-    size_t extra = pointer ? sizeof(XButtonState) + sizeof(XValuatorState)
-            + sizeof(s->position) : sizeof(XKeyState);
+    size_t extra = pointer ? sizeof(PointerStateReply) : sizeof(XKeyState);
     result = calloc(1, sizeof(*result) + extra);
     if (!result) {
         BrowserXiError(d, BadAlloc, dev->device_id, X_QueryDeviceState);
@@ -216,14 +223,15 @@ XQueryDeviceState(Display *d, XDevice *dev)
     result->num_classes = pointer ? 2 : 1;
     result->data = (XInputClass *)(result + 1);
     if (pointer) {
-        XButtonState *b = (XButtonState *)result->data;
-        XValuatorState *v = (XValuatorState *)(b + 1);
-        FillButtonState(dev->device_id, b);
+        PointerStateReply *reply = (PointerStateReply *)result->data;
+        XValuatorState *v = &reply->axes;
+        FillButtonState(dev->device_id, &reply->buttons);
+        reply->buttons.length = offsetof(PointerStateReply, axes);
         v->class = ValuatorClass;
-        v->length = sizeof(*v) + sizeof(s->position);
+        v->length = sizeof(*reply) - reply->buttons.length;
         v->num_valuators = BrowserXIAxes;
         v->mode = s->mode;
-        v->valuators = (int *)(v + 1);
+        v->valuators = reply->values;
         memcpy(v->valuators, s->position, sizeof(s->position));
     } else {
         FillKeyState(s, (XKeyState *)result->data);
@@ -303,7 +311,8 @@ XChangeDeviceControl(Display *d, XDevice *dev, int control, XDeviceControl *c)
     if (!s) return Success;
     if (control != DEVICE_RESOLUTION)
         return BrowserXiError(d, BadValue, control, X_ChangeDeviceControl);
-    if (!c || c->control != DEVICE_RESOLUTION || !BrowserXiIsPointer(dev->device_id))
+    /* libXi encodes the wire control header from the control argument. */
+    if (!c || !BrowserXiIsPointer(dev->device_id))
         return BrowserXiError(d, BadMatch, control, X_ChangeDeviceControl);
     if (!AxisRange(r->first_valuator, r->num_valuators) || (r->num_valuators && !r->resolutions))
         return BrowserXiError(d, BadValue, r->first_valuator, X_ChangeDeviceControl);
@@ -406,6 +415,11 @@ XSetDeviceFocus(Display *d, XDevice *dev, Window focus, int revert, Time time)
             return BrowserXiError(d, BadMatch, focus, X_SetDeviceFocus);
     }
     if (BrowserRequestTimeIsValid(time, s->focusTime)) {
+        if (time == CurrentTime) {
+            /* Advance the server clock to this focus request, even if it
+             * generates no event for any current subscriber. */
+            if (++x11wasm_eventTime == CurrentTime) ++x11wasm_eventTime;
+        }
         s->focusTime = BrowserRequestEffectiveTime(time);
         s->revert = revert;
         ChangeFocus(dev->device_id, s, focus, s->focusTime);

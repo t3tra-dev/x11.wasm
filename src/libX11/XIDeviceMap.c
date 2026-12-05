@@ -150,7 +150,7 @@ XChangeDeviceKeyMapping(Display *d, XDevice *dev, int first, int width, KeySym *
     if (width > m->width) {
         KeySym (*extra)[256] = realloc(m->extra, (width - 2) * sizeof(*extra));
         if (!extra) return BrowserXiError(d, BadAlloc, dev->device_id, X_ChangeDeviceKeyMapping);
-        memset(extra + m->width - 2, 0, (width - m->width) * sizeof(*extra));
+        memset(extra + (m->width - 2), 0, (width - m->width) * sizeof(*extra));
         m->extra = extra;
         m->width = width;
     }
@@ -174,7 +174,7 @@ XGetDeviceModifierMapping(Display *d, XDevice *dev)
     if (!m) return NULL;
     XModifierKeymap *out = XNewModifiermap(m->modifierWidth);
     if (out && m->modifierWidth)
-        memcpy(out->modifiermap, m->modifiers, X11_WASM_MODIFIER_COUNT * m->modifierWidth);
+        memcpy(out->modifiermap, m->modifiers, X11_WASM_MODIFIER_COUNT * m->modifierWidth * sizeof(KeyCode));
     return out;
 }
 
@@ -194,7 +194,7 @@ XSetDeviceModifierMapping(Display *d, XDevice *dev, XModifierKeymap *map)
     for (int i = 0; i < X11_WASM_MODIFIER_COUNT * width; i++) {
         KeyCode key = map->modifiermap[i];
         if (!key) continue;
-        if (key < X11_WASM_MIN_KEYCODE) {
+        if (key < X11_WASM_MIN_KEYCODE || key > X11_WASM_MAX_KEYCODE) {
             BrowserXiError(d, BadValue, key, X_SetDeviceModifierMapping);
             return MappingFailed;
         }
@@ -207,7 +207,7 @@ XSetDeviceModifierMapping(Display *d, XDevice *dev, XModifierKeymap *map)
     if (BrowserModifierMappingIsBusy(map, m->modifierWidth, m->modifiers, down))
         return MappingBusy;
     m->modifierWidth = width;
-    if (width) memcpy(m->modifiers, map->modifiermap, X11_WASM_MODIFIER_COUNT * width);
+    if (width) memcpy(m->modifiers, map->modifiermap, X11_WASM_MODIFIER_COUNT * width * sizeof(KeyCode));
     BrowserXIDeviceMappingNotify(dev->device_id, MappingModifier, 0, 0);
     return MappingSuccess;
 }
@@ -225,16 +225,16 @@ int
 XSetDeviceButtonMapping(Display *d, XDevice *dev, unsigned char *map, int count)
 {
     DeviceMap *m = RequireMap(d, dev, X_SetDeviceButtonMapping, 0);
-    if (!m) return MappingFailed;
+    if (!m) return MappingSuccess;
     if (count != BrowserXIButtons || !map) {
         BrowserXiError(d, BadValue, count, X_SetDeviceButtonMapping);
-        return MappingFailed;
+        return MappingSuccess;
     }
     unsigned char seen[256] = {0};
     for (int i = 0; i < count; i++) {
         if (map[i] && seen[map[i]]) {
             BrowserXiError(d, BadValue, map[i], X_SetDeviceButtonMapping);
-            return MappingFailed;
+            return MappingSuccess;
         }
         seen[map[i]] = 1;
     }

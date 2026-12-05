@@ -102,6 +102,12 @@ used by embedded applications such as Tk. This ABI retains immediate request
 execution. Use the protocol SDK when client-side buffering or a pollable
 `ConnectionNumber` is required.
 
+XTEST 2.2 accepts core and XI1 input through `<X11/extensions/XTest.h>` and
+the wire protocol. A delayed wire request suspends only the issuing connection.
+Direct-call applications use Asyncify to yield while a positive delay elapses.
+Without stack suspension a direct-call delayed input function returns zero.
+The direct ABI submits immediately, so `XTestDiscard` returns false.
+
 ## Browser tests and X Test Suite
 
 `make test` runs the browser regressions. Install both browser binaries with

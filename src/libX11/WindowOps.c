@@ -3,6 +3,7 @@
 #include "XiInt.h"
 #include "XIDevice.h"
 #include "XIEvents.h"
+#include "XIFeedback.h"
 #include <sys/param.h>
 #include <unistd.h>
 #include <X11/Xresource.h>

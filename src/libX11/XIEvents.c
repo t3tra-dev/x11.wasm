@@ -107,7 +107,7 @@ ChangeClasses(Display *display, Window window, int count, const XEventClass *cla
     if (!BrowserWindowResource(window)) return BrowserXiError(display, BadWindow, window, minor);
     Bool selecting = minor == X_SelectExtensionEvent;
     if (!selecting && mode != AddToList && mode != DeleteFromList)
-        return BrowserXiError(display, BadValue, mode, minor);
+        return BrowserXiError(display, BROWSER_XI_ERROR + XI_BadMode, mode, minor);
     if (count < 0 || (count && !classes)) return BrowserXiError(display, BadValue, count, minor);
     unsigned masks[BROWSER_XI_KEYBOARD + 1] = {0};
     unsigned devices = 0;
@@ -327,9 +327,9 @@ BrowserXINotify(XID id, Window window, XEvent *event)
     for (XiSelection *s = selections; s; s = s->next) {
         if (!s->client || s->device != id || !(s->mask & bit)) continue;
         if (window && s->window != window) continue;
-        XEvent copy = *event;
-        copy.xany.window = s->window;
-        BrowserEnqueue(BrowserClientForDisplay(s->client), &copy, 0, 0);
+        /* The selecting window is a delivery address. State and mapping
+         * notifications have no window field in their wire representation. */
+        BrowserEnqueue(BrowserClientForDisplay(s->client), event, 0, 0);
     }
 }
 
@@ -342,7 +342,6 @@ BrowserXIStateNotify(XID id, Window window, Time time)
         XEvent event = {0};
         XDeviceStateNotifyEvent *state = (XDeviceStateNotifyEvent *)&event;
         state->type = BROWSER_XI_EVENT + XI_DeviceStateNotify;
-        state->window = window;
         state->deviceid = id;
         state->time = time;
         BrowserXIDeviceSnapshot(id, state);
