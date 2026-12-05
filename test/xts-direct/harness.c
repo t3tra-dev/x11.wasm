@@ -234,9 +234,11 @@ int xts_current_verdict(void)
 
 EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount, int byteOrder)
 {
-    if (byteOrder && setjmp(parent_restart)) {
-        if (tet_cleanup) tet_cleanup();
-        return -1; /* Ask the browser to restart the parent with the recorded child results. */
+    if (byteOrder) {
+        if (setjmp(parent_restart)) {
+            if (tet_cleanup) tet_cleanup();
+            return -1; /* Resume the parent with the recorded child results. */
+        }
     }
     config.screen_count = screenCount;
     if (byteOrder == 1) config.debug_byte_sex = "NATIVE";
