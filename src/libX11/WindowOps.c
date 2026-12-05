@@ -3700,47 +3700,50 @@ XCreatePixmap(
 }
 
 static void
-DestroyPixmap(X11WasmResource *pixmap)
+DestroyReferencedResource(X11WasmResource *resource)
 {
-    (void)X11WasmJsDestroyResource(BrowserJsXId(pixmap->id));
-    X11WasmDeleteResource(pixmap->id);
+    if (resource->type == X11_WASM_RESOURCE_PIXMAP)
+        (void)X11WasmJsDestroyResource(BrowserJsXId(resource->id));
+    X11WasmDeleteResource(resource->id);
 }
 
 void
-BrowserReplacePixmapReference(X11WasmResource **slot, X11WasmResource *pixmap)
+BrowserReplaceGCReference(X11WasmResource **slot, X11WasmResource *resource)
 {
     X11WasmResource *previous = *slot;
-    if (previous == pixmap) return;
-    if (pixmap) pixmap->referenceCount++;
-    *slot = pixmap;
+    if (previous == resource) return;
+    if (resource) resource->referenceCount++;
+    *slot = resource;
     if (previous && --previous->referenceCount == 0 && previous->clientReleased)
-        DestroyPixmap(previous);
+        DestroyReferencedResource(previous);
 }
 
 void
-BrowserReleaseGCPixmaps(GC gc)
+BrowserReleaseGCResources(GC gc)
 {
     X11WasmGC *state = (X11WasmGC *)gc;
-    BrowserReplacePixmapReference(&state->tile, NULL);
-    BrowserReplacePixmapReference(&state->stipple, NULL);
-    BrowserReplacePixmapReference(&state->clipMask, NULL);
+    BrowserReplaceGCReference(&state->tile, NULL);
+    BrowserReplaceGCReference(&state->stipple, NULL);
+    BrowserReplaceGCReference(&state->clipMask, NULL);
+    BrowserReplaceGCReference(&state->font, NULL);
 }
 
 void
-BrowserFreePixmapResource(X11WasmResource *pixmap)
+BrowserFreeReferencedResource(X11WasmResource *resource)
 {
-    if (!pixmap->referenceCount) {
-        DestroyPixmap(pixmap);
+    if (!resource->referenceCount) {
+        DestroyReferencedResource(resource);
         return;
     }
-    /* A wire client may immediately allocate the same XID. Keep the old
-     * canvas under a server-only name until the last GC releases it. */
+    /* The client may immediately reuse this XID. Keep the old resource
+     * under a server-only name until the last GC releases it. */
     XID privateId = X11WasmAllocXId(NULL);
-    (void)X11WasmJsRenamePixmap(BrowserJsXId(pixmap->id), BrowserJsXId(privateId));
-    pixmap->id = privateId;
-    pixmap->clientReleased = 1;
-    pixmap->clientSerial = 0;
-    pixmap->temporary = pixmap->retained = 0;
+    if (resource->type == X11_WASM_RESOURCE_PIXMAP)
+        (void)X11WasmJsRenamePixmap(BrowserJsXId(resource->id), BrowserJsXId(privateId));
+    resource->id = privateId;
+    resource->clientReleased = 1;
+    resource->clientSerial = 0;
+    resource->temporary = resource->retained = 0;
 }
 
 int
@@ -3750,7 +3753,7 @@ XFreePixmap(
 {
     X11WasmResource *resource = BrowserPixmapResourceOrError(&display, pixmap,
             X11_WASM_XREQ_FREE_PIXMAP);
-    if (resource) BrowserFreePixmapResource(resource);
+    if (resource) BrowserFreeReferencedResource(resource);
     return Success;
 }
 
@@ -4107,7 +4110,7 @@ XSetFont(
 	    X11_WASM_XREQ_CHANGE_GC) == NULL) {
 	return Success;
     }
-    gc->font = font;
+    BrowserApplyGCValues(gc, GCFont, &(XGCValues){ .font = font });
     return XNoOp(display);
 }
 
@@ -4326,7 +4329,7 @@ XSetClipRectangles(
     }
     gc->clip_x_origin = clipXOrigin;
     gc->clip_y_origin = clipYOrigin;
-    BrowserReplacePixmapReference(&((X11WasmGC *)gc)->clipMask, NULL);
+    BrowserReplaceGCReference(&((X11WasmGC *)gc)->clipMask, NULL);
     gc->clip_mask = None;
     BrowserSetGCClipRects(gc, 1, rectangles, n);
     return XNoOp(display);
@@ -4346,7 +4349,7 @@ XSetRegion(
     }
     gc->clip_x_origin = 0;
     gc->clip_y_origin = 0;
-    BrowserReplacePixmapReference(&((X11WasmGC *)gc)->clipMask, NULL);
+    BrowserReplaceGCReference(&((X11WasmGC *)gc)->clipMask, NULL);
     gc->clip_mask = None;
     if ((regionPtr == NULL) || regionPtr->empty) {
 	BrowserSetGCClipRects(gc, 1, NULL, 0);

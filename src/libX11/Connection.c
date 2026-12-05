@@ -284,7 +284,7 @@ BrowserCloseConnection(BrowserClient *client)
     if (client != &x11wasm_primaryClient) {
         XFreeGC(display, DefaultGC(display, DefaultScreen(display)));
     } else {
-        BrowserReleaseGCPixmaps(DefaultGC(display, DefaultScreen(display)));
+        BrowserReleaseGCResources(DefaultGC(display, DefaultScreen(display)));
     }
     RestoreSavedWindows(client);
     BrowserApplyCloseDownMode(client->id, client->closeMode);

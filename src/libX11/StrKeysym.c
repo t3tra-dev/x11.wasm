@@ -463,7 +463,7 @@ BrowserFontResourceOrError(
     }
     resourcePtr = X11WasmFindResource(font);
     if ((resourcePtr == NULL)
-	    || (resourcePtr->type != X11_WASM_RESOURCE_FONT)) {
+	    || (resourcePtr->type != X11_WASM_RESOURCE_FONT) || resourcePtr->clientReleased) {
 	(void)BrowserReportXError(display, BadFont, (XID)font, requestCode, 0);
 	return NULL;
     }
@@ -638,7 +638,7 @@ BrowserDeleteRegisteredGC(
     if (!BrowserUnregisterGC(gc)) {
 	return 0;
     }
-    BrowserReleaseGCPixmaps(gc);
+    BrowserReleaseGCResources(gc);
     BrowserDeleteGCClip(gc);
     BrowserDeleteGCDashes(gc);
     ckfree(gc);
@@ -714,7 +714,7 @@ BrowserFontableResourceOrError(
     }
     resourcePtr = X11WasmFindResource(fontable);
     if ((resourcePtr != NULL)
-	    && (resourcePtr->type == X11_WASM_RESOURCE_FONT)) {
+	    && (resourcePtr->type == X11_WASM_RESOURCE_FONT) && !resourcePtr->clientReleased) {
 	*resolvedId = fontable;
 	return resourcePtr;
     }
@@ -728,12 +728,7 @@ BrowserFontableResourceOrError(
         gc = (GC)(uintptr_t)fontable;
     }
     if (BrowserIsKnownGC(gc)) {
-	resourcePtr = (gc->font != None) ? X11WasmFindResource(gc->font)
-		: NULL;
-	if ((resourcePtr != NULL)
-	    && (resourcePtr->type != X11_WASM_RESOURCE_FONT)) {
-	resourcePtr = NULL;
-    }
+	resourcePtr = ((X11WasmGC *)gc)->font;
 	if ((resourcePtr == NULL) && (gc->font != None)) {
 	    (void)BrowserReportXError(display, BadFont, (XID)gc->font,
 		    requestCode, 0);

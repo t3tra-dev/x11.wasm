@@ -1089,12 +1089,14 @@ BrowserApplyGCValues(
 	return;
     }
     X11WasmGC *state = (X11WasmGC *)gc;
+    if (mask & GCFont)
+        BrowserReplaceGCReference(&state->font, X11WasmFindResource(values->font));
     if (mask & GCTile)
-        BrowserReplacePixmapReference(&state->tile, X11WasmFindResource(values->tile));
+        BrowserReplaceGCReference(&state->tile, X11WasmFindResource(values->tile));
     if (mask & GCStipple)
-        BrowserReplacePixmapReference(&state->stipple, X11WasmFindResource(values->stipple));
+        BrowserReplaceGCReference(&state->stipple, X11WasmFindResource(values->stipple));
     if (mask & GCClipMask)
-        BrowserReplacePixmapReference(&state->clipMask, X11WasmFindResource(values->clip_mask));
+        BrowserReplaceGCReference(&state->clipMask, X11WasmFindResource(values->clip_mask));
 #define COPY_GC_FIELD(bit, field) \
     if (mask & (bit)) { gc->field = values->field; }
     COPY_GC_FIELD(GCFunction, function);
@@ -1201,9 +1203,10 @@ BrowserCopyGCComponents(
     }
     X11WasmGC *from = (X11WasmGC *)src;
     X11WasmGC *to = (X11WasmGC *)dest;
-    if (mask & GCTile) BrowserReplacePixmapReference(&to->tile, from->tile);
-    if (mask & GCStipple) BrowserReplacePixmapReference(&to->stipple, from->stipple);
-    if (mask & GCClipMask) BrowserReplacePixmapReference(&to->clipMask, from->clipMask);
+    if (mask & GCFont) BrowserReplaceGCReference(&to->font, from->font);
+    if (mask & GCTile) BrowserReplaceGCReference(&to->tile, from->tile);
+    if (mask & GCStipple) BrowserReplaceGCReference(&to->stipple, from->stipple);
+    if (mask & GCClipMask) BrowserReplaceGCReference(&to->clipMask, from->clipMask);
     BrowserCopyGCValueFields(src, dest, mask);
 
     if (mask & GCClipMask) {
