@@ -375,6 +375,8 @@ declare const Module: {
     backendValidationCount: number;
   };
   x11WasmRoot?: string | HTMLElement;
+  x11WasmScreens?: X11WasmScreenOption[];
+  _X11WasmResizeScreen?: (screen: number, width: number, height: number) => number;
   x11WasmWindowManager?: boolean;
   _X11WasmResizeRoot?: (width: number, height: number) => number;
   _X11WasmManagerWindowIdentity?: (window: number, field: number) => number;
@@ -647,6 +649,11 @@ declare function X11WasmDecodeTextRun(utf8: number, length: number): {
   offsets: number[];
 } | null;
 
+type X11WasmScreenOption = string | HTMLElement | {
+  root: string | HTMLElement;
+  defaultVisual?: "GrayScale" | "PseudoColor" | "TrueColor";
+};
+
 interface Window {
   Module?: typeof Module;
 }
@@ -654,6 +661,7 @@ interface Window {
 declare var X11WasmDOM: {
   createBackend(options?: {
     root?: string | HTMLElement;
+    screens?: X11WasmScreenOption[];
     document?: Document;
     module?: typeof Module;
     windowManager?: boolean;
