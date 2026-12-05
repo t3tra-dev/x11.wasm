@@ -1,0 +1,78 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Browser and protocol, XTS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Build and test the browser backend and buffered clients
+        if: matrix.suite != 'XTS'
+        run: |
+          npm install --global typescript@6.0.3
+          node --test tests/support/*.test.cjs
+          make test
+          make test-protocol
+
+      - name: Build the upstream X Test Suite
+        if: matrix.suite == 'XTS'
+        env:
+          XTS_REVISION: 6cf94400a09abecd6b86e4eb6441741acecd51f6
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson xfonts-utils x11-utils x11-xserver-utils \
+            libx11-dev libxext-dev libxi-dev libxt-dev libxtst-dev libxau-dev \
+            xtrans-dev libxmu-dev libxaw7-dev
+          git init -q build/xts-src
+          git -C build/xts-src fetch --depth=1 https://gitlab.freedesktop.org/xorg/test/xts.git "$XTS_REVISION"
+          git -C build/xts-src checkout --detach FETCH_HEAD
+          meson setup build/xts-host build/xts-src -Dmanpages=disabled
+          xvfb-run -a ninja -C build/xts-host
+
+      - name: Run XTS against the Wasm display and record wire coverage
+        if: matrix.suite == 'XTS'
+        run: |
+          export PATH="$(em-config LLVM_ROOT):$PATH"
+          make test-xts XTS_SRC="$PWD/build/xts-src" XTS_BUILD="$PWD/build/xts-host"
+
+      - name: Upload XTS journals and coverage
+        if: always() && matrix.suite == 'XTS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xts-results
+          path: |
+            build/xts/results.json
+            build/xts/wire-coverage.txt
+            build/xts/**/tet_xres
+            build/xts/**/stdout.log
+
+      - name: Upload failed browser traces
+        if: failure() && matrix.suite != 'XTS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces
+          path: test-results/
