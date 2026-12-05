@@ -32,6 +32,7 @@ X11WasmTestPostWaitEvent(int unrelated, int putBack)
     event.xany.type = unrelated ? ClientMessage : Expose;
     event.xany.window = root;
     event.xany.display = display;
+    if (unrelated) event.xclient.format = 8;
     if (putBack) {
         XPutBackEvent(display, &event);
     } else {
@@ -118,8 +119,10 @@ X11WasmTestIndependentConnections(void)
     XConvertSelection(observer, XA_PRIMARY, XA_STRING, property, root, CurrentTime);
     CHECK(XCheckTypedEvent(a, SelectionRequest, &event) && event.xselectionrequest.owner == w);
     XConvertSelection(observer, XA_PRIMARY, XA_STRING, property, root, CurrentTime);
+    event = (XEvent){0};
     event.xclient.type = ClientMessage;
     event.xclient.window = w;
+    event.xclient.format = 8;
     CHECK(XSendEvent(a, w, False, NoEventMask, &event));
     CHECK(XCheckTypedEvent(b, ClientMessage, &event) && event.xclient.display == b);
     CHECK(XSendEvent(a, w, False, ButtonPressMask, &event));
