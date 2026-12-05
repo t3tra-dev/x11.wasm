@@ -65,13 +65,29 @@ static Display *CoreOwner(int keyboard)
     return keyboard ? x11wasm_browserDisplay.keyboardGrabClient : x11wasm_browserDisplay.pointerGrabClient;
 }
 
+static CoreStep *CoreGrab(int keyboard)
+{
+    CoreStep *g = &coreStep[keyboard];
+    Display *owner = CoreOwner(keyboard);
+    if (g->client != owner) {
+        *g = (CoreStep){ .client = owner };
+        int otherMode = keyboard ? x11wasm_browserDisplay.keyboardGrabPointerMode :
+                x11wasm_browserDisplay.pointerGrabKeyboardMode;
+        if (owner && otherMode == GrabModeSync) {
+            g->frozen = ALL_DEVICES & ~(DEVICE_BIT(BrowserXiCorePointer) |
+                    DEVICE_BIT(BrowserXiCoreKeyboard));
+        }
+    }
+    return g;
+}
+
 static unsigned FrozenBy(Display *client)
 {
     unsigned mask = 0;
     for (XID i = FIRST_DEVICE; i <= LAST_DEVICE; i++)
         if (active[i].spec.client == client) mask |= active[i].frozen;
     for (int k = 0; k <= 1; k++) {
-        if (coreStep[k].client == client) mask |= coreStep[k].frozen;
+        if (CoreGrab(k)->client == client) mask |= coreStep[k].frozen;
         if (BrowserCoreFrozenBy(client, k))
             mask |= DEVICE_BIT(k ? BrowserXiCoreKeyboard : BrowserXiCorePointer);
     }
@@ -82,7 +98,7 @@ int BrowserXIIsFrozen(XID device)
 {
     if (!KnownDevice(device)) return 0;
     for (int k = 0; k <= 1; k++)
-        if (coreStep[k].frozen & DEVICE_BIT(device)) return 1;
+        if (CoreGrab(k)->frozen & DEVICE_BIT(device)) return 1;
     for (XID i = FIRST_DEVICE; i <= LAST_DEVICE; i++)
         if (active[i].frozen & DEVICE_BIT(device)) return 1;
     return 0;
@@ -94,7 +110,7 @@ int BrowserXIGrabStatus(Display *requester, XID device)
     if (active[device].spec.client && active[device].spec.client != requester)
         return AlreadyGrabbed;
     for (int k = 0; k <= 1; k++)
-        if ((coreStep[k].frozen & DEVICE_BIT(device)) && coreStep[k].client != requester)
+        if ((CoreGrab(k)->frozen & DEVICE_BIT(device)) && coreStep[k].client != requester)
             return GrabFrozen;
     for (XID i = FIRST_DEVICE; i <= LAST_DEVICE; i++)
         if ((active[i].frozen & DEVICE_BIT(device)) && active[i].spec.client != requester)
@@ -124,7 +140,7 @@ static void Thaw(Display *client, unsigned devices)
 {
     if (!devices) return;
     for (int k = 0; k <= 1; k++)
-        if (coreStep[k].client == client) coreStep[k].frozen &= ~devices;
+        if (CoreGrab(k)->client == client) coreStep[k].frozen &= ~devices;
     BrowserCoreThawForXI(client, (devices & DEVICE_BIT(BrowserXiCorePointer)) != 0,
             (devices & DEVICE_BIT(BrowserXiCoreKeyboard)) != 0);
     for (XID i = FIRST_DEVICE; i <= LAST_DEVICE; i++) {
@@ -342,7 +358,7 @@ static int QualifiesForSync(int type)
 static int ClientArmedSyncAll(Display *client)
 {
     for (int k = 0; k <= 1; k++)
-        if (coreStep[k].client == client && coreStep[k].syncAll) return 1;
+        if (CoreGrab(k)->client == client && coreStep[k].syncAll) return 1;
     for (XID i = FIRST_DEVICE; i <= LAST_DEVICE; i++)
         if (active[i].spec.client == client && active[i].syncAll) return 1;
     return 0;
@@ -353,8 +369,7 @@ static void ArmSyncAll(Display *client, Bool armed)
     for (XID i = FIRST_DEVICE; i <= LAST_DEVICE; i++)
         if (active[i].spec.client == client) active[i].syncAll = armed;
     for (int k = 0; k <= 1; k++) {
-        if (CoreOwner(k) != client) continue;
-        coreStep[k].client = client;
+        if (CoreGrab(k)->client != client) continue;
         coreStep[k].syncAll = armed;
     }
 }
@@ -388,8 +403,12 @@ static int ProcessInput(const XiRawInput *ev, Window replayWindow)
             activated = True;
         }
     }
+    /* The press that activates a passive grab is itself reported even when
+     * the grab's event list selects only later events (or is empty). */
+    unsigned mask = g->spec.mask;
+    if (activated) mask |= 1u << type;
     int delivered = BrowserXIDeliverInput(ev, g->spec.client, g->spec.window,
-            g->spec.ownerEvents, g->spec.mask, !replayWindow);
+            g->spec.ownerEvents, mask, !replayWindow);
     if (!g->spec.client) return delivered;
     if ((g->triggerType == XI_DeviceKeyPress && type == XI_DeviceKeyRelease &&
                 ev->detail == g->triggerDetail) ||
