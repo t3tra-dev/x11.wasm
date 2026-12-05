@@ -7393,8 +7393,9 @@ X11WasmTestXlibApis(void)
     XFree(pixmapFormats);
     pixmapFormats = NULL;
     depthList = XListDepths(&x11wasm_browserDisplay.display, screen, &depthCount);
-    if ((depthList == NULL) || (depthCount != 1)
-	    || (depthList[0] != DefaultDepth(&x11wasm_browserDisplay.display, screen))) {
+    if ((depthList == NULL) || (depthCount != 2)
+	    || (depthList[0] != DefaultDepth(&x11wasm_browserDisplay.display, screen))
+	    || (depthList[1] != 1)) {
 	goto cleanup;
     }
     XFree(depthList);
@@ -11146,7 +11147,8 @@ X11WasmTestDisplayModelLimits(void)
     }
 
     depthList = XListDepths(display, screen, &depthCount);
-    if ((depthList == NULL) || (depthCount != 1) || (depthList[0] != 24)) {
+    if ((depthList == NULL) || (depthCount != 2) || (depthList[0] != 24)
+            || (depthList[1] != 1)) {
 	result = 30;
 	goto cleanup;
     }

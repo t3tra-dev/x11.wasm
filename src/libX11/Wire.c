@@ -222,9 +222,10 @@ static void Setup(X11WasmWire *w, const unsigned char *request)
     WirePut32(w, p + 32, s->root_visual->visualid);
     p[36] = s->backing_store;
     p[37] = s->save_unders;
-    p[38] = p[40] = s->root_depth;
-    p[39] = 2;
-    WirePut16(w, p + 42, 1);
+    p[38] = s->root_depth;
+    p[39] = s->ndepths;
+    p[40] = s->depths[0].depth;
+    WirePut16(w, p + 42, s->depths[0].nvisuals);
     WirePut32(w, p + 48, s->root_visual->visualid);
     p[52] = s->root_visual->c_class;
     p[53] = s->root_visual->bits_per_rgb;
@@ -232,7 +233,7 @@ static void Setup(X11WasmWire *w, const unsigned char *request)
     WirePut32(w, p + 56, s->root_visual->red_mask);
     WirePut32(w, p + 60, s->root_visual->green_mask);
     WirePut32(w, p + 64, s->root_visual->blue_mask);
-    p[72] = 1; /* Pixmap-only depth, with zero visuals. */
+    p[72] = s->depths[1].depth; /* Pixmap-only depth, with zero visuals. */
     w->ready = 1;
 }
 

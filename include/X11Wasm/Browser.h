@@ -128,7 +128,7 @@ typedef struct X11WasmDisplayState {
     Display display;
     Screen screen;
     Visual visual;
-    Depth depth;
+    Depth depths[2];
     ScreenFormat pixmapFormats[2];
     X11WasmGC defaultGC;
     GContext defaultGCContext;

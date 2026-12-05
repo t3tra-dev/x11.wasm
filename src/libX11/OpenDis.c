@@ -101,9 +101,10 @@ BrowserInitDisplay(void)
     state->visual.map_entries = 256;
     state->defaultGCContext = X11_WASM_DEFAULT_GCONTEXT;
 
-    state->depth.depth = 24;
-    state->depth.nvisuals = 1;
-    state->depth.visuals = &state->visual;
+    state->depths[0].depth = 24;
+    state->depths[0].nvisuals = 1;
+    state->depths[0].visuals = &state->visual;
+    state->depths[1].depth = 1; /* Pixmap-only depth. */
 
     state->pixmapFormats[0].depth = 1;
     state->pixmapFormats[0].bits_per_pixel = 1;
@@ -118,8 +119,8 @@ BrowserInitDisplay(void)
     state->screen.height = X11_WASM_DEFAULT_SCREEN_HEIGHT;
     state->screen.mwidth = BrowserScreenMillimeters(state->screen.width);
     state->screen.mheight = BrowserScreenMillimeters(state->screen.height);
-    state->screen.ndepths = 1;
-    state->screen.depths = &state->depth;
+    state->screen.ndepths = 2;
+    state->screen.depths = state->depths;
     state->screen.root_depth = 24;
     state->screen.root_visual = &state->visual;
     state->screen.cmap = state->defaultColormap;
