@@ -23,6 +23,9 @@ extern Atom ErrdefAtom;
 extern Cursor ErrdefCursor;
 extern Font ErrdefFont;
 
+#ifdef XTS_INPUT_FIXTURES
+void xts_xi_startup(Display *);
+#endif
 void startup(void);
 void cleanup(void);
 void focusstartup(void);

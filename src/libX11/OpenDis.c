@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "XIEvents.h"
 
 int
 BrowserScreenMillimeters(
@@ -309,6 +309,13 @@ int
 BrowserQueueTransitionEvent(XEvent *event)
 {
     int queued = BrowserQueueEvent(event);
+    if (event->type == EnterNotify) {
+        for (XID id = BROWSER_XI_CORE_POINTER; id <= BROWSER_XI_KEYBOARD; id++) {
+            if (id == BrowserXiCorePointer || id == BrowserXiCoreKeyboard) continue;
+            BrowserXIResetMotionHint(NULL, id);
+            BrowserXIStateNotify(id, event->xcrossing.window, event->xcrossing.time);
+        }
+    }
     if (event->type == FocusIn || event->type == EnterNotify) {
         XEvent keys = {0};
         keys.xany = event->xany;
