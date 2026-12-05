@@ -7,6 +7,25 @@
 XID BrowserXiCorePointer = BROWSER_XI_CORE_POINTER;
 XID BrowserXiCoreKeyboard = BROWSER_XI_CORE_KEYBOARD;
 
+unsigned long
+BrowserXiBeginRequest(Display **display)
+{
+    if (!*display) *display = X11WasmGetDisplay(NULL);
+    BrowserClient *client = BrowserClientForDisplay(*display);
+    if (!client || client->wire) return 0;
+    ++LastKnownRequestProcessed(*display);
+    BrowserSyncRequestState(*display);
+    return client->id;
+}
+
+void
+BrowserXiEndRequest(unsigned long *clientId)
+{
+    /* An X error handler may close its own connection. */
+    BrowserClient *client = *clientId ? BrowserClientForId(*clientId) : NULL;
+    if (client) BrowserInvokeAfterFunction(client->display);
+}
+
 int
 BrowserXiIsPointer(XID id)
 {
@@ -22,7 +41,7 @@ BrowserXiIsKeyboard(XID id)
 int
 BrowserXiError(Display *display, int code, XID value, int minor)
 {
-    BrowserReportXError(display, code, value, BROWSER_XI_OPCODE, minor);
+    BrowserReportCurrentXError(display, code, value, BROWSER_XI_OPCODE, minor);
     return 0;
 }
 
@@ -47,6 +66,7 @@ BrowserXiRequireDevice(Display *display, XID id, int minor)
 XExtensionVersion *
 XGetExtensionVersion(Display *display, const char *name)
 {
+    BROWSER_XI_REQUEST(display);
     /* The historical name is sent to the XI opcode; its bytes do not select
      * a different extension on the server. */
     (void)name;
@@ -58,7 +78,7 @@ XGetExtensionVersion(Display *display, const char *name)
             .minor_version = XI_Add_XChangeDeviceControl_Minor
         };
     }
-    XNoOp(display);
+
     return version;
 }
 
@@ -82,13 +102,13 @@ typedef struct {
 XDeviceInfo *
 XListInputDevices(Display *display, int *count)
 {
+    BROWSER_XI_REQUEST(display);
     static const char *const names[] = {
         "Core pointer", "Core keyboard", "Browser pointer", "Browser keyboard"
     };
     int i;
 
     if (count) *count = 0;
-    if (!display) display = X11WasmGetDisplay(NULL);
     DeviceList *list = calloc(1, sizeof(*list));
     if (!list) return NULL;
     /* DOM positions are relative to the event's root. The physical axes
@@ -100,8 +120,8 @@ XListInputDevices(Display *display, int *count)
         if (x > maxX) maxX = x;
         if (y > maxY) maxY = y;
     }
-    Atom pointerType = XInternAtom(display, XI_MOUSE, False);
-    Atom keyboardType = XInternAtom(display, XI_KEYBOARD, False);
+    Atom pointerType = BrowserInternAtomBytes(display, XI_MOUSE, sizeof(XI_MOUSE) - 1, False);
+    Atom keyboardType = BrowserInternAtomBytes(display, XI_KEYBOARD, sizeof(XI_KEYBOARD) - 1, False);
     for (i = 0; i < 4; i++) {
         XDeviceInfo *info = &list->devices[i];
         XID id = BROWSER_XI_CORE_POINTER + i;
@@ -141,7 +161,6 @@ XListInputDevices(Display *display, int *count)
         }
     }
     if (count) *count = i;
-    XNoOp(display);
     return list->devices;
 }
 
@@ -154,6 +173,7 @@ XFreeDeviceList(XDeviceInfo *devices)
 XDevice *
 XOpenDevice(Display *display, XID id)
 {
+    BROWSER_XI_REQUEST(display);
     static const XInputClassInfo pointerClasses[] = {
         {ButtonClass, BROWSER_XI_EVENT + XI_DeviceButtonPress},
         {ValuatorClass, BROWSER_XI_EVENT + XI_DeviceMotionNotify},
@@ -183,7 +203,6 @@ XOpenDevice(Display *display, XID id)
     memcpy(device->classes, classes, bytes);
     /* XI OpenDevice is idempotent for a client; one CloseDevice revokes access. */
     client->xiOpenDevices |= 1u << id;
-    XNoOp(display);
     return device;
 }
 
@@ -193,7 +212,6 @@ BrowserXiCloseDevice(Display *display, XID id)
     if (BrowserXiRequireDevice(display, id, X_CloseDevice)) {
         BrowserXICloseInputDevice(display, id);
         BrowserClientForDisplay(display)->xiOpenDevices &= ~(1u << id);
-        XNoOp(display);
     }
     return Success;
 }
@@ -201,6 +219,7 @@ BrowserXiCloseDevice(Display *display, XID id)
 int
 XCloseDevice(Display *display, XDevice *device)
 {
+    BROWSER_XI_REQUEST(display);
     int status = BrowserXiCloseDevice(display, device ? device->device_id : 0);
     free(device);
     return status;

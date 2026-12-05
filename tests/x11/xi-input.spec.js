@@ -1,4 +1,4 @@
-const { expect, test } = require("@playwright/test");
+const { expect, test, waitForX11Runtime } = require("../support/x11");
 
 test("a wire client receives physical browser keys and buttons as XI device events", async ({ page }) => {
   await page.goto("/");
@@ -95,4 +95,13 @@ test("a wire client receives physical browser keys and buttons as XI device even
     ["buttondown", 1, true, true], ["buttonup", 1, true, true],
     ["keydown", 65, true, true], ["keyup", 65, true, true],
   ]);
+});
+
+test("XI requests advance only their caller's serial and after-function", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const result = await page.evaluate(() => {
+    const app = /** @type {Window & { Module?: { _X11WasmTestXIRequestAccounting(): number } }} */ (window);
+    return app.Module?._X11WasmTestXIRequestAccounting();
+  });
+  expect(result).toBe(0);
 });

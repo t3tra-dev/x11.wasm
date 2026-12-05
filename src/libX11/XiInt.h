@@ -18,6 +18,15 @@ enum {
 extern XID BrowserXiCorePointer;
 extern XID BrowserXiCoreKeyboard;
 
+/* A public libXi call owns one request from dispatch through every return
+ * path. Clang's cleanup runs SyncHandle semantics after outputs are ready.
+ * Raw wire dispatch and helpers that only inspect local data own no scope. */
+unsigned long BrowserXiBeginRequest(Display **display);
+void BrowserXiEndRequest(unsigned long *clientId);
+#define BROWSER_XI_REQUEST(display) \
+    unsigned long xiRequestClient __attribute__((cleanup(BrowserXiEndRequest))) = \
+            BrowserXiBeginRequest(&(display))
+
 int BrowserXiIsPointer(XID id);
 int BrowserXiIsKeyboard(XID id);
 int BrowserXiRequireDevice(Display *display, XID id, int minor);

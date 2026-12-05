@@ -1724,6 +1724,8 @@ int BrowserSetKeycodeMapping(
     unsigned int keycode,
     const KeySym *keysyms,
     int keysymsPerKeycode);
+int BrowserReportCurrentXError(Display *display, int code, XID resource,
+    unsigned char request, unsigned char minor);
 int BrowserReportXError(
     Display *display,
     int errorCode,

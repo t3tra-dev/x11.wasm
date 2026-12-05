@@ -239,13 +239,14 @@ BrowserDefaultIOErrorHandler(
     return 0;
 }
 
-int
-BrowserReportXError(
+static int
+ReportXError(
     Display *display,
     int errorCode,
     XID resourceId,
     unsigned char requestCode,
-    unsigned char minorCode)
+    unsigned char minorCode,
+    Bool advance)
 {
     XErrorEvent event;
     XErrorHandler handler;
@@ -263,12 +264,26 @@ BrowserReportXError(
     memset(&event, 0, sizeof(event));
     event.display = display;
     event.resourceid = resourceId;
-    event.serial = ++LastKnownRequestProcessed(display);
-    BrowserSyncRequestState(display);
+    event.serial = advance ? ++LastKnownRequestProcessed(display) : LastKnownRequestProcessed(display);
+    if (advance) BrowserSyncRequestState(display);
     event.error_code = (unsigned char)errorCode;
     event.request_code = requestCode;
     event.minor_code = minorCode;
     return handler(display, &event);
+}
+
+int
+BrowserReportXError(Display *display, int code, XID resource, unsigned char request,
+        unsigned char minor)
+{
+    return ReportXError(display, code, resource, request, minor, True);
+}
+
+int
+BrowserReportCurrentXError(Display *display, int code, XID resource, unsigned char request,
+        unsigned char minor)
+{
+    return ReportXError(display, code, resource, request, minor, False);
 }
 
 int

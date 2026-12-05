@@ -147,18 +147,20 @@ ChangeClasses(Display *display, Window window, int count, const XEventClass *cla
         }
         ChangeSelection(window, id, selecting ? display : NULL, mask);
     }
-    return XNoOp(display);
+    return Success;
 }
 
 int
 XSelectExtensionEvent(Display *display, Window window, XEventClass *classes, int count)
 {
+    BROWSER_XI_REQUEST(display);
     return ChangeClasses(display, window, count, classes, X_SelectExtensionEvent, 0);
 }
 
 int
 XChangeDeviceDontPropagateList(Display *display, Window window, int count, XEventClass *classes, int mode)
 {
+    BROWSER_XI_REQUEST(display);
     return ChangeClasses(display, window, count, classes, X_ChangeDeviceDontPropagateList, mode);
 }
 
@@ -191,6 +193,7 @@ int
 XGetSelectedExtensionEvents(Display *display, Window window, int *count, XEventClass **list,
         int *allCount, XEventClass **all)
 {
+    BROWSER_XI_REQUEST(display);
     *count = *allCount = 0;
     *list = *all = NULL;
     if (!BrowserWindowResource(window)) {
@@ -199,20 +202,19 @@ XGetSelectedExtensionEvents(Display *display, Window window, int *count, XEventC
     }
     *list = CopyClasses(window, display, False, count);
     *all = CopyClasses(window, NULL, True, allCount);
-    return XNoOp(display);
+    return Success;
 }
 
 XEventClass *
 XGetDeviceDontPropagateList(Display *display, Window window, int *count)
 {
+    BROWSER_XI_REQUEST(display);
     *count = 0;
     if (!BrowserWindowResource(window)) {
         BrowserXiError(display, BadWindow, window, X_GetDeviceDontPropagateList);
         return NULL;
     }
-    XEventClass *list = CopyClasses(window, NULL, False, count);
-    XNoOp(display);
-    return list;
+    return CopyClasses(window, NULL, False, count);
 }
 
 static void
@@ -305,8 +307,6 @@ BrowserXIRouteSynthetic(Display *display, XDevice *device, Window dest, Bool pro
     }
     X11WasmResource *window = BrowserWindowResource(dest);
     if (!window) return BrowserXiError(display, BadWindow, dest, minor);
-    ++LastKnownRequestProcessed(display);
-    BrowserSyncRequestState(display);
     if (!mask) {
         BrowserClient *owner = window == &x11wasm_browserDisplay.rootResource ?
                 &x11wasm_primaryClient : BrowserClientForId(window->clientSerial);
@@ -332,6 +332,7 @@ XSendExtensionEvent(Display *display, XDevice *device, Window window, Bool propa
 {
     if (!event || event->type < BROWSER_XI_EVENT + XI_DeviceKeyPress ||
             event->type > BROWSER_XI_EVENT + XI_ChangeDeviceNotify) return 0;
+    BROWSER_XI_REQUEST(display);
     XEvent copy = *event;
     copy.xany.send_event = True;
     BrowserXIRouteSynthetic(display, device, window, propagate, count, classes, DeliverSynthetic, &copy);

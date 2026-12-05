@@ -176,6 +176,7 @@ static void Release(XID id, Time time)
 int XGrabDevice(Display *d, XDevice *device, Window w, Bool owner, int count,
         XEventClass *classes, int thisMode, int otherMode, Time time)
 {
+    BROWSER_XI_REQUEST(d);
     XID id = device ? device->device_id : 0;
     GrabSpec spec = { .client = d, .window = w, .ownerEvents = owner,
             .thisMode = thisMode, .otherMode = otherMode };
@@ -193,6 +194,7 @@ int XGrabDevice(Display *d, XDevice *device, Window w, Bool owner, int count,
 
 int XUngrabDevice(Display *d, XDevice *device, Time time)
 {
+    BROWSER_XI_REQUEST(d);
     XID id = device ? device->device_id : 0;
     if (BrowserXiRequireDevice(d, id, X_UngrabDevice) && active[id].spec.client == d &&
             BrowserRequestTimeIsValid(time, lastGrab[id])) {
@@ -286,6 +288,7 @@ static int SetPassive(Display *d, XDevice *device, XDevice *mod, unsigned detail
 int XGrabDeviceKey(Display *d, XDevice *dev, unsigned detail, unsigned mods, XDevice *modifier,
         Window w, Bool owner, unsigned count, XEventClass *classes, int thisMode, int otherMode)
 {
+    BROWSER_XI_REQUEST(d);
     GrabSpec spec = { .client = d, .window = w, .ownerEvents = owner, .thisMode = thisMode, .otherMode = otherMode };
     return SetPassive(d, dev, modifier, detail, mods, spec, count, classes, X_GrabDeviceKey, True, True);
 }
@@ -293,18 +296,21 @@ int XGrabDeviceKey(Display *d, XDevice *dev, unsigned detail, unsigned mods, XDe
 int XGrabDeviceButton(Display *d, XDevice *dev, unsigned detail, unsigned mods, XDevice *modifier,
         Window w, Bool owner, unsigned count, XEventClass *classes, int thisMode, int otherMode)
 {
+    BROWSER_XI_REQUEST(d);
     GrabSpec spec = { .client = d, .window = w, .ownerEvents = owner, .thisMode = thisMode, .otherMode = otherMode };
     return SetPassive(d, dev, modifier, detail, mods, spec, count, classes, X_GrabDeviceButton, False, True);
 }
 
 int XUngrabDeviceKey(Display *d, XDevice *dev, unsigned detail, unsigned mods, XDevice *modifier, Window w)
 {
+    BROWSER_XI_REQUEST(d);
     GrabSpec spec = { .client = d, .window = w };
     return SetPassive(d, dev, modifier, detail, mods, spec, 0, NULL, X_UngrabDeviceKey, True, False);
 }
 
 int XUngrabDeviceButton(Display *d, XDevice *dev, unsigned detail, unsigned mods, XDevice *modifier, Window w)
 {
+    BROWSER_XI_REQUEST(d);
     GrabSpec spec = { .client = d, .window = w };
     return SetPassive(d, dev, modifier, detail, mods, spec, 0, NULL, X_UngrabDeviceButton, False, False);
 }
@@ -481,6 +487,7 @@ int BrowserXIHandleInput(const XiRawInput *ev)
 
 int XAllowDeviceEvents(Display *d, XDevice *device, int mode, Time time)
 {
+    BROWSER_XI_REQUEST(d);
     XID id = device ? device->device_id : 0;
     if (!BrowserXiRequireDevice(d, id, X_AllowDeviceEvents)) return Success;
     if (mode < AsyncThisDevice || mode > SyncAll)
