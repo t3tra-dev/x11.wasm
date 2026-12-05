@@ -5371,6 +5371,12 @@ X11WasmTestXlibApis(void)
     GC xyBitmapGC = NULL;
     unsigned char image16Data[8];
     unsigned char bitmapImageData[4];
+    unsigned char nibbleData[2] = {0xab, 0xcd};
+    XImage nibbleImage = {
+        .width = 3, .height = 1, .depth = 4, .bits_per_pixel = 4,
+        .bitmap_pad = 8, .format = ZPixmap, .byte_order = MSBFirst,
+        .data = (char *)nibbleData
+    };
     unsigned char xyPixmapData[3];
     unsigned char xyBitmapData[1];
     char cursorSourceData[1] = {1};
@@ -6521,12 +6527,24 @@ X11WasmTestXlibApis(void)
     bitmapImage->xoffset = 1;
     if ((XPutPixel(image16, 0, 0, 0x1234UL) == 0)
 	    || (XGetPixel(image16, 0, 0) != 0x1234UL)
-	    || (image16Data[2] != 0x12U)
-	    || (image16Data[3] != 0x34U)
+	    || (image16Data[0] != 0x12U)
+	    || (image16Data[1] != 0x34U)
 	    || (XPutPixel(bitmapImage, 0, 0, 1UL) == 0)
 	    || (XGetPixel(bitmapImage, 0, 0) != 1UL)
-	    || (bitmapImageData[0] != 0x40U)) {
+	    || (bitmapImageData[3] != 0x40U)) {
 	goto cleanup;
+    }
+    if (!XInitImage(&nibbleImage) || nibbleImage.bytes_per_line != 2
+            || XGetPixel(&nibbleImage, 0, 0) != 0xa
+            || XGetPixel(&nibbleImage, 1, 0) != 0xb
+            || !XPutPixel(&nibbleImage, 2, 0, 1) || nibbleData[1] != 0x1d) {
+        goto cleanup;
+    }
+    nibbleImage.byte_order = LSBFirst;
+    if (XGetPixel(&nibbleImage, 0, 0) != 0xb
+            || XGetPixel(&nibbleImage, 1, 0) != 0xa
+            || !XPutPixel(&nibbleImage, 2, 0, 2) || nibbleData[1] != 0x12) {
+        goto cleanup;
     }
     xyPixmapImage = XCreateImage(&x11wasm_browserDisplay.display,
 	    DefaultVisual(&x11wasm_browserDisplay.display,

@@ -536,82 +536,69 @@ BrowserImageDestroy(
     return Success;
 }
 
+/* XY planes store bits within 8-, 16-, or 32-bit units, with independent
+ * byte and bit orders. Depth-one ZPixmaps use the same representation. */
+static unsigned char *
+BrowserImageBitmapByte(XImage *image, int x, int y, unsigned char *mask)
+{
+    size_t bit = (size_t)image->xoffset + (unsigned int)x;
+    size_t byte = bit / 8;
+    if (image->byte_order != image->bitmap_bit_order) {
+        if (image->bitmap_unit == 32) {
+            byte ^= 3;
+        } else if (image->bitmap_unit == 16) {
+            byte ^= 1;
+        }
+    }
+    if (image->bytes_per_line <= 0 || byte >= (size_t)image->bytes_per_line) {
+        return NULL;
+    }
+    *mask = image->bitmap_bit_order == MSBFirst
+        ? (unsigned char)(0x80U >> (bit % 8))
+        : (unsigned char)(1U << (bit % 8));
+    return (unsigned char *)image->data + (size_t)y * image->bytes_per_line + byte;
+}
+
 unsigned long
 BrowserImageGetPixel(
     XImage *image,
     int x,
     int y)
 {
-    int bytesPerPixel;
-    int pixelX;
     unsigned char *pixelPtr;
     unsigned long pixel = 0;
-    int i;
+    int bytesPerPixel, i;
 
-    if ((image == NULL) || (image->data == NULL)
-	    || (x < 0) || (y < 0) || (x >= image->width)
-	    || (y >= image->height)) {
-	return 0;
+    if (image == NULL || image->data == NULL || x < 0 || y < 0
+            || x >= image->width || y >= image->height) {
+        return 0;
     }
-    pixelX = image->xoffset + x;
-    if (pixelX < 0) {
-	return 0;
+    if (image->format == XYPixmap || image->bits_per_pixel == 1) {
+        unsigned char mask;
+        unsigned char *first = BrowserImageBitmapByte(image, x, y, &mask);
+        if (first == NULL) {
+            return 0;
+        }
+        if (image->format != XYPixmap) {
+            return (*first & mask) != 0;
+        }
+        size_t stride = (size_t)image->bytes_per_line * image->height;
+        for (int plane = 0; plane < image->depth; plane++) {
+            pixel = (pixel << 1) | ((first[plane * stride] & mask) != 0);
+        }
+        return pixel;
     }
-    if (image->format == XYPixmap) {
-	unsigned long planeStride;
-	int depthLimit = image->depth;
-
-	if ((image->bytes_per_line <= 0) || (image->height <= 0)
-		|| (depthLimit <= 0)) {
-	    return 0;
-	}
-	if (depthLimit > (int)(sizeof(unsigned long) * CHAR_BIT)) {
-	    depthLimit = (int)(sizeof(unsigned long) * CHAR_BIT);
-	}
-	planeStride = (unsigned long)image->bytes_per_line
-		* (unsigned long)image->height;
-	for (i = 0; i < depthLimit; i++) {
-	    unsigned long bitOffset = (unsigned long)y
-		    * (unsigned long)image->bytes_per_line * 8UL
-		    + (unsigned long)pixelX;
-	    unsigned long byteOffset = (unsigned long)(depthLimit - 1 - i) * planeStride
-		    + (bitOffset >> 3);
-	    unsigned char byte = ((unsigned char *)image->data)[byteOffset];
-	    unsigned char mask = (image->bitmap_bit_order == MSBFirst)
-		    ? (unsigned char)(0x80U >> (bitOffset & 7U))
-		    : (unsigned char)(1U << (bitOffset & 7U));
-
-	    if (byte & mask) {
-		pixel |= 1UL << i;
-	    }
-	}
-	return pixel;
-    }
-    if (image->bits_per_pixel == 1) {
-	unsigned int bitOffset = (unsigned int)y
-		* (unsigned int)image->bytes_per_line * 8U
-		+ (unsigned int)pixelX;
-	unsigned char byte = ((unsigned char *)image->data)[bitOffset >> 3];
-	unsigned char mask = (image->bitmap_bit_order == MSBFirst)
-		? (unsigned char)(0x80U >> (bitOffset & 7U))
-		: (unsigned char)(1U << (bitOffset & 7U));
-
-	return (byte & mask) ? 1U : 0U;
-    }
-    bytesPerPixel = image->bits_per_pixel / 8;
-    if (bytesPerPixel <= 0) {
-	return 0;
-    }
-    pixelPtr = (unsigned char *)image->data + y * image->bytes_per_line
-	    + pixelX * bytesPerPixel;
-    if (image->byte_order == MSBFirst) {
-	for (i = 0; i < bytesPerPixel; i++) {
-	    pixel = (pixel << 8) | pixelPtr[i];
-	}
+    pixelPtr = (unsigned char *)image->data + (size_t)y * image->bytes_per_line;
+    if (image->bits_per_pixel == 4) {
+        int shift = ((x & 1) ^ (image->byte_order == MSBFirst)) * 4;
+        pixel = (pixelPtr[x / 2] >> shift) & 0xf;
     } else {
-	for (i = bytesPerPixel - 1; i >= 0; i--) {
-	    pixel = (pixel << 8) | pixelPtr[i];
-	}
+        bytesPerPixel = image->bits_per_pixel / 8;
+        pixelPtr += (size_t)x * bytesPerPixel;
+        for (i = 0; i < bytesPerPixel; i++) {
+            int index = image->byte_order == MSBFirst ? i : bytesPerPixel - 1 - i;
+            pixel = (pixel << 8) | pixelPtr[index];
+        }
     }
     return pixel & BrowserDepthPlaneMask((unsigned int)image->depth);
 }
@@ -623,83 +610,43 @@ BrowserImagePutPixel(
     int y,
     unsigned long pixel)
 {
-    int bytesPerPixel;
-    int pixelX;
     unsigned char *pixelPtr;
-    int i;
+    int bytesPerPixel, i;
 
-    if ((image == NULL) || (image->data == NULL)
-	    || (x < 0) || (y < 0) || (x >= image->width)
-	    || (y >= image->height)) {
-	return 0;
+    if (image == NULL || image->data == NULL || x < 0 || y < 0
+            || x >= image->width || y >= image->height) {
+        return 0;
     }
-    pixelX = image->xoffset + x;
-    if (pixelX < 0) {
-	return 0;
+    if (image->format == XYPixmap || image->bits_per_pixel == 1) {
+        unsigned char mask;
+        unsigned char *first = BrowserImageBitmapByte(image, x, y, &mask);
+        if (first == NULL) {
+            return 0;
+        }
+        size_t stride = (size_t)image->bytes_per_line * image->height;
+        int planes = image->format == XYPixmap ? image->depth : 1;
+        for (int plane = planes - 1; plane >= 0; plane--) {
+            pixelPtr = first + plane * stride;
+            *pixelPtr = (*pixelPtr & ~mask) | ((pixel & 1) ? mask : 0);
+            pixel >>= 1;
+        }
+        return 1;
     }
-    if (image->format == XYPixmap) {
-	unsigned long planeStride;
-	int depthLimit = image->depth;
-
-	if ((image->bytes_per_line <= 0) || (image->height <= 0)
-		|| (depthLimit <= 0)) {
-	    return 0;
-	}
-	if (depthLimit > (int)(sizeof(unsigned long) * CHAR_BIT)) {
-	    depthLimit = (int)(sizeof(unsigned long) * CHAR_BIT);
-	}
-	planeStride = (unsigned long)image->bytes_per_line
-		* (unsigned long)image->height;
-	for (i = 0; i < depthLimit; i++) {
-	    unsigned long bitOffset = (unsigned long)y
-		    * (unsigned long)image->bytes_per_line * 8UL
-		    + (unsigned long)pixelX;
-	    unsigned long byteOffset = (unsigned long)(depthLimit - 1 - i) * planeStride
-		    + (bitOffset >> 3);
-	    unsigned char *bytePtr = (unsigned char *)image->data + byteOffset;
-	    unsigned char mask = (image->bitmap_bit_order == MSBFirst)
-		    ? (unsigned char)(0x80U >> (bitOffset & 7U))
-		    : (unsigned char)(1U << (bitOffset & 7U));
-
-	    if (pixel & (1UL << i)) {
-		*bytePtr |= mask;
-	    } else {
-		*bytePtr &= (unsigned char)~mask;
-	    }
-	}
-	return 1;
-    }
-    if (image->bits_per_pixel == 1) {
-	unsigned int bitOffset = (unsigned int)y
-		* (unsigned int)image->bytes_per_line * 8U
-		+ (unsigned int)pixelX;
-	unsigned char *bytePtr = (unsigned char *)image->data + (bitOffset >> 3);
-	unsigned char mask = (image->bitmap_bit_order == MSBFirst)
-		? (unsigned char)(0x80U >> (bitOffset & 7U))
-		: (unsigned char)(1U << (bitOffset & 7U));
-
-	if (pixel & 1UL) {
-	    *bytePtr |= mask;
-	} else {
-	    *bytePtr &= (unsigned char)~mask;
-	}
-	return 1;
+    pixelPtr = (unsigned char *)image->data + (size_t)y * image->bytes_per_line;
+    if (image->bits_per_pixel == 4) {
+        int shift = ((x & 1) ^ (image->byte_order == MSBFirst)) * 4;
+        pixelPtr += x / 2;
+        *pixelPtr = (*pixelPtr & ~(0xf << shift)) | ((pixel & 0xf) << shift);
+        return 1;
     }
     bytesPerPixel = image->bits_per_pixel / 8;
-    if (bytesPerPixel <= 0) {
-	return 0;
+    if (bytesPerPixel <= 0 || bytesPerPixel > 4) {
+        return 0;
     }
-    pixelPtr = (unsigned char *)image->data + y * image->bytes_per_line
-	    + pixelX * bytesPerPixel;
-    if (image->byte_order == MSBFirst) {
-	for (i = 0; i < bytesPerPixel; i++) {
-	    pixelPtr[i] = (unsigned char)((pixel
-		    >> ((bytesPerPixel - i - 1) * 8)) & 0xff);
-	}
-    } else {
-	for (i = 0; i < bytesPerPixel; i++) {
-	    pixelPtr[i] = (unsigned char)((pixel >> (i * 8)) & 0xff);
-	}
+    pixelPtr += (size_t)x * bytesPerPixel;
+    for (i = 0; i < bytesPerPixel; i++) {
+        int index = image->byte_order == MSBFirst ? bytesPerPixel - 1 - i : i;
+        pixelPtr[index] = (unsigned char)(pixel >> (i * 8));
     }
     return 1;
 }

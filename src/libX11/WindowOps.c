@@ -4974,7 +4974,7 @@ XInitImage(
 	    : ((image->format == ZPixmap)
 		    ? BrowserImageBitsPerPixel((unsigned int)image->depth) : 1);
     if ((bitsPerPixel <= 0) || (bitsPerPixel > 32)
-	    || ((bitsPerPixel != 1) && ((bitsPerPixel % 8) != 0))
+	    || ((bitsPerPixel != 1) && (bitsPerPixel != 4) && ((bitsPerPixel % 8) != 0))
 	    || ((image->format == ZPixmap) && (bitsPerPixel < image->depth))
 	    || (((image->format == XYBitmap) || (image->format == XYPixmap))
 		    && (bitsPerPixel != 1))) {
@@ -5082,9 +5082,14 @@ BrowserConvertImageForPut(
     unsigned long background;
     unsigned int x, y;
 
-    if ((image == NULL)
-	    || ((image->format != XYBitmap) && (image->format != XYPixmap))) {
-	return image;
+    /* The browser bridge reads native little-endian scanlines. Normalize
+     * client-side XImages once when their storage differs from that format. */
+    if (image == NULL || (image->format == ZPixmap
+            && image->bits_per_pixel == BrowserImageBitsPerPixel(resourcePtr->depth)
+            && image->byte_order == LSBFirst
+            && (image->bits_per_pixel != 1
+                || (image->bitmap_bit_order == LSBFirst && image->xoffset == 0)))) {
+        return image;
     }
     convertedImage = XCreateImage(NULL, NULL, resourcePtr->depth, ZPixmap, 0,
 	    NULL, width, height, 32, 0);
@@ -5099,7 +5104,7 @@ BrowserConvertImageForPut(
     convertedImage->data = (char *)ckalloc((unsigned int)dataLength);
     memset(convertedImage->data, 0, (unsigned int)dataLength);
     convertedImage->obdata = (XPointer)convertedImage;
-    if (image->format == XYPixmap) {
+    if (image->format != XYBitmap) {
 	for (y = 0; y < height; y++) {
 	    for (x = 0; x < width; x++) {
 		(void)BrowserImagePutPixel(convertedImage, (int)x, (int)y,
