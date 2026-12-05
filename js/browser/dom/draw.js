@@ -1347,8 +1347,39 @@
     ) {
       const context = this.getContext(id);
       const resource = this.resources.get(id);
-      if (!context || width <= 0 || height <= 0 || angle2 === 0) {
+      if (!context || angle2 === 0) {
         return 0;
+      }
+      if (width <= 0 || height <= 0) {
+        if (fill || width + height <= 0 || lineWidth <= 0 ||
+            this.currentDrawStyle.lineStyle !== LINE_SOLID ||
+            lineCapForStyle(this.currentDrawStyle.capStyle) !== "butt") {
+          return 0;
+        }
+        // A zero axis projects the swept ellipse onto a line. Include
+        // every extremum reached between the endpoints, even if the arc
+        // doubles back over a previously covered part of the line.
+        const horizontal = height === 0;
+        const length = horizontal ? width : height;
+        const radius = length / 2;
+        const turn = 360 * 64;
+        // cos(angle + 90°) is the screen Y displacement.
+        const start = angle1 + Math.min(angle2, 0) + (horizontal ? 0 : turn / 4);
+        const sweep = Math.abs(angle2);
+        const end = start + sweep;
+        const a = Math.cos(start * (2 * Math.PI / turn));
+        const b = Math.cos(end * (2 * Math.PI / turn));
+        const includes = (/** @type {number} */ angle) =>
+          ((angle - start) % turn + turn) % turn <= sweep;
+        const low = includes(turn / 2) ? -1 : Math.min(a, b);
+        const high = includes(0) ? 1 : Math.max(a, b);
+        const tolerance = radius * 8 * Number.EPSILON;
+        const first = Math.ceil(radius * (1 + low) - tolerance);
+        const last = Math.ceil(radius * (1 + high) - tolerance);
+        const halfWidth = Math.floor(lineWidth / 2);
+        return horizontal
+          ? this.drawRectangle(id, pixel, x + first, y - halfWidth, last - first, lineWidth, true)
+          : this.drawRectangle(id, pixel, x - halfWidth, y + first, lineWidth, last - first, true);
       }
 
       const centerX = x + width / 2;
