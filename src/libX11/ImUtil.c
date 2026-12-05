@@ -661,7 +661,7 @@ BrowserImagePutPixel(
 		*bytePtr &= (unsigned char)~mask;
 	    }
 	}
-	return Success;
+	return 1;
     }
     if (image->bits_per_pixel == 1) {
 	unsigned int bitOffset = (unsigned int)y
@@ -677,7 +677,7 @@ BrowserImagePutPixel(
 	} else {
 	    *bytePtr &= (unsigned char)~mask;
 	}
-	return Success;
+	return 1;
     }
     bytesPerPixel = image->bits_per_pixel / 8;
     if (bytesPerPixel <= 0) {
@@ -695,7 +695,7 @@ BrowserImagePutPixel(
 	    pixelPtr[i] = (unsigned char)((pixel >> (i * 8)) & 0xff);
 	}
     }
-    return Success;
+    return 1;
 }
 
 void
@@ -1011,6 +1011,9 @@ BrowserImageSubImage(
     if (subImage == NULL) {
 	return NULL;
     }
+    subImage->red_mask = image->red_mask;
+    subImage->green_mask = image->green_mask;
+    subImage->blue_mask = image->blue_mask;
     dataLength = (unsigned long)BrowserImageStorageLength(subImage);
     if (dataLength == 0UL) {
 	(void)BrowserImageDestroy(subImage);

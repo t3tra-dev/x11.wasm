@@ -1,0 +1,32 @@
+Xlib17/XParseGeometry 1 2 3
+Xlib17/XWMGeometry 1 2 3 4 5 6 7 8 9
+Xlib17/XCreateRegion 1
+Xlib17/XEmptyRegion 1 2
+Xlib17/XEqualRegion 1 2 3 4
+Xlib17/XIntersectRegion 1
+Xlib17/XPointInRegion 1 2
+Xlib17/XRectInRegion 1 2 3
+Xlib17/XShrinkRegion 1 2 3
+Xlib17/XSubtractRegion 1
+Xlib17/XUnionRectWithRegion 1
+Xlib17/XUnionRegion 1
+Xlib17/XXorRegion 1
+Xlib17/XCreateImage 1 3
+Xlib17/XGetPixel 1
+Xlib17/XPutPixel 1
+Xlib17/XAddPixel 1
+Xlib17/XSubImage 1
+Xlib17/XClipBox 1
+Xlib17/XSaveContext 1 2
+Xlib17/XFindContext 1 2
+Xlib17/XDeleteContext 1 2
+Xlib17/XUniqueContext 1
+Xlib17/XKeysymToString 1 2
+Xlib17/XStringToKeysym 1 2
+Xlib17/IsCursorKey 1 2
+Xlib17/IsFunctionKey 1 2
+Xlib17/IsKeypadKey 1 2
+Xlib17/IsMiscFunctionKey 1 2
+Xlib17/IsModifierKey 1 2
+Xlib17/IsPFKey 1 2
+Xlib17/Xpermalloc 1

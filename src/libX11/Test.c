@@ -5307,6 +5307,7 @@ X11WasmTestXlibApis(void)
     KeyCode changedMappingKeycode = 230;
     KeyCode unicodeSnowmanKeycode = 0;
     KeySym *keyboardMapping = NULL;
+    Visual visual16 = { .red_mask = 0xf800, .green_mask = 0x07e0, .blue_mask = 0x001f };
     XImage *image16 = NULL;
     XImage *invalidFormatImage = NULL;
     XImage *invalidDepthImage = NULL;
@@ -6345,9 +6346,7 @@ X11WasmTestXlibApis(void)
     if (lowerKeySym != XK_b) {
 	goto cleanup;
     }
-    image16 = XCreateImage(&x11wasm_browserDisplay.display,
-	    DefaultVisual(&x11wasm_browserDisplay.display,
-		    DefaultScreen(&x11wasm_browserDisplay.display)), 16, ZPixmap, 0,
+    image16 = XCreateImage(&x11wasm_browserDisplay.display, &visual16, 16, ZPixmap, 0,
 	    (char *)image16Data, 3, 1, 32, 0);
     invalidFormatImage = XCreateImage(&x11wasm_browserDisplay.display,
 	    DefaultVisual(&x11wasm_browserDisplay.display,
@@ -6391,10 +6390,10 @@ X11WasmTestXlibApis(void)
 	    || (image16->blue_mask != 0x001f)
 	    || (bitmapImage->bits_per_pixel != 1)
 	    || (bitmapImage->bytes_per_line != 4)
-	    || (XPutPixel(image16, 0, 0, 0xf800UL) != Success)
-	    || (XPutPixel(image16, 1, 0, 0x07e0UL) != Success)
-	    || (XPutPixel(image16, 2, 0, 0x001fUL) != Success)
-	    || (XPutPixel(bitmapImage, 16, 0, 1UL) != Success)
+	    || (XPutPixel(image16, 0, 0, 0xf800UL) == 0)
+	    || (XPutPixel(image16, 1, 0, 0x07e0UL) == 0)
+	    || (XPutPixel(image16, 2, 0, 0x001fUL) == 0)
+	    || (XPutPixel(bitmapImage, 16, 0, 1UL) == 0)
 	    || (XGetPixel(image16, 0, 0) != 0xf800UL)
 	    || (XGetPixel(image16, 1, 0) != 0x07e0UL)
 	    || (XGetPixel(image16, 2, 0) != 0x001fUL)
@@ -6441,8 +6440,8 @@ X11WasmTestXlibApis(void)
     if ((_XInitImageFuncPtrs(NULL) != Success)
 	    || (_XInitImageFuncPtrs(&stackImage) != Success)
 	    || (stackImage.f.get_pixel == NULL)
-	    || (XPutPixel(&stackImage, 0, 0, 0x123456UL) != Success)
-	    || (XPutPixel(&stackImage, 1, 0, 0xabcdefUL) != Success)
+	    || (XPutPixel(&stackImage, 0, 0, 0x123456UL) == 0)
+	    || (XPutPixel(&stackImage, 1, 0, 0xabcdefUL) == 0)
 	    || (XGetPixel(&stackImage, 0, 0) != 0x123456UL)
 	    || (XGetPixel(&stackImage, 1, 0) != 0xabcdefUL)) {
 	goto cleanup;
@@ -6490,11 +6489,11 @@ X11WasmTestXlibApis(void)
     memset(xyPixmapData, 0, sizeof(xyPixmapData));
     bitmapImage->bitmap_bit_order = MSBFirst;
     bitmapImage->xoffset = 1;
-    if ((XPutPixel(image16, 0, 0, 0x1234UL) != Success)
+    if ((XPutPixel(image16, 0, 0, 0x1234UL) == 0)
 	    || (XGetPixel(image16, 0, 0) != 0x1234UL)
 	    || (image16Data[2] != 0x12U)
 	    || (image16Data[3] != 0x34U)
-	    || (XPutPixel(bitmapImage, 0, 0, 1UL) != Success)
+	    || (XPutPixel(bitmapImage, 0, 0, 1UL) == 0)
 	    || (XGetPixel(bitmapImage, 0, 0) != 1UL)
 	    || (bitmapImageData[0] != 0x40U)) {
 	goto cleanup;
@@ -6506,9 +6505,9 @@ X11WasmTestXlibApis(void)
     if ((xyPixmapImage == NULL)
 	    || (xyPixmapImage->bits_per_pixel != 1)
 	    || (xyPixmapImage->bytes_per_line != 1)
-	    || (XPutPixel(xyPixmapImage, 0, 0, 5UL) != Success)
-	    || (XPutPixel(xyPixmapImage, 1, 0, 2UL) != Success)
-	    || (XPutPixel(xyPixmapImage, 2, 0, 7UL) != Success)
+	    || (XPutPixel(xyPixmapImage, 0, 0, 5UL) == 0)
+	    || (XPutPixel(xyPixmapImage, 1, 0, 2UL) == 0)
+	    || (XPutPixel(xyPixmapImage, 2, 0, 7UL) == 0)
 	    || (XGetPixel(xyPixmapImage, 0, 0) != 5UL)
 	    || (XGetPixel(xyPixmapImage, 1, 0) != 2UL)
 	    || (XGetPixel(xyPixmapImage, 2, 0) != 7UL)

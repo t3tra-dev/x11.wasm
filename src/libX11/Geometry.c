@@ -215,12 +215,6 @@ XWMGeometry(
     minHeight = (hints->flags & PMinSize) ? hints->min_height : baseHeight;
     widthInc = (hints->flags & PResizeInc) ? hints->width_inc : 1;
     heightInc = (hints->flags & PResizeInc) ? hints->height_inc : 1;
-    if (widthInc <= 0) {
-	widthInc = 1;
-    }
-    if (heightInc <= 0) {
-	heightInc = 1;
-    }
 
     resultMask = userMask = XParseGeometry(userGeometry, &userX, &userY,
 	    &userWidth, &userHeight);

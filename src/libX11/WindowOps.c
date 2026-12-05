@@ -4812,7 +4812,6 @@ XCreateImage(
     unsigned long long xyBitsPerLine;
 
     (void)display;
-    (void)visual;
     if ((depth == 0) || (depth > 32) || !BrowserImageFormatIsValid(format)
 	    || ((format == XYBitmap) && (depth != 1)) || (offset < 0)) {
 	return NULL;
@@ -4854,7 +4853,11 @@ XCreateImage(
     imagePtr->bits_per_pixel = bitsPerPixel;
     imagePtr->bytes_per_line = (bytesPerLine != 0) ? bytesPerLine
 	    : minBytesPerLine;
-    BrowserSetImageMasks(imagePtr);
+    if (visual != NULL) {
+	imagePtr->red_mask = visual->red_mask;
+	imagePtr->green_mask = visual->green_mask;
+	imagePtr->blue_mask = visual->blue_mask;
+    }
     BrowserInitImageFuncs(imagePtr);
     return imagePtr;
 }
@@ -5204,7 +5207,8 @@ XGetImage(
     imageDepth = (format == XYPixmap)
 	    ? BrowserXYPixmapDepthForPlaneMask(drawableDepth, planeMask)
 	    : drawableDepth;
-    imagePtr = XCreateImage(display, DefaultVisual(display, DefaultScreen(display)),
+    imagePtr = XCreateImage(display, resourcePtr->type == X11_WASM_RESOURCE_WINDOW
+	    ? DefaultVisual(display, DefaultScreen(display)) : NULL,
 	    imageDepth, format, 0, NULL, width, height, 32, 0);
     if (imagePtr != NULL) {
 	dataLength = BrowserImageStorageLength(imagePtr);
