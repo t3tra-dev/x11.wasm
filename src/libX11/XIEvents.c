@@ -1,5 +1,6 @@
 #include "XIEvents.h"
 #include "XIDevice.h"
+#include "XIGrabs.h"
 
 #define EVENT_BIT(offset) (1u << (offset))
 #define CLASS_BIT(value) (1u << (16 + (value)))
@@ -233,13 +234,34 @@ void BrowserXICloseInputClient(Display *display) { CleanupInput(display, 0, None
 void BrowserXIDestroyInputWindow(Window window) { CleanupInput(NULL, 0, window, True); }
 void BrowserXIUnmapInputWindow(Window window) { BrowserXICleanupGrabs(NULL, 0, window, False); }
 
+void
+BrowserXIResetInput(void)
+{
+    while (selections) {
+        XiSelection *s = selections;
+        selections = s->next;
+        ckfree(s);
+    }
+    BrowserXIResetGrabs();
+}
+
+Window
+BrowserXIEventTarget(const XiRawInput *input, Window *limit)
+{
+    Window focus = BrowserXIDeviceRawFocus(input->device);
+    if (focus == FollowKeyboard) focus = x11wasm_browserDisplay.focusWindow;
+    if (focus == PointerRoot) focus = input->root;
+    if (limit) *limit = focus;
+    return BrowserWindowInTree(input->pointer, focus) &&
+            BrowserWindowResource(input->pointer) ? input->pointer : focus;
+}
+
 Window
 BrowserXIInputTarget(XID id, int x, int y, Window *limit)
 {
-    Window focus = BrowserXIDeviceFocus(id);
     Window pointer = BrowserHitTestRoot(x, y, NULL, NULL);
-    if (limit) *limit = focus;
-    return BrowserWindowInTree(pointer, focus) ? pointer : focus;
+    XiRawInput input = { .device = id, .root = BrowserRootForWindow(pointer), .pointer = pointer };
+    return BrowserXIEventTarget(&input, limit);
 }
 
 /* Find the first interested window. Suppression removes only the affected
@@ -368,9 +390,14 @@ QueueInput(XEvent *event, Window target, Display *client, unsigned selection, Xi
 {
     XDeviceKeyEvent *ev = (XDeviceKeyEvent *)event;
     ev->window = target;
-    BrowserWindowCoordinatesFromRoot(target, ev->x_root, ev->y_root, &ev->x, &ev->y);
-    X11WasmResource *child = BrowserFindTopVisibleChildAt(BrowserWindowResource(target), ev->x, ev->y);
-    ev->subwindow = child ? child->id : None;
+    ev->same_screen = BrowserRootForWindow(target) == ev->root;
+    ev->x = ev->y = 0;
+    ev->subwindow = None;
+    if (ev->same_screen) {
+        BrowserWindowCoordinatesFromRoot(target, ev->x_root, ev->y_root, &ev->x, &ev->y);
+        X11WasmResource *child = BrowserFindTopVisibleChildAt(BrowserWindowResource(target), ev->x, ev->y);
+        ev->subwindow = child ? child->id : None;
+    }
     if (event->type == BROWSER_XI_EVENT + XI_DeviceMotionNotify) {
         XDeviceMotionEvent *motion = (XDeviceMotionEvent *)event;
         Bool hint = (selection & CLASS_BIT(_devicePointerMotionHint)) != 0;
@@ -391,21 +418,20 @@ BrowserXIDeliverInput(const XiRawInput *input, Display *grabClient, Window grabW
     Bool button = offset == XI_DeviceButtonPress || offset == XI_DeviceButtonRelease;
     unsigned state = BrowserXIDeviceModifiers(id) | BrowserXIDeviceButtonState(id);
     unsigned mask = InputMask(offset, state);
-    Window limit, natural = BrowserXIInputTarget(id, input->rootX, input->rootY, &limit);
+    Window limit, natural = BrowserXIEventTarget(input, &limit);
     unsigned selected = mask;
     Window target = SelectedTarget(id, natural, limit, True, &selected);
     XEvent event = {0};
     XDeviceKeyEvent *ev = (XDeviceKeyEvent *)&event;
     ev->type = input->type;
     ev->deviceid = id;
-    ev->root = x11wasm_browserDisplay.rootWindow;
+    ev->root = input->root;
     ev->time = input->time;
     ev->x_root = input->rootX;
     ev->y_root = input->rootY;
     ev->state = input->coreState;
     ev->device_state = state;
     ev->keycode = button ? BrowserXIDeviceButton(id, input->detail) : input->detail;
-    ev->same_screen = True;
     if (BrowserXiIsPointer(id)) {
         int axes[2] = {BrowserXIDeviceAxis(id, 0), BrowserXIDeviceAxis(id, 1)};
         for (int i = 0; i < input->axesCount; i++) axes[input->firstAxis + i] = input->axes[i];
@@ -461,6 +487,8 @@ BrowserXIInput(XID id, int type, unsigned detail, unsigned coreState, int rootX,
     if ((int32_t)(time - x11wasm_eventTime) > 0) x11wasm_eventTime = time;
     XiRawInput input = { .device = id, .type = type, .detail = detail, .coreState = coreState,
         .rootX = rootX, .rootY = rootY, .time = time, .firstAxis = firstAxis, .axesCount = axesCount };
+    input.pointer = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
+    input.root = BrowserRootForWindow(input.pointer);
     if (axesCount) memcpy(input.axes, axes, axesCount * sizeof(*axes));
     return BrowserXIHandleInput(&input);
 }
