@@ -4296,18 +4296,11 @@ int XChangeWindowAttributes(Display *display, Window window, unsigned long mask,
 	    X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES) || atts == NULL) {
 	return Success;
     }
-    if (mask & CWColormap) {
+    if ((mask & CWColormap) && atts) {
 	oldColormap = r->atts.colormap;
-	colormap = atts->colormap;
-	if (colormap == CopyFromParent) {
-	    X11WasmResource *parentPtr = X11WasmFindResource(r->parent);
-	    colormap = (parentPtr != NULL) ? parentPtr->atts.colormap
-		    : x11wasm_browserDisplay.defaultColormap;
-	    if (colormap == None) {
-		(void)BrowserBadMatchOrError(&display, window,
-			X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES);
-		return Success;
-	    }
+	if (!BrowserResolveWindowColormap(&display, BrowserWindowParentResource(r),
+		atts->colormap, &colormap, X11_WASM_XREQ_CHANGE_WINDOW_ATTRIBUTES)) {
+	    return Success;
 	}
     }
     if ((mask & CWEventMask) && !BrowserSelectMask(display, r, atts->event_mask)) {

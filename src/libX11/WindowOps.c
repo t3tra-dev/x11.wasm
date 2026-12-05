@@ -2393,6 +2393,7 @@ XCreateWindow(
     X11WasmResource *resourcePtr;
     unsigned int windowDepth;
     unsigned int windowClass;
+    Colormap colormap = None;
 
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
@@ -2436,11 +2437,13 @@ XCreateWindow(
 	    valueMask, attributes, X11_WASM_XREQ_CREATE_WINDOW)) {
 	return None;
     }
-    if (windowClass == InputOutput && parentPtr->atts.colormap == None
-	    && (!(valueMask & CWColormap) || attributes == NULL
-	    || attributes->colormap == CopyFromParent)) {
-	(void)BrowserBadMatchOrError(&display, parent, X11_WASM_XREQ_CREATE_WINDOW);
-	return None;
+    if (windowClass == InputOutput) {
+	Colormap requested = ((valueMask & CWColormap) && attributes)
+		? attributes->colormap : CopyFromParent;
+	if (!BrowserResolveWindowColormap(&display, parentPtr, requested,
+		&colormap, X11_WASM_XREQ_CREATE_WINDOW)) {
+	    return None;
+	}
     }
     resourcePtr = X11WasmCreateResource(display, X11_WASM_RESOURCE_WINDOW);
     resourcePtr->parent = parent;
@@ -2451,7 +2454,7 @@ XCreateWindow(
     resourcePtr->borderWidth = borderWidth;
     resourcePtr->depth = windowDepth;
     resourcePtr->c_class = windowClass;
-    resourcePtr->atts.colormap = (windowClass == InputOnly) ? None : parentPtr->atts.colormap;
+    resourcePtr->atts.colormap = colormap;
     if (valueMask & CWEventMask) {
         BrowserSelectMask(display, resourcePtr, attributes->event_mask);
     }

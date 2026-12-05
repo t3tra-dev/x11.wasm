@@ -855,6 +855,29 @@ BrowserValidateWindowEventMask(
 }
 
 int
+BrowserResolveWindowColormap(
+    Display **displayPtr,
+    X11WasmResource *parentPtr,
+    Colormap requested,
+    Colormap *resolved,
+    unsigned char requestCode)
+{
+    if (requested == CopyFromParent) {
+	if ((parentPtr == NULL) || (parentPtr->atts.colormap == None)) {
+	    return BrowserBadMatchOrError(displayPtr,
+		    parentPtr ? parentPtr->id : None, requestCode);
+	}
+	*resolved = parentPtr->atts.colormap;
+    } else {
+	if (!BrowserColormapOrError(displayPtr, requested, requestCode, 0)) {
+	    return 0;
+	}
+	*resolved = requested;
+    }
+    return 1;
+}
+
+int
 BrowserValidateWindowAttributeValues(
     Display **displayPtr,
     unsigned int windowDepth,
@@ -921,11 +944,6 @@ BrowserValidateWindowAttributeValues(
 		    atts->do_not_propagate_mask,
 		    (unsigned long)X11_WASM_DO_NOT_PROPAGATE_EVENT_MASK,
 		    requestCode)) {
-	return 0;
-    }
-    if ((mask & CWColormap)
-	    && !BrowserColormapOrError(displayPtr, atts->colormap,
-		    requestCode, 1)) {
 	return 0;
     }
     if ((mask & CWCursor) && (atts->cursor != None)
@@ -1009,6 +1027,10 @@ BrowserValidateConfigureWindowValues(
 		    && (changes->stack_mode <= Opposite), requestCode)) {
 	return 0;
     }
+    if ((valueMask & CWSibling) && !(valueMask & CWStackMode)) {
+	return BrowserConfigureBadMatch(displayPtr, (XID)changes->sibling,
+		requestCode, badMatch);
+    }
     if (valueMask & CWSibling) {
 	X11WasmResource *siblingPtr = BrowserWindowResourceOrError(displayPtr,
 		changes->sibling, requestCode);
@@ -1073,9 +1095,6 @@ BrowserApplyWindowAttributes(
     }
     if (mask & CWDontPropagate) {
 	resourcePtr->atts.do_not_propagate_mask = atts->do_not_propagate_mask;
-    }
-    if ((mask & CWColormap) && atts->colormap != CopyFromParent) {
-	resourcePtr->atts.colormap = atts->colormap;
     }
     if (mask & CWCursor) {
 	BrowserSetWindowCursor(resourcePtr, atts->cursor);
