@@ -6,6 +6,10 @@ static void GetKeyMapping(X11WasmWire *w, XDevice *device, const unsigned char *
     int width = 0;
     KeySym *map = XGetDeviceKeyMapping(w->display, device, p[5], p[6], &width);
     size_t count = (size_t)p[6] * width;
+    if (count && !map) {
+        WireError(w, BadAlloc, 0);
+        return;
+    }
     unsigned char *reply = WireXIReply(w, 4 * count);
     if (reply) {
         reply[8] = width;
@@ -34,8 +38,10 @@ static void ChangeKeyMapping(X11WasmWire *w, XDevice *device, const unsigned cha
 static void GetModifierMapping(X11WasmWire *w, XDevice *device)
 {
     XModifierKeymap *map = XGetDeviceModifierMapping(w->display, device);
-    if (!map)
+    if (!map) {
+        WireError(w, BadAlloc, 0);
         return;
+    }
     size_t count = 8 * (size_t)map->max_keypermod;
     unsigned char *reply = WireXIReply(w, count);
     if (reply) {
@@ -50,8 +56,10 @@ static void GetButtonMapping(X11WasmWire *w, XDevice *device)
 {
     unsigned char map[UINT8_MAX];
     int count = XGetDeviceButtonMapping(w->display, device, map, sizeof(map));
-    if (count < 0 || count > (int)sizeof(map))
+    if (count < 0 || count > (int)sizeof(map)) {
+        WireError(w, BadImplementation, 0);
         return;
+    }
     unsigned char *reply = WireXIReply(w, count);
     if (reply) {
         reply[8] = count;
@@ -76,8 +84,10 @@ static size_t InputStateSize(const XInputClass *state)
 static void QueryState(X11WasmWire *w, XDevice *device)
 {
     XDeviceState *snapshot = XQueryDeviceState(w->display, device);
-    if (!snapshot)
+    if (!snapshot) {
+        WireError(w, BadAlloc, 0);
         return;
+    }
     size_t total = 0;
     XInputClass *state = snapshot->data;
     for (int i = 0; i < snapshot->num_classes; i++) {
@@ -131,8 +141,10 @@ done:
 static void GetControl(X11WasmWire *w, XDevice *device, int control)
 {
     XDeviceControl *state = XGetDeviceControl(w->display, device, control);
-    if (!state)
+    if (!state) {
+        WireError(w, BadAlloc, 0);
         return;
+    }
     if (state->control != DEVICE_RESOLUTION) {
         WireError(w, BadImplementation, state->control);
     } else {
@@ -259,8 +271,10 @@ static void GetFeedback(X11WasmWire *w, XDevice *device)
 {
     int count = 0;
     XFeedbackState *list = XGetFeedbackControl(w->display, device, &count);
-    if (!list)
+    if (!list) {
+        WireError(w, BadAlloc, 0);
         return;
+    }
     size_t total = 0;
     XFeedbackState *state = list;
     for (int i = 0; i < count; i++) {
