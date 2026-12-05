@@ -308,3 +308,89 @@ test("GC tiles and fonts survive owner close and reuse of freed XIDs", async ({ 
   expect(result.copied).toBe(result.small);
   expect(result.changed).toBe(result.large);
 });
+
+for (const littleEndian of [true, false]) {
+  test(`indexed colormap wire replies and allocation errors (${littleEndian ? "LSB" : "MSB"})`, async ({ page }) => {
+    await page.goto("/");
+    const result = await page.evaluate(async le => {
+      const { createX11Server } = await import(new URL("/index.js", location.href).href);
+      const server = await createX11Server({ screens: [{ root: document.body, defaultVisual: "PseudoColor" }] });
+      const client = server.openConnection();
+      function request(opcode, size) {
+        const packet = new DataView(new ArrayBuffer(size));
+        packet.setUint8(0, opcode);
+        packet.setUint16(2, size / 4, le);
+        return packet;
+      }
+      function send(view) { client.write(new Uint8Array(view.buffer)); }
+      function read() {
+        const bytes = new Uint8Array(client.pending);
+        client.readInto(bytes);
+        return new DataView(bytes.buffer);
+      }
+      const prefix = new DataView(new ArrayBuffer(12));
+      prefix.setUint8(0, le ? 108 : 66);
+      prefix.setUint16(2, 11, le);
+      send(prefix);
+      const setup = read();
+      const rootOffset = 40 + ((setup.getUint16(24, le) + 3) & ~3) + 8 * setup.getUint8(29);
+      const cmap = setup.getUint32(12, le) + 1;
+      const create = request(78, 16); // CreateColormap, AllocNone
+      create.setUint32(4, cmap, le);
+      create.setUint32(8, setup.getUint32(rootOffset, le), le);
+      create.setUint32(12, setup.getUint32(rootOffset + 32, le), le);
+      send(create);
+
+      const planes = request(87, 16); // AllocColorPlanes
+      planes.setUint32(4, cmap, le);
+      planes.setUint16(8, 2, le);
+      for (const off of [10, 12, 14]) planes.setUint16(off, 1, le);
+      send(planes);
+      const planeReply = read();
+      const masks = [12, 16, 20].map(off => planeReply.getUint32(off, le));
+      const bases = [32, 36].map(off => planeReply.getUint32(off, le));
+      const union = masks.reduce((a, b) => a | b, 0);
+      const free = request(88, 20); // FreeColors
+      free.setUint32(4, cmap, le);
+      free.setUint32(8, union, le);
+      bases.forEach((base, i) => free.setUint32(12 + 4 * i, base, le));
+      send(free);
+
+      const cells = request(86, 12); // AllocColorCells, allocating the entire 8-bit palette
+      cells.setUint32(4, cmap, le);
+      cells.setUint16(8, 64, le);
+      cells.setUint16(10, 2, le);
+      send(cells);
+      const cellReply = read();
+      const mask1 = cellReply.getUint32(32 + 4 * 64, le), mask2 = cellReply.getUint32(36 + 4 * 64, le);
+      const allocated = new Set();
+      for (let i = 0; i < 64; ++i) {
+        const base = cellReply.getUint32(32 + 4 * i, le);
+        for (const subset of [0, mask1, mask2, mask1 | mask2]) allocated.add(base | subset);
+      }
+
+      function namedError(name) {
+        const text = new TextEncoder().encode(name);
+        const named = request(85, 12 + ((text.length + 3) & ~3)); // AllocNamedColor
+        named.setUint32(4, cmap, le);
+        named.setUint16(8, text.length, le);
+        new Uint8Array(named.buffer, 12).set(text);
+        send(named);
+        const error = read();
+        return [error.getUint8(0), error.getUint8(1), error.getUint8(10)];
+      }
+      const errors = [namedError("red"), namedError("no-such-color")];
+      client.close();
+      return {
+        planes: [planeReply.getUint8(0), planeReply.getUint32(4, le), planeReply.getUint16(8, le)],
+        masksValid: new Set(masks).size === 3 && masks.every(m => m && !(m & (m - 1))),
+        basesValid: bases[0] !== bases[1] && bases.every(pixel => !(pixel & union)),
+        cells: [cellReply.getUint8(0), cellReply.getUint32(4, le), cellReply.getUint16(8, le),
+          cellReply.getUint16(10, le), allocated.size, Math.max(...allocated)],
+        errors,
+      };
+    }, littleEndian);
+    expect(result).toEqual({ planes: [1, 2, 2], masksValid: true, basesValid: true,
+      cells: [1, 66, 64, 2, 256, 255], errors: [[0, 11, 85], [0, 15, 85]] });
+  });
+}
