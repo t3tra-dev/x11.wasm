@@ -68,3 +68,46 @@ test("JavaScript clients use independent canvases on two X screens", async ({ pa
   expect(result).toEqual({ distinct: true, reused: true, sizes: [200, 240],
     pixels: [[18, 52, 86, 255], [205, 171, 137, 255]], separate: true });
 });
+
+test("QueryPointer locates browser input on its X screen", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const roots = [0, 1].map(screen => {
+      const root = document.body.appendChild(document.createElement("section"));
+      root.style.cssText = `width:180px;height:100px;margin-left:${screen * 140}px`;
+      return root;
+    });
+    const server = await createX11Server({ screens: roots.map(root => ({ root })) });
+    const displays = [server.openDisplay(), server.openDisplay({ screen: 1 })];
+    const client = server.openConnection();
+    const read = () => {
+      const bytes = new Uint8Array(client.pending);
+      client.readInto(bytes);
+      return new DataView(bytes.buffer);
+    };
+    try {
+      client.write(Uint8Array.of(108, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+      if (read().getUint8(0) !== 1) throw new Error("X11 setup failed");
+      const ids = roots.map(root => Number(root.dataset.x11WasmXid));
+      const rect = roots[1].getBoundingClientRect();
+      roots[1].dispatchEvent(new PointerEvent("pointermove", {
+        bubbles: true, clientX: rect.left + 41, clientY: rect.top + 32,
+      }));
+      return ids.map(id => {
+        const request = new DataView(new ArrayBuffer(8));
+        request.setUint8(0, 38); // QueryPointer
+        request.setUint16(2, 2, true);
+        request.setUint32(4, id, true);
+        client.write(new Uint8Array(request.buffer));
+        const reply = read();
+        return [reply.getUint8(0), reply.getUint8(1), reply.getUint32(8, true) === ids[1],
+          reply.getInt16(16, true), reply.getInt16(18, true)];
+      });
+    } finally {
+      client.close();
+      displays.forEach(display => display.close());
+    }
+  });
+  expect(result).toEqual([[1, 0, true, 41, 32], [1, 1, true, 41, 32]]);
+});

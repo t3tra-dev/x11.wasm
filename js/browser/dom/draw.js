@@ -1861,10 +1861,11 @@
               (bytes[source] || 0) | ((bytes[source + 1] || 0) << 8),
             );
           } else if (bitsPerPixel >= 8) {
-            const gray = bytes[source] || 0;
-            red = gray;
-            green = gray;
-            blue = gray;
+            blue = bytes[source] || 0;
+            if (resource?.depth !== 8) {
+              red = blue;
+              green = blue;
+            }
           } else {
             const byte = bytes[sourceByte] || 0;
             const bit = (byte >> (source & 7)) & 1;
@@ -1964,7 +1965,7 @@
               bytes[out + 1] = (pixel >> 8) & 0xff;
             }
           } else if (bitsPerPixel >= 8) {
-            bytes[out] = Math.round((red + green + blue) / 3);
+            bytes[out] = resource.depth === 8 ? blue : Math.round((red + green + blue) / 3);
           } else if (alpha !== 0 && (blue & 1) !== 0) {
             bytes[outByte] |= 1 << (out & 7);
           }

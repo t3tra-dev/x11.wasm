@@ -184,23 +184,27 @@ static void Setup(X11WasmWire *w, const unsigned char *request)
         w->failed = 1;
         return;
     }
-    /* Fixed setup, vendor, two pixmap formats, screen, two depths and a visual. */
     Display *d = w->display;
-    Screen *s = DefaultScreenOfDisplay(d);
-    unsigned char *p = WirePacket(w, 144);
-    if (!p)
-        return;
+    size_t size = 48 + 8 * d->nformats;
+    for (int i = 0; i < ScreenCount(d); i++) {
+        Screen *screen = ScreenOfDisplay(d, i);
+        size += 40;
+        for (int j = 0; j < screen->ndepths; j++)
+            size += 8 + 24 * screen->depths[j].nvisuals;
+    }
+    unsigned char *p = WirePacket(w, size);
+    if (!p) return;
     p[0] = 1;
     WirePut16(w, p + 2, 11);
-    WirePut16(w, p + 6, 34);
+    WirePut16(w, p + 6, (size - 8) / 4);
     WirePut32(w, p + 8, VendorRelease(d));
     WirePut32(w, p + 12, w->base);
     WirePut32(w, p + 16, WIRE_ID_MASK);
     WirePut32(w, p + 20, d->motion_buffer);
     WirePut16(w, p + 24, 8);
     WirePut16(w, p + 26, 65535);
-    p[28] = 1;
-    p[29] = 2;
+    p[28] = ScreenCount(d);
+    p[29] = d->nformats;
     p[30] = d->byte_order;
     p[31] = d->bitmap_bit_order;
     p[32] = d->bitmap_unit;
@@ -208,38 +212,49 @@ static void Setup(X11WasmWire *w, const unsigned char *request)
     p[34] = d->min_keycode;
     p[35] = d->max_keycode;
     memcpy(p + 40, "x11.wasm", 8);
-    for (int i = 0; i < 2; i++) {
-        p[48 + i * 8] = d->pixmap_format[i].depth;
-        p[49 + i * 8] = d->pixmap_format[i].bits_per_pixel;
-        p[50 + i * 8] = d->pixmap_format[i].scanline_pad;
+    p += 48;
+    for (int i = 0; i < d->nformats; i++, p += 8) {
+        p[0] = d->pixmap_format[i].depth;
+        p[1] = d->pixmap_format[i].bits_per_pixel;
+        p[2] = d->pixmap_format[i].scanline_pad;
     }
-    p += 64;
-    WirePut32(w, p, s->root);
-    WirePut32(w, p + 4, s->cmap);
-    WirePut32(w, p + 8, s->white_pixel);
-    WirePut32(w, p + 12, s->black_pixel);
-    WirePut32(w, p + 16, x11wasm_browserDisplay.rootResource.atts.event_mask);
-    WirePut16(w, p + 20, s->width);
-    WirePut16(w, p + 22, s->height);
-    WirePut16(w, p + 24, s->mwidth);
-    WirePut16(w, p + 26, s->mheight);
-    WirePut16(w, p + 28, s->min_maps);
-    WirePut16(w, p + 30, s->max_maps);
-    WirePut32(w, p + 32, s->root_visual->visualid);
-    p[36] = s->backing_store;
-    p[37] = s->save_unders;
-    p[38] = s->root_depth;
-    p[39] = s->ndepths;
-    p[40] = s->depths[0].depth;
-    WirePut16(w, p + 42, s->depths[0].nvisuals);
-    WirePut32(w, p + 48, s->root_visual->visualid);
-    p[52] = s->root_visual->c_class;
-    p[53] = s->root_visual->bits_per_rgb;
-    WirePut16(w, p + 54, s->root_visual->map_entries);
-    WirePut32(w, p + 56, s->root_visual->red_mask);
-    WirePut32(w, p + 60, s->root_visual->green_mask);
-    WirePut32(w, p + 64, s->root_visual->blue_mask);
-    p[72] = s->depths[1].depth; /* Pixmap-only depth, with zero visuals. */
+    for (int i = 0; i < ScreenCount(d); i++) {
+        Screen *screen = ScreenOfDisplay(d, i);
+        X11WasmResource *root = X11WasmFindResource(screen->root);
+        WirePut32(w, p, screen->root);
+        WirePut32(w, p + 4, screen->cmap);
+        WirePut32(w, p + 8, screen->white_pixel);
+        WirePut32(w, p + 12, screen->black_pixel);
+        WirePut32(w, p + 16, root->atts.event_mask);
+        WirePut16(w, p + 20, screen->width);
+        WirePut16(w, p + 22, screen->height);
+        WirePut16(w, p + 24, screen->mwidth);
+        WirePut16(w, p + 26, screen->mheight);
+        WirePut16(w, p + 28, screen->min_maps);
+        WirePut16(w, p + 30, screen->max_maps);
+        WirePut32(w, p + 32, screen->root_visual->visualid);
+        p[36] = screen->backing_store;
+        p[37] = screen->save_unders;
+        p[38] = screen->root_depth;
+        p[39] = screen->ndepths;
+        p += 40;
+        for (int j = 0; j < screen->ndepths; j++) {
+            Depth *depth = &screen->depths[j];
+            p[0] = depth->depth;
+            WirePut16(w, p + 2, depth->nvisuals);
+            p += 8;
+            for (int k = 0; k < depth->nvisuals; k++, p += 24) {
+                Visual *visual = &depth->visuals[k];
+                WirePut32(w, p, visual->visualid);
+                p[4] = visual->c_class;
+                p[5] = visual->bits_per_rgb;
+                WirePut16(w, p + 6, visual->map_entries);
+                WirePut32(w, p + 8, visual->red_mask);
+                WirePut32(w, p + 12, visual->green_mask);
+                WirePut32(w, p + 16, visual->blue_mask);
+            }
+        }
+    }
     w->ready = 1;
 }
 

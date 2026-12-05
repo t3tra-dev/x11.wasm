@@ -341,15 +341,6 @@ struct X11WasmProperty {
     X11WasmProperty *nextPtr;
 };
 
-struct X11WasmColorEntry {
-    unsigned long pixel;
-    unsigned short red;
-    unsigned short green;
-    unsigned short blue;
-    unsigned char flags;
-    X11WasmColorEntry *nextPtr;
-};
-
 typedef struct X11WasmSelectionOwner {
     BrowserClient *client;
     Atom selection;
@@ -581,8 +572,8 @@ int BrowserQueuePointerEventFields(
 unsigned int BrowserPhysicalInputState(void);
 int BrowserKeycodeIsDown(KeyCode);
 void BrowserApplyTestModifier(KeyCode, Bool, Bool);
-void BrowserPhysicalPointerPosition(int *x, int *y);
-void BrowserQueuePointerWarp(int x, int y);
+int BrowserPhysicalPointerPosition(int *x, int *y);
+void BrowserQueuePointerWarp(Window root, int x, int y);
 typedef enum { BrowserPointerDevice, BrowserKeyboardDevice } BrowserGrabDevice;
 typedef struct {
     int type;
@@ -777,9 +768,14 @@ int BrowserColormapOrError(
     int allowNone);
 X11WasmResource *BrowserColormapResource(
     Colormap colormap);
-void BrowserCopyColormapColors(
-    Colormap source,
-    Colormap target);
+void BrowserRefreshColormap(Colormap colormap);
+void BrowserInitDefaultColorCells(X11WasmResource *map, const Screen *screen);
+void BrowserInitColormapCells(X11WasmResource *map, unsigned long client);
+int BrowserColorSlotFree(X11WasmResource *map, int bank, unsigned long key);
+void BrowserCreateWritableCell(X11WasmResource *map, int bank, unsigned long key, unsigned long owner);
+void BrowserShareColorComponent(X11WasmResource *map, unsigned long pixel, unsigned long source, int channel);
+void BrowserMoveColormapColors(X11WasmResource *from, X11WasmResource *to, unsigned long client);
+void BrowserCloseColorAllocations(unsigned long client, int mode, Bool temporaryOnly);
 int BrowserCompleteRequest(
     Display *display,
     int flush);
@@ -1143,11 +1139,6 @@ X11WasmResource *BrowserFontableResourceOrError(
     XID fontable,
     unsigned char requestCode,
     XID *resolvedId);
-void BrowserForgetColors(
-    Colormap colormap,
-    unsigned long *pixels,
-    int count,
-    unsigned long planes);
 void BrowserForgetCompositionPayload(
     unsigned long payloadId);
 void BrowserForgetHostAddress(
@@ -1703,11 +1694,6 @@ void BrowserRegisterGC(
     const X11WasmResource *drawable);
 int BrowserDeleteRegisteredGC(
     GC gc);
-void BrowserRememberColor(
-    Colormap colormap,
-    const XColor *colorPtr);
-unsigned long BrowserReserveColorPixel(
-    Colormap colormap);
 void BrowserRememberHostAddress(
     const XHostAddress *hostPtr);
 void BrowserRememberKeycode(
@@ -2033,6 +2019,7 @@ void BrowserSyncSynchronizeState(
 void BrowserSyncTransientStacking(void);
 void BrowserSyncWindowAttributes(
     X11WasmResource *resourcePtr);
+void BrowserRefreshColormap(Colormap map);
 void BrowserSyncWindowColormap(
     X11WasmResource *resourcePtr);
 void BrowserSyncWindowEventMask(
@@ -2279,12 +2266,8 @@ int BrowserValidateInputOnlyCreateWindow(
     unsigned int borderWidth,
     unsigned long valueMask,
     unsigned char requestCode);
-int BrowserValidateInputOutputCreateWindow(
-    Display **displayPtr,
-    X11WasmResource *parentPtr,
-    int depth,
-    Visual *visual,
-    unsigned char requestCode);
+int BrowserCheckParentPixmapDepth(Display **display, X11WasmResource *parent, unsigned depth,
+        unsigned long mask, const XSetWindowAttributes *attributes, unsigned char request);
 int BrowserValidatePolygonShape(
     Display **displayPtr,
     int shape,
@@ -2300,6 +2283,7 @@ int BrowserValidateScreenSaverPreferBlanking(
 int BrowserResolveWindowColormap(
     Display **displayPtr,
     X11WasmResource *parentPtr,
+    Visual *visual,
     Colormap requested,
     Colormap *resolved,
     unsigned char requestCode);

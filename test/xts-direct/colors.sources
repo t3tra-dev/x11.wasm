@@ -1,2 +1,6 @@
 bitcount.c
 maxsize.c
+makecolmap.c
+regid.c
+pointer.c
+winh.c

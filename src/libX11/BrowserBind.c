@@ -534,8 +534,8 @@ X11WasmManagerConfigureWindow(unsigned int window, int x, int y,
     nextY = (valueMask & CWY) ? y : framePtr->y;
     nextWidth = (valueMask & CWWidth) ? width : framePtr->width;
     nextHeight = (valueMask & CWHeight) ? height : framePtr->height;
-    if ((nextX >= (int)x11wasm_browserDisplay.rootResource.width)
-	    || (nextY >= (int)x11wasm_browserDisplay.rootResource.height)
+    if ((nextX >= (int)DisplayWidth(framePtr->display, framePtr->screen))
+	    || (nextY >= (int)DisplayHeight(framePtr->display, framePtr->screen))
 	    || ((long long)nextX + nextWidth + 2LL * framePtr->borderWidth <= 0)
 	    || ((long long)nextY + nextHeight + 2LL * framePtr->borderWidth <= 0)
 	    || !BrowserManagerSizeIsValid(framePtr, metadata, nextWidth, nextHeight,
@@ -599,7 +599,7 @@ X11WasmManagerSetWindowState(unsigned int window, int state, unsigned int time)
     (void)X11WasmJsSetManagerGeometryOwned(framePtr->id, metadata);
     if (state == X11_WASM_MANAGER_ICONIC) {
 	return XIconifyWindow(framePtr->display, framePtr->id,
-		DefaultScreen(framePtr->display));
+		framePtr->screen);
     }
     netState = BrowserNetWmStateAtom();
     BrowserApplyNetWmStateAtom(framePtr->id, framePtr, netState,
@@ -741,12 +741,14 @@ BrowserDeferPointerInput(int type, Window window, int detail, unsigned int state
     return BrowserHoldGrabInput(BrowserPointerDevice, &input);
 }
 
-void
+int
 BrowserPhysicalPointerPosition(int *x, int *y)
 {
     PendingInput *last = grabDevices[BrowserPointerDevice].tail;
     *x = last ? last->input.rootX : x11wasm_browserDisplay.pointerX;
     *y = last ? last->input.rootY : x11wasm_browserDisplay.pointerY;
+    X11WasmResource *pending = last ? BrowserWindowResource(last->input.window) : NULL;
+    return pending ? pending->screen : x11wasm_browserDisplay.pointerScreen;
 }
 
 void
@@ -795,10 +797,10 @@ BrowserReplaySkipsGrab(Window grabWindow)
 }
 
 static void
-BrowserApplyPointerWarp(int x, int y, Time time)
+BrowserApplyPointerWarp(Window root, int x, int y, Time time)
 {
     unsigned int state = x11wasm_browserDisplay.pointerState;
-    (void)BrowserQueuePointerEventFields(MotionNotify, x11wasm_browserDisplay.rootWindow,
+    (void)BrowserQueuePointerEventFields(MotionNotify, root,
 	    0, state, x, y, time, 0);
     (void)X11WasmJsWarpPointer(x11wasm_browserDisplay.pointerX,
 	    x11wasm_browserDisplay.pointerY, (unsigned int)x11wasm_browserDisplay.pointerWindow,
@@ -806,10 +808,10 @@ BrowserApplyPointerWarp(int x, int y, Time time)
 }
 
 void
-BrowserQueuePointerWarp(int x, int y)
+BrowserQueuePointerWarp(Window root, int x, int y)
 {
-    if (!BrowserDeferPointerInput(BrowserPointerWarp, None, 0, 0, x, y, CurrentTime))
-	BrowserApplyPointerWarp(x, y, CurrentTime);
+    if (!BrowserDeferPointerInput(BrowserPointerWarp, root, 0, 0, x, y, CurrentTime))
+	BrowserApplyPointerWarp(root, x, y, CurrentTime);
 }
 
 static void
@@ -817,7 +819,7 @@ DispatchGrabInput(const BrowserGrabInput *input)
 {
     switch (input->type) {
     case BrowserPointerWarp:
-        BrowserApplyPointerWarp(input->rootX, input->rootY, input->time);
+        BrowserApplyPointerWarp(input->window, input->rootX, input->rootY, input->time);
         break;
     case KeyPress:
     case KeyRelease:
@@ -987,6 +989,13 @@ unsigned int BrowserPhysicalInputState(void)
 }
 
 static void
+BrowserSelectPointerScreen(Window window)
+{
+    X11WasmResource *source = BrowserWindowResource(window);
+    if (source) x11wasm_browserDisplay.pointerScreen = source->screen;
+}
+
+static void
 BrowserUpdatePointerStateForSuppressedEvent(
     int type,
     unsigned int window,
@@ -1000,6 +1009,7 @@ BrowserUpdatePointerStateForSuppressedEvent(
     int rootX = x;
     int rootY = y;
 
+    BrowserSelectPointerScreen(window);
     if (resetScreenSaver) {
 	BrowserResetScreenSaverForInput();
     }
@@ -1038,6 +1048,8 @@ BrowserQueuePointerEventFieldsWithState(
 	    && (type != MotionNotify)) {
 	return 0;
     }
+    int oldScreen = x11wasm_browserDisplay.pointerScreen;
+    BrowserSelectPointerScreen(window);
     if (resetScreenSaver) {
 	BrowserResetScreenSaverForInput();
     }
@@ -1045,9 +1057,9 @@ BrowserQueuePointerEventFieldsWithState(
     x = rootX;
     y = rootY;
     if (type == MotionNotify
-            && BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
+            && (oldScreen != x11wasm_browserDisplay.pointerScreen || BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
                     x11wasm_browserDisplay.pointerY, NULL, NULL)
-                != BrowserHitTestRoot(rootX, rootY, NULL, NULL)) {
+                != BrowserHitTestRoot(rootX, rootY, NULL, NULL))) {
         /* A single jump across a window boundary generates a crossing.
          * MotionNotify requires both endpoints in the same window. */
         BrowserRecordPointerMotion(rootX, rootY, time ? time : x11wasm_eventTime);
@@ -1446,6 +1458,7 @@ X11WasmQueueCrossingEvent(
     }
     BrowserInitDisplay();
     if (BrowserDeferPointerInput(type, window, 0, state, x, y, time)) return 1;
+    BrowserSelectPointerScreen(window);
     /* DOM out/over notifications describe one transition, not two endpoints. */
     return BrowserQueuePointerCrossingEvents(BrowserMappedPointerState(state),
 	    x, y, time) != 0;
@@ -1528,6 +1541,7 @@ X11WasmQueueWheelEvent(
     }
     BrowserInitDisplay();
     if (BrowserDeferPointerInput(X11_WASM_BROWSER_WHEEL_EVENT, window, delta, state, x, y, time)) return 1;
+    BrowserSelectPointerScreen(window);
     state = BrowserMappedPointerState(state);
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
     x = rootX;
@@ -1760,7 +1774,7 @@ X11WasmDeleteResource(
 		x11wasm_browserDisplay.focusWindow = None;
 	    }
 	    if (x11wasm_browserDisplay.pointerWindow == (Window)id) {
-		x11wasm_browserDisplay.pointerWindow = x11wasm_browserDisplay.rootWindow;
+		x11wasm_browserDisplay.pointerWindow = RootWindow(&x11wasm_browserDisplay.display, x11wasm_browserDisplay.pointerScreen);
 		pointerStateChanged = 1;
 	    }
 	    if (x11wasm_browserDisplay.pointerCaptureWindow == (Window)id) {
@@ -1872,6 +1886,7 @@ BrowserDeleteRetainedResources(Bool temporaryOnly)
     X11WasmResource *resourcePtr;
     X11WasmTrackedGC *gcPtr;
 
+    BrowserCloseColorAllocations(0, DestroyAll, temporaryOnly);
     BrowserRestoreRetainedSaveSets(0, temporaryOnly);
     for (;;) {
 	for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
@@ -1907,6 +1922,7 @@ BrowserDeleteClientResources(
     if (clientSerial == 0) {
 	return;
     }
+    BrowserCloseColorAllocations(clientSerial, DestroyAll, False);
     BrowserRestoreRetainedSaveSets(clientSerial, False);
     for (;;) {
 	for (gcPtr = x11wasm_gcList; gcPtr != NULL; gcPtr = gcPtr->nextPtr) {
@@ -1942,6 +1958,7 @@ BrowserApplyCloseDownMode(unsigned long clientId, int mode)
 	BrowserDeleteClientResources(clientId);
 	return;
     }
+    BrowserCloseColorAllocations(clientId, mode, False);
 
     for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 	    resourcePtr = resourcePtr->nextPtr) {

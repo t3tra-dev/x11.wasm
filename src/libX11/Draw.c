@@ -3,12 +3,6 @@
 #include <float.h>
 #include <sys/stat.h>
 
-#define BROWSER_COLOR_CHANNEL_BITS 8U
-#define BROWSER_COLOR_RED_SHIFT 16U
-#define BROWSER_COLOR_GREEN_SHIFT 8U
-#define BROWSER_COLOR_BLUE_SHIFT 0U
-#define BROWSER_MAX_COLOR_CELL_COMBINATIONS 4096U
-
 static int
 BrowserValidateDrawableDimensions(
     Display **displayPtr,
@@ -19,16 +13,6 @@ BrowserValidateDrawableDimensions(
     return BrowserValidateCard16(displayPtr, (long)width, 1, requestCode)
 	    && BrowserValidateCard16(displayPtr, (long)height, 1,
 		    requestCode);
-}
-
-static int
-BrowserValidateColorFlags(
-    Display **displayPtr,
-    int flags,
-    unsigned char requestCode)
-{
-    return BrowserValueOrError(displayPtr, flags,
-	    (flags & ~(DoRed | DoGreen | DoBlue)) == 0, requestCode);
 }
 
 static int
@@ -56,216 +40,174 @@ BrowserValidateCopyPlanePlane(
     return 0;
 }
 
-static void
-BrowserColorFromPixel(
-    unsigned long pixel,
-    XColor *colorPtr)
+/* Indexed visuals in this server have at most eight pixel bits. A DirectColor
+ * bank uses only the bits of its component, in their original pixel positions. */
+#define BROWSER_PALETTE_BITS 8
+#define BROWSER_PALETTE_SIZE (1U << BROWSER_PALETTE_BITS)
+
+typedef struct {
+    unsigned int planes;
+    unsigned int base[BROWSER_PALETTE_SIZE];
+} BrowserColorAllocation;
+
+static unsigned int
+ColorLowBit(unsigned int bits)
 {
-    if (colorPtr == NULL) {
-	return;
-    }
-    colorPtr->red = (unsigned short)(((pixel >> 16) & 0xff) * 257U);
-    colorPtr->green = (unsigned short)(((pixel >> 8) & 0xff) * 257U);
-    colorPtr->blue = (unsigned short)((pixel & 0xff) * 257U);
-    colorPtr->flags = DoRed | DoGreen | DoBlue;
+    return bits & -bits;
 }
 
-static void
-BrowserStoreColorDefinition(
-    Colormap colormap,
-    const XColor *definitionPtr)
+static int
+ColorPlanesContiguous(unsigned int bits)
 {
-    XColor color;
+    return !(bits & (bits + ColorLowBit(bits)));
+}
 
-    if (definitionPtr == NULL) {
-	return;
+static int
+FindColorBases(X11WasmResource *map, int bank, unsigned int field,
+        unsigned int planes, unsigned int count, BrowserColorAllocation *allocation)
+{
+    unsigned int found = 0;
+    for (unsigned int base = 0; base <= field; ++base) {
+        if (base & (~field | planes)) continue;
+        unsigned int subset = planes;
+        while (BrowserColorSlotFree(map, bank, base | subset)) {
+            if (subset == 0) {
+                allocation->base[found++] = base;
+                if (found == count) {
+                    allocation->planes = planes;
+                    return 1;
+                }
+                break;
+            }
+            subset = (subset - 1) & planes;
+        }
     }
-    color = *definitionPtr;
-    if (BrowserLookupColorEntry(colormap, color.pixel, &color)) {
-	if (definitionPtr->flags & DoRed) {
-	    color.red = definitionPtr->red;
-	}
-	if (definitionPtr->flags & DoGreen) {
-	    color.green = definitionPtr->green;
-	}
-	if (definitionPtr->flags & DoBlue) {
-	    color.blue = definitionPtr->blue;
-	}
-	color.flags |= (unsigned char)(definitionPtr->flags
-		& (DoRed | DoGreen | DoBlue));
+    return 0;
+}
+
+static int
+FindColorBank(X11WasmResource *map, int bank, unsigned int field, int nplanes,
+        unsigned int count, Bool contig, BrowserColorAllocation *allocation)
+{
+    for (unsigned int planes = 0; planes <= field; ++planes) {
+        if ((planes & ~field) || __builtin_popcount(planes) != nplanes ||
+                (contig && !ColorPlanesContiguous(planes))) continue;
+        if (FindColorBases(map, bank, field, planes, count, allocation)) return 1;
+    }
+    return 0;
+}
+
+/* For indexed AllocColorPlanes, each returned component mask individually
+ * has to honor contiguous. The union of the three may have gaps. */
+static int
+SplitColorPlanes(unsigned int planes, const int counts[3], Bool contig,
+        unsigned int component[3])
+{
+    unsigned int red = planes;
+    for (;;) {
+        if (__builtin_popcount(red) == counts[0] && (!contig || ColorPlanesContiguous(red))) {
+            unsigned int remaining = planes ^ red;
+            unsigned int green = remaining;
+            for (;;) {
+                unsigned int blue = remaining ^ green;
+                if (__builtin_popcount(green) == counts[1] &&
+                        (!contig || (ColorPlanesContiguous(green) && ColorPlanesContiguous(blue)))) {
+                    component[0] = red;
+                    component[1] = green;
+                    component[2] = blue;
+                    return 1;
+                }
+                if (!green) break;
+                green = (green - 1) & remaining;
+            }
+        }
+        if (!red) break;
+        red = (red - 1) & planes;
+    }
+    return 0;
+}
+
+static int
+FindIndexedPlanes(X11WasmResource *map, unsigned int field, const int counts[3],
+        unsigned int count, Bool contig, BrowserColorAllocation *allocation,
+        unsigned int component[3])
+{
+    int total = counts[0] + counts[1] + counts[2];
+    for (unsigned int planes = 0; planes <= field; ++planes) {
+        if (__builtin_popcount(planes) != total || (planes & ~field)) continue;
+        if (SplitColorPlanes(planes, counts, contig, component) &&
+                FindColorBases(map, 0, field, planes, count, allocation)) return 1;
+    }
+    return 0;
+}
+
+static int
+AllocateWritableColors(Display *display, Colormap colormap, unsigned int count,
+        Bool contig, const int counts[3], unsigned long *pixels,
+        unsigned long *cellPlanes, unsigned long *componentPlanes)
+{
+    X11WasmResource *map = BrowserColormapResource(colormap);
+    if (!map || !map->visual || map->depth > BROWSER_PALETTE_BITS ||
+            count > BROWSER_PALETTE_SIZE) return 0;
+    Visual *visual = map->visual;
+    int direct = visual->class == DirectColor;
+    if (!direct && visual->class != GrayScale && visual->class != PseudoColor) return 0;
+    unsigned int field[3] = {visual->red_mask, visual->green_mask, visual->blue_mask};
+    unsigned int component[3] = {0};
+    BrowserColorAllocation allocation[3];
+    int banks = direct ? 3 : 1;
+    if (!direct) field[0] = BrowserDepthPlaneMask(map->depth);
+
+    /* Determine every bank's complete allocation before reserving any entry,
+     * so a failure leaves both the colormap and the caller's outputs intact. */
+    for (int bank = 0; bank < banks; ++bank) {
+        if (!direct && componentPlanes) {
+            if (!FindIndexedPlanes(map, field[0], counts, count, contig,
+                    &allocation[0], component)) return 0;
+        } else {
+            if (!FindColorBank(map, bank, field[bank], counts[bank], count,
+                    contig, &allocation[bank])) return 0;
+            component[bank] = allocation[bank].planes;
+        }
+    }
+
+    unsigned long owner = BrowserClientForDisplay(display)->id;
+    for (unsigned int i = 0; i < count; ++i) {
+        pixels[i] = 0;
+        for (int bank = 0; bank < banks; ++bank) {
+            unsigned int base = allocation[bank].base[i];
+            unsigned int planes = allocation[bank].planes;
+            pixels[i] |= base;
+            /* Ascending subset order creates each shared component's source
+             * cell before any cell that refers to it. */
+            unsigned int subset = 0;
+            do {
+                unsigned int pixel = base | subset;
+                BrowserCreateWritableCell(map, bank, pixel, owner);
+                if (!direct && componentPlanes) {
+                    for (int c = 0; c < 3; ++c) {
+                        unsigned int source = base | (subset & component[c]);
+                        if (source != pixel) BrowserShareColorComponent(map, pixel, source, c);
+                    }
+                }
+                subset = (subset - planes) & planes;
+            } while (subset);
+        }
+    }
+    if (componentPlanes) {
+        for (int c = 0; c < 3; ++c) componentPlanes[c] = component[c];
     } else {
-	if (!(definitionPtr->flags & DoRed)) {
-	    color.red = (unsigned short)(((color.pixel >> 16) & 0xff) * 257U);
-	}
-	if (!(definitionPtr->flags & DoGreen)) {
-	    color.green = (unsigned short)(((color.pixel >> 8) & 0xff) * 257U);
-	}
-	if (!(definitionPtr->flags & DoBlue)) {
-	    color.blue = (unsigned short)((color.pixel & 0xff) * 257U);
-	}
-	color.flags = (unsigned char)(definitionPtr->flags
-		& (DoRed | DoGreen | DoBlue));
-	if (color.flags == 0) {
-	    color.flags = DoRed | DoGreen | DoBlue;
-	}
+        for (int i = 0; i < counts[0]; ++i) {
+            cellPlanes[i] = 0;
+            for (int bank = 0; bank < banks; ++bank) {
+                unsigned int bit = ColorLowBit(component[bank]);
+                cellPlanes[i] |= bit;
+                component[bank] ^= bit;
+            }
+        }
     }
-    BrowserRememberColor(colormap, &color);
-}
-
-static unsigned long
-BrowserColorCellPlaneBits(
-    const unsigned long *planeMasks,
-    unsigned int nplanes,
-    size_t combination)
-{
-    unsigned long planeBits = 0;
-    unsigned int i;
-
-    for (i = 0; i < nplanes; i++) {
-	if (combination & ((size_t)1 << i)) {
-	    planeBits |= planeMasks[i];
-	}
-    }
-    return planeBits;
-}
-
-static int
-BrowserAppendColorPlaneMasks(
-    unsigned long *planeMasks,
-    unsigned int planeMaskCapacity,
-    int planeCount,
-    unsigned int shift,
-    unsigned int *totalPlaneCountPtr,
-    unsigned long *maskReturn)
-{
-    unsigned long mask = 0;
-    unsigned int totalPlaneCount;
-    int i;
-
-    if ((planeCount < 0)
-	    || (planeCount > (int)BROWSER_COLOR_CHANNEL_BITS)
-	    || (shift + (unsigned int)planeCount
-	    > (unsigned int)(sizeof(unsigned long) * CHAR_BIT))) {
-	return 0;
-    }
-    totalPlaneCount = *totalPlaneCountPtr;
-    if (totalPlaneCount + (unsigned int)planeCount > planeMaskCapacity) {
-	return 0;
-    }
-    for (i = 0; i < planeCount; i++) {
-	unsigned long plane = 1UL << (shift + (unsigned int)i);
-
-	planeMasks[totalPlaneCount++] = plane;
-	mask |= plane;
-    }
-    *totalPlaneCountPtr = totalPlaneCount;
-    *maskReturn = mask;
+    BrowserRefreshColormap(colormap);
     return 1;
-}
-
-static int
-BrowserMaskHasContiguousBits(
-    unsigned long mask)
-{
-    if (mask == 0UL) {
-	return 1;
-    }
-    while ((mask & 1UL) == 0UL) {
-	mask >>= 1;
-    }
-    while ((mask & 1UL) != 0UL) {
-	mask >>= 1;
-    }
-    return mask == 0UL;
-}
-
-static int
-BrowserColorCellCombinationCount(
-    unsigned int nplanes,
-    size_t *combinationCountPtr)
-{
-    size_t combinationCount;
-
-    if (nplanes >= (unsigned int)(sizeof(size_t) * CHAR_BIT)) {
-	return 0;
-    }
-    combinationCount = ((size_t)1) << nplanes;
-    if (combinationCount > (size_t)BROWSER_MAX_COLOR_CELL_COMBINATIONS) {
-	return 0;
-    }
-    if (combinationCountPtr != NULL) {
-	*combinationCountPtr = combinationCount;
-    }
-    return 1;
-}
-
-static int
-BrowserColorCellBlockIsFree(
-    Colormap colormap,
-    unsigned long basePixel,
-    const unsigned long *planeMasks,
-    unsigned int nplanes,
-    size_t combinationCount)
-{
-    size_t combination;
-
-    for (combination = 0; combination < combinationCount; combination++) {
-	unsigned long pixel = basePixel | BrowserColorCellPlaneBits(
-		planeMasks, nplanes, combination);
-
-	if (BrowserLookupColorEntry(colormap, pixel, NULL)) {
-	    return 0;
-	}
-    }
-    return 1;
-}
-
-static void
-BrowserRememberColorCellBlock(
-    Colormap colormap,
-    unsigned long basePixel,
-    const unsigned long *planeMasks,
-    unsigned int nplanes,
-    size_t combinationCount)
-{
-    XColor color;
-    size_t combination;
-
-    memset(&color, 0, sizeof(color));
-    color.flags = DoRed | DoGreen | DoBlue;
-    for (combination = 0; combination < combinationCount; combination++) {
-	color.pixel = basePixel | BrowserColorCellPlaneBits(planeMasks,
-		nplanes, combination);
-	BrowserRememberColor(colormap, &color);
-    }
-}
-
-static int
-BrowserReserveColorCellBlock(
-    Colormap colormap,
-    const unsigned long *planeMasks,
-    unsigned int nplanes,
-    unsigned long planeMaskUnion,
-    unsigned long *pixelReturn)
-{
-    size_t combinationCount;
-    unsigned long basePixel;
-
-    if (!BrowserColorCellCombinationCount(nplanes, &combinationCount)) {
-	return 0;
-    }
-    for (basePixel = 0; ; basePixel++) {
-	if ((basePixel & planeMaskUnion) != 0) {
-	    continue;
-	}
-	if (BrowserColorCellBlockIsFree(colormap, basePixel, planeMasks,
-		nplanes, combinationCount)) {
-	    BrowserRememberColorCellBlock(colormap, basePixel, planeMasks,
-		    nplanes, combinationCount);
-	    *pixelReturn = basePixel;
-	    return 1;
-	}
-    }
 }
 
 int XCopyArea(Display *d, Drawable s, Drawable t, GC g, int sx, int sy,
@@ -1414,32 +1356,6 @@ int XFillRectangles(Display *d, Drawable dr, GC g, XRectangle *r, int n)
 }
 
 Status
-XAllocColor(
-    Display *display,
-    Colormap colormap,
-    XColor *color)
-{
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_ALLOC_COLOR, 0)) {
-	return False;
-    }
-    if (color != NULL) {
-	XColor screenColor;
-
-	screenColor.pixel = ((unsigned long)(color->red >> 8) << 16)
-		| ((unsigned long)(color->green >> 8) << 8)
-		| (unsigned long)(color->blue >> 8);
-	BrowserColorFromPixel(screenColor.pixel, &screenColor);
-	BrowserRememberColor(colormap, &screenColor);
-	color->pixel = screenColor.pixel;
-	color->red = screenColor.red;
-	color->green = screenColor.green;
-	color->blue = screenColor.blue;
-    }
-    return True;
-}
-
-Status
 XAllocNamedColor(
     Display *display,
     Colormap colormap,
@@ -1476,19 +1392,16 @@ XAllocColorCells(
     unsigned long *pixelsReturn,
     unsigned int npixels)
 {
-    unsigned int i;
-    unsigned long planeMaskUnion = 0;
-
     if (!BrowserColormapOrError(&display, colormap,
 	    X11_WASM_XREQ_ALLOC_COLOR_CELLS, 0)) {
 	return False;
     }
     if (!BrowserValidateBool(&display, contig, X11_WASM_XREQ_ALLOC_COLOR_CELLS)
 	    || !BrowserValueOrError(&display, (long)nplanes,
-	    nplanes <= (unsigned int)INT_MAX,
+	    nplanes <= UINT16_MAX,
 	    X11_WASM_XREQ_ALLOC_COLOR_CELLS)
 	    || !BrowserValueOrError(&display, (long)npixels,
-		    (npixels > 0U) && (npixels <= (unsigned int)INT_MAX),
+		    (npixels > 0U) && (npixels <= UINT16_MAX),
 		    X11_WASM_XREQ_ALLOC_COLOR_CELLS)
 	    || !BrowserValidateCountedList(&display, planeMasksReturn,
 		    (int)nplanes, X11_WASM_XREQ_ALLOC_COLOR_CELLS)
@@ -1496,24 +1409,10 @@ XAllocColorCells(
 		    (int)npixels, X11_WASM_XREQ_ALLOC_COLOR_CELLS)) {
 	return False;
     }
-    if (!BrowserColorCellCombinationCount(nplanes, NULL)) {
-	return False;
-    }
-    for (i = 0; i < nplanes; i++) {
-	planeMasksReturn[i] = (i < (unsigned int)(sizeof(unsigned long)
-		* CHAR_BIT)) ? (1UL << i) : 0UL;
-	planeMaskUnion |= planeMasksReturn[i];
-    }
-    if (contig && !BrowserMaskHasContiguousBits(planeMaskUnion)) {
-	return False;
-    }
-    for (i = 0; i < npixels; i++) {
-	if (!BrowserReserveColorCellBlock(colormap, planeMasksReturn, nplanes,
-		planeMaskUnion, &pixelsReturn[i])) {
-	    return False;
-	}
-    }
-    return True;
+    if (nplanes > BROWSER_PALETTE_BITS) return False;
+    const int counts[3] = {(int)nplanes, (int)nplanes, (int)nplanes};
+    return AllocateWritableColors(display, colormap, npixels, contig, counts,
+            pixelsReturn, planeMasksReturn, NULL);
 }
 
 Status
@@ -1530,14 +1429,6 @@ XAllocColorPlanes(
     unsigned long *gmaskReturn,
     unsigned long *bmaskReturn)
 {
-    int i;
-    unsigned long planeMasks[sizeof(unsigned long) * CHAR_BIT];
-    unsigned int totalPlaneCount = 0;
-    unsigned long redMask = 0;
-    unsigned long greenMask = 0;
-    unsigned long blueMask = 0;
-    unsigned long planeMaskUnion;
-
     if (!BrowserColormapOrError(&display, colormap,
 	    X11_WASM_XREQ_ALLOC_COLOR_PLANES, 0)) {
 	return False;
@@ -1545,18 +1436,18 @@ XAllocColorPlanes(
     if (!BrowserValidateBool(&display, contig, X11_WASM_XREQ_ALLOC_COLOR_PLANES)
 	    || !BrowserValidateCountedList(&display, pixelsReturn, ncolors,
 	    X11_WASM_XREQ_ALLOC_COLOR_PLANES)
-	    || !BrowserValueOrError(&display, ncolors, ncolors > 0,
+	    || !BrowserValueOrError(&display, ncolors, ncolors > 0 && ncolors <= UINT16_MAX,
 		    X11_WASM_XREQ_ALLOC_COLOR_PLANES)
 	    || !BrowserValueOrError(&display, nreds,
-		    (nreds >= 0) && (nreds <= (int)BROWSER_COLOR_CHANNEL_BITS),
+		    (nreds >= 0) && (nreds <= UINT16_MAX),
 		    X11_WASM_XREQ_ALLOC_COLOR_PLANES)
 	    || !BrowserValueOrError(&display, ngreens,
 		    (ngreens >= 0)
-		    && (ngreens <= (int)BROWSER_COLOR_CHANNEL_BITS),
+		    && (ngreens <= UINT16_MAX),
 		    X11_WASM_XREQ_ALLOC_COLOR_PLANES)
 	    || !BrowserValueOrError(&display, nblues,
 		    (nblues >= 0)
-		    && (nblues <= (int)BROWSER_COLOR_CHANNEL_BITS),
+		    && (nblues <= UINT16_MAX),
 		    X11_WASM_XREQ_ALLOC_COLOR_PLANES)
 	    || !BrowserValueOrError(&display, 0,
 		    (rmaskReturn != NULL) && (gmaskReturn != NULL)
@@ -1564,62 +1455,13 @@ XAllocColorPlanes(
 		    X11_WASM_XREQ_ALLOC_COLOR_PLANES)) {
 	return False;
     }
-    if (!BrowserAppendColorPlaneMasks(planeMasks,
-	    (unsigned int)(sizeof(planeMasks) / sizeof(planeMasks[0])),
-	    nreds, BROWSER_COLOR_RED_SHIFT, &totalPlaneCount, &redMask)
-	    || !BrowserAppendColorPlaneMasks(planeMasks,
-		    (unsigned int)(sizeof(planeMasks) / sizeof(planeMasks[0])),
-		    ngreens, BROWSER_COLOR_GREEN_SHIFT, &totalPlaneCount,
-		    &greenMask)
-	    || !BrowserAppendColorPlaneMasks(planeMasks,
-		    (unsigned int)(sizeof(planeMasks) / sizeof(planeMasks[0])),
-		    nblues, BROWSER_COLOR_BLUE_SHIFT, &totalPlaneCount,
-		    &blueMask)
-	    || !BrowserColorCellCombinationCount(totalPlaneCount, NULL)) {
-	return False;
-    }
-    if (contig && (!BrowserMaskHasContiguousBits(redMask)
-	    || !BrowserMaskHasContiguousBits(greenMask)
-	    || !BrowserMaskHasContiguousBits(blueMask))) {
-	return False;
-    }
-    *rmaskReturn = redMask;
-    *gmaskReturn = greenMask;
-    *bmaskReturn = blueMask;
-    planeMaskUnion = redMask | greenMask | blueMask;
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserReserveColorCellBlock(colormap, planeMasks,
-		totalPlaneCount, planeMaskUnion, &pixelsReturn[i])) {
-	    return False;
-	}
-    }
-    return True;
-}
-
-Status
-XLookupColor(
-    Display *display,
-    Colormap colormap,
-    _Xconst char *name,
-    XColor *exactDefReturn,
-    XColor *screenDefReturn)
-{
-    XColor color;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_LOOKUP_COLOR, 0)) {
-	return False;
-    }
-    if (!BrowserParseColor(name, &color)) {
-	return False;
-    }
-    if (exactDefReturn != NULL) {
-	*exactDefReturn = color;
-    }
-    if (screenDefReturn != NULL) {
-	*screenDefReturn = color;
-	BrowserColorFromPixel(color.pixel, screenDefReturn);
-    }
+    const int counts[3] = {nreds, ngreens, nblues};
+    unsigned long masks[3];
+    if (!AllocateWritableColors(display, colormap, ncolors, contig, counts,
+            pixelsReturn, NULL, masks)) return False;
+    *rmaskReturn = masks[0];
+    *gmaskReturn = masks[1];
+    *bmaskReturn = masks[2];
     return True;
 }
 
@@ -1647,104 +1489,12 @@ XQueryColor(
 }
 
 int
-XQueryColors(
-    Display *display,
-    Colormap colormap,
-    XColor *defs,
-    int ncolors)
-{
-    unsigned long pixelMask;
-    int i;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_QUERY_COLORS, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateCountedList(&display, defs, ncolors,
-	    X11_WASM_XREQ_QUERY_COLORS)) {
-	return Success;
-    }
-    pixelMask = BrowserDepthPlaneMask(DefaultDepth(display, DefaultScreen(display)));
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserValueOrError(&display, (long)defs[i].pixel,
-		(defs[i].pixel & ~pixelMask) == 0, X11_WASM_XREQ_QUERY_COLORS)) {
-	    return Success;
-	}
-    }
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserLookupColorEntry(colormap, defs[i].pixel, &defs[i])) {
-	    BrowserColorFromPixel(defs[i].pixel, &defs[i]);
-	}
-	defs[i].flags = DoRed | DoGreen | DoBlue;
-    }
-    return Success;
-}
-
-int
 XStoreColor(
     Display *display,
     Colormap colormap,
     XColor *color)
 {
     return XStoreColors(display, colormap, color, (color != NULL) ? 1 : 0);
-}
-
-int
-XStoreColors(
-    Display *display,
-    Colormap colormap,
-    XColor *defs,
-    int ncolors)
-{
-    int i;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_STORE_COLORS, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateCountedList(&display, defs, ncolors,
-	    X11_WASM_XREQ_STORE_COLORS)) {
-	return Success;
-    }
-    for (i = 0; i < ncolors; i++) {
-	if (!BrowserValidateColorFlags(&display, defs[i].flags,
-		X11_WASM_XREQ_STORE_COLORS)) {
-	    return Success;
-	}
-    }
-    for (i = 0; i < ncolors; i++) {
-	BrowserStoreColorDefinition(colormap, &defs[i]);
-    }
-    return Success;
-}
-
-int
-XStoreNamedColor(
-    Display *display,
-    Colormap colormap,
-    _Xconst char *name,
-    unsigned long pixel,
-    int flags)
-{
-    XColor color;
-
-    if (!BrowserColormapOrError(&display, colormap,
-	    X11_WASM_XREQ_STORE_NAMED_COLOR, 0)) {
-	return Success;
-    }
-    if (!BrowserValidateColorFlags(&display, flags,
-	    X11_WASM_XREQ_STORE_NAMED_COLOR)) {
-	return Success;
-    }
-    if (!BrowserParseColor(name, &color)) {
-	(void)BrowserReportXError(display, BadName, (XID)colormap,
-		X11_WASM_XREQ_STORE_NAMED_COLOR, 0);
-	return Success;
-    }
-    color.pixel = pixel;
-    color.flags = (unsigned char)(flags & (DoRed | DoGreen | DoBlue));
-    BrowserStoreColorDefinition(colormap, &color);
-    return Success;
 }
 
 Visual *

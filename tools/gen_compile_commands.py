@@ -27,6 +27,7 @@ XLIB_SOURCES = [
     "OpenDis.c",
     "Region.c",
     "Window.c",
+    "Color.c",
     "Prop.c",
     "Selection.c",
     "BrowserBind.c",

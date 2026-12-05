@@ -16,20 +16,65 @@ static void PutColor(X11WasmWire *w, unsigned char *reply, const XColor *c)
     PUT16(4, c->blue);
 }
 
+static void AllocateCells(X11WasmWire *w, const unsigned char *p)
+{
+    const int individualMasks = p[0] == X_AllocColorCells;
+    const unsigned nPixels = U16(8);
+    const unsigned nMasks = individualMasks ? U16(10) : 0;
+    const unsigned count = nPixels + nMasks;
+    unsigned long *values = calloc(count ? count : 1, sizeof(*values));
+    unsigned long red = 0, green = 0, blue = 0;
+    if (!values) {
+        WireError(w, BadAlloc, 0);
+        return;
+    }
+
+    Status allocated;
+    if (individualMasks) {
+        allocated = XAllocColorCells(w->display, U32(4), p[1],
+                values + nPixels, nMasks, values, nPixels);
+    } else {
+        allocated = XAllocColorPlanes(w->display, U32(4), p[1], values, nPixels,
+                U16(10), U16(12), U16(14), &red, &green, &blue);
+    }
+    if (!allocated) {
+        WireError(w, BadAlloc, 0);
+    } else {
+        unsigned char *reply = WireReply(w, 4 * count);
+        if (reply) {
+            PUT16(8, nPixels);
+            if (individualMasks) {
+                PUT16(10, nMasks);
+            } else {
+                PUT32(12, red);
+                PUT32(16, green);
+                PUT32(20, blue);
+            }
+            for (unsigned i = 0; i < count; i++)
+                PUT32(32 + 4 * i, values[i]);
+        }
+    }
+    free(values);
+}
+
 void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
 {
     Display *d = w->display;
     uint32_t id = U32(4);
     unsigned char *reply;
     switch (p[0]) {
-    case X_CreateColormap:
-        if (U32(12) != DefaultVisual(d, 0)->visualid) {
-            WireError(w, BadMatch, 0);
+    case X_CreateColormap: {
+        X11WasmResource *window = BrowserWindowResourceOrError(&d, U32(8), p[0]);
+        if (!window) return;
+        Visual *visual = BrowserFindVisual(ScreenOfDisplay(d, window->screen), U32(12), NULL);
+        if (!visual) {
+            WireError(w, BadMatch, U32(12));
             return;
         }
         if (WireNewID(w, id))
-            XCreateColormap(d, U32(8), DefaultVisual(d, 0), p[1]);
+            XCreateColormap(d, U32(8), visual, p[1]);
         break;
+    }
     case X_FreeColormap:
         XFreeColormap(d, id);
         break;
@@ -71,11 +116,13 @@ void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
         int alloc = p[0] == X_AllocNamedColor;
         Status status = alloc ? XAllocNamedColor(d, id, name, &screen, &exact)
                               : XLookupColor(d, id, name, &exact, &screen);
-        free(name);
         if (!status) {
-            WireError(w, BadName, 0);
+            /* A known color can still fail allocation in a full writable map. */
+            WireError(w, alloc && BrowserParseColor(name, &exact) ? BadAlloc : BadName, 0);
+            free(name);
             return;
         }
+        free(name);
         if ((reply = WireReply(w, 0))) {
             if (alloc)
                 PUT32(8, screen.pixel);
@@ -85,13 +132,9 @@ void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
         break;
     }
     case X_AllocColorCells:
-    case X_AllocColorPlanes: {
-        /* The server's TrueColor visual has no writable cells or planes. */
-        if (!BrowserColormapOrError(&d, id, p[0], 0) || !BrowserValidateBool(&d, p[1], p[0]))
-            return;
-        WireError(w, U16(8) ? BadAlloc : BadValue, 0);
+    case X_AllocColorPlanes:
+        AllocateCells(w, p);
         break;
-    }
     case X_FreeColors: {
         int count = (n - 12) / 4;
         unsigned long *pixels = ckalloc(count * sizeof(*pixels));
@@ -117,8 +160,7 @@ void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
             colors[i].pixel = U32(off);
         }
         if (store) {
-            if (count && BrowserColormapOrError(&d, id, p[0], 0))
-                WireError(w, BadAccess, colors[0].pixel);
+            XStoreColors(d, id, colors, count);
         } else {
             XQueryColors(d, id, colors, count);
             if ((reply = WireReply(w, count * 8))) {
@@ -134,13 +176,7 @@ void WireColors(X11WasmWire *w, const unsigned char *p, size_t n)
         if (!WireTail(w, n, 16, U16(12), 1))
             return;
         char *name = WireString(p + 16, U16(12));
-        XColor color;
-        if (BrowserColormapOrError(&d, id, p[0], 0)) {
-            if (!XParseColor(d, id, name, &color))
-                WireError(w, BadName, 0);
-            else
-                WireError(w, BadAccess, U32(8));
-        }
+        XStoreNamedColor(d, id, name, U32(8), p[1]);
         free(name);
         break;
     }
