@@ -144,3 +144,30 @@ test("Pointer queries, motion history and grab events keep the physical screen",
     events: [[6, true, true, 0, 42, 33, 0, 0], [6, true, true, 1, 43, 33, 43, 33]],
   });
 });
+
+test("the browser window manager iconifies windows on the requested screen", async ({ page }) => {
+  await page.goto("/");
+  const states = await page.evaluate(async () => {
+    const { createX11Server } = await import(new URL("/index.js", location.href).href);
+    const roots = [0, 1].map(() => {
+      const root = document.body.appendChild(document.createElement("section"));
+      root.style.cssText = "width:320px;height:220px";
+      return root;
+    });
+    const server = await createX11Server({ screens: roots.map(root => ({ root })), windowManager: true });
+    const displays = roots.map((_, screen) => server.openDisplay({ screen }));
+    try {
+      const windows = displays.map(display => display.createWindow({ width: 120, height: 80 }));
+      windows.forEach(win => win.map());
+      await new Promise(requestAnimationFrame);
+      const minimize = roots[1].querySelector(".x11-wasm-minimize");
+      if (!(minimize instanceof HTMLButtonElement)) throw new Error("missing minimize button");
+      minimize.click();
+      return windows.map((win, screen) => roots[screen].querySelector(
+        `[data-x11-wasm-xid="${win.id}"]`)?.getAttribute("data-x11-wasm-wm-state"));
+    } finally {
+      displays.forEach(display => display.close());
+    }
+  });
+  expect(states).toEqual(["normal", "iconic"]);
+});

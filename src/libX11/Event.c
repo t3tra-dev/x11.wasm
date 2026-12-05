@@ -597,9 +597,8 @@ XWindowEvent(
 }
 
 static void
-BrowserHandleWmRequest(Display *display, const XEvent *event)
+BrowserHandleWmRequest(Display *display, X11WasmResource *root, const XEvent *event)
 {
-    X11WasmResource *root = &x11wasm_browserDisplay.rootResource;
     X11WasmResource *window;
     int state;
 
@@ -668,13 +667,15 @@ XSendEvent(
      * of the event masks selected by application connections. */
     Bool wmState = event->type == ClientMessage
             && event->xclient.message_type == BrowserNetWmStateAtom();
-    Bool toManager = window == x11wasm_browserDisplay.rootWindow
-            && (mask & (SubstructureRedirectMask | SubstructureNotifyMask));
+    X11WasmResource *managerRoot = NULL;
     if ((window != PointerWindow) && (window != InputFocus)) {
 	resourcePtr = BrowserWindowResourceOrError(&display, window,
 		X11_WASM_XREQ_SEND_EVENT);
 	if (resourcePtr == NULL) {
 	    return True;
+	}
+	if (BrowserIsRoot(resourcePtr) && (mask & (SubstructureRedirectMask | SubstructureNotifyMask))) {
+	    managerRoot = resourcePtr;
 	}
 	target = BrowserSendEventTarget((Window)resourcePtr->id, propagate,
 		&mask);
@@ -689,7 +690,7 @@ XSendEvent(
      * the SendEvent request itself. */
     ++LastKnownRequestProcessed(display);
     BrowserSyncRequestState(display);
-    if (wmState && (toManager || target != None)) {
+    if (wmState && (managerRoot || target != None)) {
         BrowserApplyNetWmStateClientMessage(&event->xclient);
     }
     if (target != None) {
@@ -697,8 +698,8 @@ XSendEvent(
 	copy.xany.send_event = True;
 	(void)BrowserDeliverEvent(&copy, target, mask, 0);
     }
-    if (toManager && !wmState) {
-	BrowserHandleWmRequest(display, event);
+    if (managerRoot && !wmState) {
+	BrowserHandleWmRequest(display, managerRoot, event);
     }
     (void)BrowserInvokeAfterFunction(display);
     return True;
