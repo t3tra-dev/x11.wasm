@@ -108,8 +108,8 @@ Xproto/pSetModifierMapping 1
 Xproto/pSetPointerMapping 1
 Xproto/pSetScreenSaver 1
 Xproto/pSetSelectionOwner 1
-Xproto/pStoreColors 2
-Xproto/pStoreNamedColor 2
+Xproto/pStoreColors 1 2
+Xproto/pStoreNamedColor 1 2
 Xproto/pTranslateCoords 1
 Xproto/pUngrabButton 1
 Xproto/pUngrabKey 1

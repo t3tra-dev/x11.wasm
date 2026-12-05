@@ -14,6 +14,12 @@ static int in_case;
 
 void protostartup(void)
 {
+    extern const char *TestName;
+    /* These Xst purposes allocate a writable cell on the connection's root
+     * visual. Screen 1 provides the server's indexed-color root. */
+    if (tet_thistest == 1 && (!strcmp(TestName, "StoreColors") ||
+            !strcmp(TestName, "StoreNamedColor")))
+        config.display = ":0.1";
     startup();
     config.fontpath = "/xts/fonts";
     checkconfig();
@@ -34,8 +40,12 @@ int XstConnectDisplay(const char *name, char **expanded, int *screen,
                       char **auth, int *authlen, char **data, int *datalen,
                       Display **xlib)
 {
+    /* Xst uses the same display name as its Xlib fixture. Pass the screen
+     * selected by that name to the upstream setup decoder. */
+    if (!Dsp || !name || strcmp(name, DisplayString(Dsp)) != 0) return -1;
     *expanded = (char *)name;
-    *screen = *authlen = *datalen = 0;
+    *screen = DefaultScreen(Dsp);
+    *authlen = *datalen = 0;
     *auth = *data = NULL;
     *xlib = NULL;
     /* ClientMng records the Xst display before calling this connector. Use
