@@ -450,6 +450,10 @@ void WireDispatch(X11WasmWire *w, const unsigned char *p, size_t n)
         }
         return;
     }
+    if (p[0] == X11_WASM_SHAPE_MAJOR_OPCODE) {
+        WireShape(w, p, n);
+        return;
+    }
     int bytes = p[0] < 128 ? requestBytes[p[0]] : 0;
     if (!bytes) {
         WireError(w, BadRequest, 0);
