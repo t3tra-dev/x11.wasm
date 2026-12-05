@@ -170,9 +170,10 @@
             module && module["x11WasmRoot"]
               ? module["x11WasmRoot"]
               : undefined,
+          screens: module?.["x11WasmScreens"],
           module: module || undefined,
           windowManager: !!module && module["x11WasmWindowManager"] === true,
-});
+        });
         if (module) {
           module["x11WasmBackend"] = X11WasmBridge.backend;
         }

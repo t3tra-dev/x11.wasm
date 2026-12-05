@@ -1011,7 +1011,7 @@ scheduleFlush() {
           height: positiveInt(view.innerHeight, resource.height),
         };
       }
-      const rootResource = this.resources.get(this.rootWindow);
+      const rootResource = this.screenRootFor(resource.id);
       const parentResource = resource.fullscreen
         ? rootResource
         : this.resources.get(target.parent) || rootResource;

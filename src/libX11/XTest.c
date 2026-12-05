@@ -89,7 +89,7 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
 {
     BrowserInitDisplay();
     if (!d) d = X11WasmGetDisplay(NULL);
-    int screen = DefaultScreen(d);
+    int screen = 0;
     if ((type == KeyPress || type == KeyRelease)
             && (detail < X11_WASM_MIN_KEYCODE || detail > X11_WASM_MAX_KEYCODE)) {
         TestError(d, X_XTestFakeInput, BadValue, detail);
@@ -116,7 +116,8 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
     }
     if (!TestDelay(d, delay)) return 0;
     int px, py;
-    BrowserPhysicalPointerPosition(&px, &py);
+    int currentScreen = BrowserPhysicalPointerPosition(&px, &py);
+    if (type != MotionNotify || !root) screen = currentScreen;
     unsigned state = BrowserPhysicalInputState();
     if (type == KeyPress || type == KeyRelease) {
         unsigned logical = x11wasm_browserDisplay.pointerState;

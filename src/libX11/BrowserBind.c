@@ -16,7 +16,7 @@ X11WasmConfigureWindow(
     BrowserInitDisplay();
     resourcePtr = BrowserWindowResource((Window)window);
     if ((resourcePtr == NULL)
-	    || (resourcePtr == &x11wasm_browserDisplay.rootResource)
+	    || (BrowserIsRoot(resourcePtr))
 	    || (valueMask == 0)
 	    || (valueMask & ~(CWX | CWY | CWWidth | CWHeight))
 	    || ((valueMask & CWWidth) && ((width == 0) || (width > INT_MAX)))
@@ -34,6 +34,13 @@ X11WasmConfigureWindow(
 	    && (!(valueMask & CWY) || (resourcePtr->y == y))
 	    && (!(valueMask & CWWidth) || (resourcePtr->width == width))
 	    && (!(valueMask & CWHeight) || (resourcePtr->height == height));
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmResizeScreen(int screen, unsigned int width, unsigned int height)
+{
+    BrowserInitDisplay();
+    return BrowserResizeScreen(screen, width, height, 1);
 }
 
 EMSCRIPTEN_KEEPALIVE int
@@ -545,8 +552,8 @@ X11WasmManagerConfigureWindow(unsigned int window, int x, int y,
     nextY = (valueMask & CWY) ? y : framePtr->y;
     nextWidth = (valueMask & CWWidth) ? width : framePtr->width;
     nextHeight = (valueMask & CWHeight) ? height : framePtr->height;
-    if ((nextX >= (int)x11wasm_browserDisplay.rootResource.width)
-	    || (nextY >= (int)x11wasm_browserDisplay.rootResource.height)
+    if ((nextX >= (int)DisplayWidth(framePtr->display, framePtr->screen))
+	    || (nextY >= (int)DisplayHeight(framePtr->display, framePtr->screen))
 	    || ((long long)nextX + nextWidth + 2LL * framePtr->borderWidth <= 0)
 	    || ((long long)nextY + nextHeight + 2LL * framePtr->borderWidth <= 0)
 	    || !BrowserManagerSizeIsValid(framePtr, metadata, nextWidth, nextHeight,
@@ -610,7 +617,7 @@ X11WasmManagerSetWindowState(unsigned int window, int state, unsigned int time)
     (void)X11WasmJsSetManagerGeometryOwned(framePtr->id, metadata);
     if (state == X11_WASM_MANAGER_ICONIC) {
 	return XIconifyWindow(framePtr->display, framePtr->id,
-		DefaultScreen(framePtr->display));
+		framePtr->screen);
     }
     netState = BrowserNetWmStateAtom();
     BrowserApplyNetWmStateAtom(framePtr->id, framePtr, netState,
@@ -715,18 +722,20 @@ BrowserDeferPointerInput(int type, Window window, int detail, unsigned int state
     return 1;
 }
 
-void
+int
 BrowserPhysicalPointerPosition(int *x, int *y)
 {
     *x = pendingPointerTail ? pendingPointerTail->rootX : x11wasm_browserDisplay.pointerX;
     *y = pendingPointerTail ? pendingPointerTail->rootY : x11wasm_browserDisplay.pointerY;
+    X11WasmResource *pending = pendingPointerTail ? BrowserWindowResource(pendingPointerTail->window) : NULL;
+    return pending ? pending->screen : x11wasm_browserDisplay.pointerScreen;
 }
 
 static void
-BrowserApplyPointerWarp(int x, int y, Time time)
+BrowserApplyPointerWarp(Window root, int x, int y, Time time)
 {
     unsigned int state = x11wasm_browserDisplay.pointerState;
-    (void)BrowserQueuePointerEventFields(MotionNotify, x11wasm_browserDisplay.rootWindow,
+    (void)BrowserQueuePointerEventFields(MotionNotify, root,
 	    0, state, x, y, time, 0);
     (void)X11WasmJsWarpPointer(x11wasm_browserDisplay.pointerX,
 	    x11wasm_browserDisplay.pointerY, (unsigned int)x11wasm_browserDisplay.pointerWindow,
@@ -734,10 +743,10 @@ BrowserApplyPointerWarp(int x, int y, Time time)
 }
 
 void
-BrowserQueuePointerWarp(int x, int y)
+BrowserQueuePointerWarp(Window root, int x, int y)
 {
-    if (!BrowserDeferPointerInput(BrowserPointerWarp, None, 0, 0, x, y, CurrentTime))
-	BrowserApplyPointerWarp(x, y, CurrentTime);
+    if (!BrowserDeferPointerInput(BrowserPointerWarp, root, 0, 0, x, y, CurrentTime))
+	BrowserApplyPointerWarp(root, x, y, CurrentTime);
 }
 
 void
@@ -752,7 +761,7 @@ BrowserResumePointerInput(void)
 	if (!pendingPointerHead) pendingPointerTail = NULL;
 	switch (input->type) {
 	case BrowserPointerWarp:
-	    BrowserApplyPointerWarp(input->rootX, input->rootY, input->time);
+	    BrowserApplyPointerWarp(input->window, input->rootX, input->rootY, input->time);
 	    break;
 	case EnterNotify:
 	case LeaveNotify:
@@ -846,6 +855,13 @@ unsigned int BrowserPhysicalInputState(void)
 }
 
 static void
+BrowserSelectPointerScreen(Window window)
+{
+    X11WasmResource *source = BrowserWindowResource(window);
+    if (source) x11wasm_browserDisplay.pointerScreen = source->screen;
+}
+
+static void
 BrowserUpdatePointerStateForSuppressedEvent(
     int type,
     unsigned int window,
@@ -859,6 +875,7 @@ BrowserUpdatePointerStateForSuppressedEvent(
     int rootX = x;
     int rootY = y;
 
+    BrowserSelectPointerScreen(window);
     if (resetScreenSaver) {
 	BrowserResetScreenSaverForInput();
     }
@@ -897,6 +914,8 @@ BrowserQueuePointerEventFieldsWithState(
 	    && (type != MotionNotify)) {
 	return 0;
     }
+    int oldScreen = x11wasm_browserDisplay.pointerScreen;
+    BrowserSelectPointerScreen(window);
     if (resetScreenSaver) {
 	BrowserResetScreenSaverForInput();
     }
@@ -904,9 +923,9 @@ BrowserQueuePointerEventFieldsWithState(
     x = rootX;
     y = rootY;
     if (type == MotionNotify
-            && BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
+            && (oldScreen != x11wasm_browserDisplay.pointerScreen || BrowserHitTestRoot(x11wasm_browserDisplay.pointerX,
                     x11wasm_browserDisplay.pointerY, NULL, NULL)
-                != BrowserHitTestRoot(rootX, rootY, NULL, NULL)) {
+                != BrowserHitTestRoot(rootX, rootY, NULL, NULL))) {
         /* A single jump across a window boundary generates a crossing.
          * MotionNotify requires both endpoints in the same window. */
         BrowserRecordPointerMotion(rootX, rootY, time ? time : x11wasm_eventTime);
@@ -1318,6 +1337,7 @@ X11WasmQueueCrossingEvent(
     }
     BrowserInitDisplay();
     if (BrowserDeferPointerInput(type, window, 0, state, x, y, time)) return 1;
+    BrowserSelectPointerScreen(window);
     /* DOM out/over notifications describe one transition, not two endpoints. */
     return BrowserQueuePointerCrossingEvents(BrowserMappedPointerState(state),
 	    x, y, time) != 0;
@@ -1400,6 +1420,7 @@ X11WasmQueueWheelEvent(
     }
     BrowserInitDisplay();
     if (BrowserDeferPointerInput(X11_WASM_BROWSER_WHEEL_EVENT, window, delta, state, x, y, time)) return 1;
+    BrowserSelectPointerScreen(window);
     state = BrowserMappedPointerState(state);
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
     x = rootX;
@@ -1485,16 +1506,38 @@ X11WasmServiceEvents(void)
     return x11wasm_browserDisplay.display.qlen;
 }
 
-/* Keep accepted spellings in stable storage for DisplayString(). */
+int
+BrowserDisplayScreenNumber(const char *name)
+{
+    if (!name || !*name || !strcmp(name, "browser") || !strcmp(name, ":0") ||
+            !strcmp(name, "browser:0"))
+        return 0;
+    const char *suffix = !strncmp(name, "browser:0.", 10) ? name + 10 :
+                         !strncmp(name, ":0.", 3) ? name + 3 : NULL;
+    if (!suffix || !*suffix) return -1;
+    int index = 0;
+    for (; *suffix; suffix++) {
+        if (*suffix < '0' || *suffix > '9') return -1;
+        index = 10 * index + (*suffix - '0');
+        if (index >= 255) return -1;
+    }
+    BrowserInitDisplay();
+    return index < x11wasm_browserDisplay.display.nscreens ? index : -1;
+}
+
+/* Preserve each display spelling for the lifetime of connections using it. */
 char *
 BrowserDisplayName(const char *name)
 {
-    static char *const names[] = { "browser", ":0", ":0.0", "browser:0", "browser:0.0" };
-    if (!name || !*name) return names[0];
-    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
-        if (strcmp(name, names[i]) == 0) return names[i];
-    }
-    return NULL;
+    if (!name || !*name || !strcmp(name, "browser")) return "browser";
+    if (!strcmp(name, ":0")) return ":0";
+    if (!strcmp(name, "browser:0")) return "browser:0";
+    int screen = BrowserDisplayScreenNumber(name);
+    if (screen < 0) return NULL;
+    static char names[2][255][16];
+    char *canonical = names[*name != ':'][screen];
+    snprintf(canonical, 16, "%s:0.%d", *name == ':' ? "" : "browser", screen);
+    return canonical;
 }
 
 Display *
@@ -1596,7 +1639,7 @@ X11WasmDeleteResource(
 	int pointerStateChanged = 0;
 
 	if (resourcePtr->id == id) {
-	    if (resourcePtr == &x11wasm_browserDisplay.rootResource) {
+	    if (BrowserIsRoot(resourcePtr)) {
 		return;
 	    }
 	    while (resourcePtr->firstChildPtr != NULL) {
@@ -1610,7 +1653,7 @@ X11WasmDeleteResource(
 		x11wasm_browserDisplay.focusWindow = None;
 	    }
 	    if (x11wasm_browserDisplay.pointerWindow == (Window)id) {
-		x11wasm_browserDisplay.pointerWindow = x11wasm_browserDisplay.rootWindow;
+		x11wasm_browserDisplay.pointerWindow = RootWindow(&x11wasm_browserDisplay.display, x11wasm_browserDisplay.pointerScreen);
 		pointerStateChanged = 1;
 	    }
 	    if (x11wasm_browserDisplay.pointerCaptureWindow == (Window)id) {
@@ -1697,7 +1740,7 @@ BrowserDeleteCloseDownResource(
 {
     XID id;
 
-    if ((resourcePtr == NULL) || (resourcePtr == &x11wasm_browserDisplay.rootResource)) {
+    if ((resourcePtr == NULL) || (BrowserIsRoot(resourcePtr))) {
 	return;
     }
     id = resourcePtr->id;
@@ -1734,7 +1777,7 @@ BrowserDeleteRetainedResources(Bool temporaryOnly)
 	}
 	for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 		resourcePtr = resourcePtr->nextPtr) {
-	    if ((resourcePtr != &x11wasm_browserDisplay.rootResource)
+	    if ((!BrowserIsRoot(resourcePtr))
 		    && resourcePtr->retained && (!temporaryOnly || resourcePtr->temporary)) {
 		break;
 	    }
@@ -1769,7 +1812,7 @@ BrowserDeleteClientResources(
 	}
 	for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 		resourcePtr = resourcePtr->nextPtr) {
-	    if ((resourcePtr != &x11wasm_browserDisplay.rootResource)
+	    if ((!BrowserIsRoot(resourcePtr))
 		    && (resourcePtr->clientSerial == clientSerial)) {
 		break;
 	    }
@@ -1794,7 +1837,7 @@ BrowserApplyCloseDownMode(unsigned long clientId, int mode)
 
     for (resourcePtr = x11wasm_browserDisplay.resourceList; resourcePtr != NULL;
 	    resourcePtr = resourcePtr->nextPtr) {
-	if ((resourcePtr != &x11wasm_browserDisplay.rootResource)
+	if ((!BrowserIsRoot(resourcePtr))
 		&& !resourcePtr->retained
 		&& (resourcePtr->clientSerial == clientId)) {
 	    resourcePtr->retained = 1;

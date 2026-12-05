@@ -742,18 +742,20 @@ XQueryPointer(
     if (resourcePtr == NULL) {
 	return False;
     }
+    int screen = x11wasm_browserDisplay.pointerScreen;
+    if (rootReturn) *rootReturn = RootWindow(display, screen);
+    if (rootXReturn) *rootXReturn = x11wasm_browserDisplay.pointerX;
+    if (rootYReturn) *rootYReturn = x11wasm_browserDisplay.pointerY;
+    if (maskReturn) *maskReturn = x11wasm_browserDisplay.pointerState;
+    if (resourcePtr->screen != screen) return False;
     BrowserWindowCoordinatesFromRoot(window, x11wasm_browserDisplay.pointerX,
 	    x11wasm_browserDisplay.pointerY, &winX, &winY);
     childPtr = BrowserFindTopVisibleChildAt(resourcePtr, winX, winY);
-    if (rootReturn) *rootReturn = RootWindow(display, DefaultScreen(display));
     if (childReturn) {
 	*childReturn = (childPtr != NULL) ? (Window)childPtr->id : None;
     }
-    if (rootXReturn) *rootXReturn = x11wasm_browserDisplay.pointerX;
-    if (rootYReturn) *rootYReturn = x11wasm_browserDisplay.pointerY;
     if (winXReturn) *winXReturn = winX;
     if (winYReturn) *winYReturn = winY;
-    if (maskReturn) *maskReturn = x11wasm_browserDisplay.pointerState;
     return True;
 }
 
@@ -2367,7 +2369,7 @@ XWarpPointer(
     }
 
     int physicalX, physicalY;
-    BrowserPhysicalPointerPosition(&physicalX, &physicalY);
+    int screen = BrowserPhysicalPointerPosition(&physicalX, &physicalY);
     if (src != None) {
 	int pointerX = 0;
 	int pointerY = 0;
@@ -2376,7 +2378,7 @@ XWarpPointer(
 	X11WasmResource *sourcePtr = BrowserWindowResourceOrError(&display,
 		src, X11_WASM_XREQ_WARP_POINTER);
 
-	if (sourcePtr == NULL) {
+	if (sourcePtr == NULL || sourcePtr->screen != screen) {
 	    return Success;
 	}
 	BrowserWindowCoordinatesFromRoot(src, physicalX,
@@ -2401,10 +2403,12 @@ XWarpPointer(
     }
 
     if (dest != None) {
-	if (BrowserWindowResourceOrError(&display, dest,
-		X11_WASM_XREQ_WARP_POINTER) == NULL) {
+        X11WasmResource *destination = BrowserWindowResourceOrError(&display, dest,
+                X11_WASM_XREQ_WARP_POINTER);
+	if (destination == NULL) {
 	    return Success;
 	}
+	screen = destination->screen;
 	BrowserWindowRootOffset(dest, &rootX, &rootY);
 	rootX += destX;
 	rootY += destY;
@@ -2413,7 +2417,7 @@ XWarpPointer(
 	rootY = physicalY + destY;
     }
 
-    BrowserQueuePointerWarp(rootX, rootY);
+    BrowserQueuePointerWarp(RootWindow(display, screen), rootX, rootY);
     return Success;
 }
 
