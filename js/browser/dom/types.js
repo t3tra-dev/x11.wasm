@@ -210,6 +210,7 @@
 /**
  * @typedef {object} X11WasmDOMBackendOptions
  * @property {string | HTMLElement=} root
+ * @property {X11WasmScreenOption[]=} screens
  * @property {Document=} document
  * @property {any=} module
  * @property {boolean=} windowManager
