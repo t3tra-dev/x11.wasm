@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Browser and protocol, Direct XTS, XTS]
+        suite: [Browser and protocol, XTS]
     steps:
       - uses: actions/checkout@v7
       - uses: emscripten-core/setup-emsdk@v16
@@ -39,7 +39,7 @@ jobs:
           make test-protocol
 
       - name: Check out the upstream X Test Suite
-        if: matrix.suite != 'Browser and protocol'
+        if: matrix.suite == 'XTS'
         env:
           XTS_REVISION: 6cf94400a09abecd6b86e4eb6441741acecd51f6
         run: |
@@ -48,11 +48,11 @@ jobs:
           git -C build/xts-src checkout --detach FETCH_HEAD
 
       - name: Run direct XTS against the Wasm Xlib archive
-        if: matrix.suite == 'Direct XTS'
-        run: make test-xts-direct XTS_SRC="$PWD/build/xts-src"
+        if: matrix.suite == 'XTS'
+        run: make test-xts XTS_SRC="$PWD/build/xts-src"
 
       - name: Upload direct XTS results
-        if: always() && matrix.suite == 'Direct XTS'
+        if: always() && matrix.suite == 'XTS'
         uses: actions/upload-artifact@v7
         with:
           name: xts-direct-results
@@ -61,43 +61,6 @@ jobs:
             build/xts-direct/plan.json
             build/xts-direct/results.json
             build/xts-direct/traces/
-
-      - name: Build the upstream X Test Suite
-        if: matrix.suite == 'XTS'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y meson xfonts-utils x11-utils x11-xserver-utils \
-            libx11-dev libxext-dev libxi-dev libxt-dev libxtst-dev libxau-dev \
-            xtrans-dev libxmu-dev libxaw7-dev libxcb1-dev
-          # XSync TP 2 needs CreatePixmap to stay buffered. The optional
-          # Xcursor hook queries RENDER on the first depth-1 pixmap.
-          curl -fsSL --retry 3 https://www.x.org/releases/individual/lib/libX11-1.8.14.tar.xz -o "$RUNNER_TEMP/libX11.tar.xz"
-          echo "bbc78c46217174655c2b32b138ad119f3ac15f50808b4d0b3a2677a4b1afc950  $RUNNER_TEMP/libX11.tar.xz" | sha256sum -c -
-          tar -xf "$RUNNER_TEMP/libX11.tar.xz" -C "$RUNNER_TEMP"
-          (cd "$RUNNER_TEMP/libX11-1.8.14" && ./configure --prefix="$RUNNER_TEMP/xts-xlib" \
-            --disable-loadable-xcursor --disable-static --disable-specs && make -j"$(nproc)" && make install)
-          export PKG_CONFIG_PATH="$RUNNER_TEMP/xts-xlib/lib/pkgconfig"
-          export LDFLAGS="-Wl,-rpath,$RUNNER_TEMP/xts-xlib/lib"
-          meson setup build/xts-host build/xts-src -Dmanpages=disabled
-          xvfb-run -a ninja -C build/xts-host
-          ldd build/xts-host/xts5/Xlib12/XSync | grep -F "$RUNNER_TEMP/xts-xlib/lib/libX11.so"
-
-      - name: Run XTS against the Wasm display and record wire coverage
-        if: matrix.suite == 'XTS'
-        run: |
-          export PATH="$(em-config LLVM_ROOT):$PATH"
-          make test-xts XTS_SRC="$PWD/build/xts-src" XTS_BUILD="$PWD/build/xts-host"
-
-      - name: Upload XTS journals and coverage
-        if: always() && matrix.suite == 'XTS'
-        uses: actions/upload-artifact@v7
-        with:
-          name: xts-results
-          path: |
-            build/xts/results.json
-            build/xts/wire-coverage.txt
-            build/xts/**/tet_xres
-            build/xts/**/stdout.log
 
       - name: Upload failed browser traces
         if: failure() && matrix.suite == 'Browser and protocol'

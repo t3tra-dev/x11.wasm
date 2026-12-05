@@ -117,7 +117,7 @@ def main():
     run(["emar", "rcs", archive, *objects], env=env)
     preamble = (upstream / "lib/mc/mcinclude.mc").read_text().strip()
 
-    # Build the XTS font index from the BDF files, as the wire adapter does.
+    # Build the XTS font index from the upstream BDF files.
     fonts = sorted((upstream / "fonts").glob("*.bdf"))
     font_dir = out / "fonts.dir"
     font_index = []
