@@ -373,9 +373,13 @@ def main():
         if not core_event_headers and group not in ("XI", "XIproto"):
             program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
-        if (cases / category_header).exists():
-            program, n = re.subn(r"(?m)^#define T_\w+[^\n]*",
-                                 lambda m: m[0] + f'\n#include "{category_header}"', program, count=1)
+        headers = [category_header] if (cases / category_header).exists() else []
+        grab_test = test in ("XGrabServer", "XUngrabServer", "XCloseDisplay")
+        if grab_test:
+            headers.append("grab-child.h")
+        if headers:
+            includes = "".join(f'\n#include "{header}"' for header in headers)
+            program, n = re.subn(r"(?m)^#define T_\w+[^\n]*", lambda m: m[0] + includes, program, count=1)
             if n != 1:
                 raise ValueError(f"{name}: missing test declaration")
         generated.write_text(program)
@@ -401,6 +405,9 @@ def main():
         if children or test in ("XCloseDisplay", "XConnectionNumber", "XSetIOErrorHandler"):
             private_flags.append("-DT_" + test)
             companions.append(HARNESS / "single-child.c")
+        if grab_test:
+            companions.append(HARNESS / "grab-child.c")
+            private_flags.append("-Wl,--wrap=X11WasmJsWaitForEvent")
         if children:
             private_flags.append("-DXTS_EXEC_CHILDREN")
             # TET normally execs these standalone checkers. Keep each source

@@ -232,12 +232,19 @@ int xts_current_verdict(void)
     return received_result ? result : -1;
 }
 
+/* A fiber can unwind the initial ccall before its final C return value is
+ * available. Publish only a completed purpose or an Xst replay request. */
+EM_JS(int, finish_run, (int status), {
+    Module['x11XtsFinished']?.(status);
+    return status;
+});
+
 EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount, int byteOrder)
 {
     if (byteOrder) {
         if (setjmp(parent_restart)) {
             if (tet_cleanup) tet_cleanup();
-            return -1; /* Resume the parent with the recorded child results. */
+            return finish_run(-1); /* Resume the parent with the recorded child results. */
         }
     }
     config.screen_count = screenCount;
@@ -254,5 +261,5 @@ EMSCRIPTEN_KEEPALIVE int xts_run(int purpose, int screenCount, int byteOrder)
         if (!received_result) delete("no verdict from XTS purpose %d", purpose);
     }
     if (tet_cleanup) tet_cleanup();
-    return result;
+    return finish_run(result);
 }

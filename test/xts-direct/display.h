@@ -37,11 +37,6 @@ static void environmentStartup(void)
 #define startup environmentStartup
 #endif
 
-#ifdef T_XCloseDisplay
-_Noreturn void xts_child_exit(int status);
-#define exit xts_child_exit
-#endif
-
 #ifdef T_XSetCloseDownMode
 #include "fonts.h"
 Colormap makecolmap(Display *, Visual *, int);
