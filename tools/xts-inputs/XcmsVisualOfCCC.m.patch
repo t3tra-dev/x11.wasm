@@ -1,0 +1,25 @@
+--- a/Xlib7/XcmsVisualOfCCC.m
++++ b/Xlib7/XcmsVisualOfCCC.m
+@@ -201,4 +201,8 @@
+             {
+-              check_dec(visual_good->class, svc_ret_value->class,
+-                         "visual class") ;
++              if (svc_ret_value == NULL) {
++                  tet_infoline("XcmsVisualOfCCC returned NULL");
++                  tet_result(TET_FAIL);
++              } else {
++                  check_dec(visual_good->visualid, svc_ret_value->visualid, "visual ID");
++              }
+             }
+@@ -280,4 +284,9 @@
+         if ( writeable_colormaps ) {
+-           ccc_good = XcmsCCCOfColormap(display_good, colormap_good) ;
+-           colormap_good = XDefaultColormap(display_good, screen_good );
++           colormap_good = XDefaultColormap(display_good, screen_good);
++           ccc_good = XcmsCCCOfColormap(display_good, colormap_good);
++           if (ccc_good == NULL) {
++               tet_infoline("Could not obtain the default colormap's CCC");
++               tet_result(TET_UNRESOLVED);
++               return;
++           }
+         }

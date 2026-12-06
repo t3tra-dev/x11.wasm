@@ -6,6 +6,36 @@
 #include <locale.h>
 #include <X11/Xresource.h>
 
+#ifdef T_XUnsetICFocus
+#include <emscripten.h>
+
+/* The browser input method publishes its focused window on the DOM input element.
+ * XNFocusWindow itself stays attached to the IC across the notification. */
+static Window browser_im_focus_window(void)
+{
+    return EM_ASM_INT({
+        const input = document.querySelector('[data-x11-wasm-ic-focused="1"]');
+        return input ? Number(input.getAttribute('data-x11-wasm-ic-window')) : 0;
+    });
+}
+
+static void observe_unset_ic_focus(XIC ic)
+{
+    Window window = None;
+    if (XGetICValues(ic, XNFocusWindow, &window, NULL) || window == None ||
+            browser_im_focus_window() != window) {
+        tet_infoline("The input method did not receive focus for the fixture window");
+        tet_result(TET_FAIL);
+    }
+    XUnsetICFocus(ic);
+    if (browser_im_focus_window() != None) {
+        tet_infoline("The input method still has focus after XUnsetICFocus");
+        tet_result(TET_FAIL);
+    }
+}
+#define XUnsetICFocus observe_unset_ic_focus
+#endif
+
 #ifndef XT_X_RELEASE
 #define XT_X_RELEASE 6
 #endif

@@ -40,5 +40,4 @@ Xlib7/XcmsTekHVCQueryMaxV 1
 Xlib7/XcmsTekHVCQueryMaxVC 1
 Xlib7/XcmsTekHVCQueryMaxVSamples 1
 Xlib7/XcmsTekHVCQueryMinV 1
-# XcmsVisualOfCCC TP 1 uses colormap_good (None) before assigning the default
-# colormap. The resulting NULL CCC is invalid input for XcmsVisualOfCCC.
+Xlib7/XcmsVisualOfCCC 1

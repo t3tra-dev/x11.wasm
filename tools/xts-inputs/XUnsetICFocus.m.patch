@@ -1,0 +1,110 @@
+--- a/Xlib14/XUnsetICFocus.m
++++ b/Xlib14/XUnsetICFocus.m
+@@ -73,3 +73,2 @@
+         char *list, mod[256] ;
+-        char *xmodifier ;
+                                 
+@@ -104,4 +103,3 @@
+ static void
+-svcUnsetICFocus(ic_value)
+-    XIC   ic_value ;
++svcUnsetICFocus(void)
+     {
+@@ -121,2 +119,5 @@
+         XIM   im_value ;
++        XIC   ic_value ;
++        XIMStyles *styles = NULL;
++        XIMStyle style = 0;
+         Window ret_window ;
+@@ -175,4 +176,5 @@
+                 if (setlocale(LC_CTYPE, "C" ) == NULL ) {
+-                    message("cannot set locale\n", NULL, 0) ;
+-                    exit(1) ;
++                    tet_infoline("Could not select the C locale");
++                    tet_result(TET_UNRESOLVED);
++                    return;
+                 }
+@@ -184,6 +186,6 @@
+                 if ((list = (char  *)XSetLocaleModifiers("")) == NULL ) {
+-                    message("cannot setlocale modifier\n", NULL, 0) ;
+-                    errflg = errflg + 1 ;
+-                }
+-                im_value = (XIM)malloc(sizeof(XIM));
++                    tet_infoline("Could not set locale modifiers");
++                    tet_result(TET_UNRESOLVED);
++                    return;
++                }
+                 /* get the default im */
+@@ -192,5 +194,28 @@
+                     message("cannot create im_value\n", NULL, 0) ;
+-                    errflg = errflg + 1 ;
+-                }
+-                ic_value = XCreateIC(im_value, XNClientWindow, window_id_good,
++                    tet_result(TET_UNRESOLVED);
++                    return;
++                }
++                if (XGetIMValues(im_value, XNQueryInputStyle, &styles, NULL) || !styles) {
++                    tet_infoline("Could not query input styles");
++                    XCloseIM(im_value);
++                    tet_result(TET_UNRESOLVED);
++                    return;
++                }
++                for (unsigned int i = 0; i < styles->count_styles; ++i) {
++                    XIMStyle candidate = styles->supported_styles[i];
++                    if ((candidate & (XIMPreeditNothing | XIMPreeditNone)) &&
++                        (candidate & (XIMStatusNothing | XIMStatusNone))) {
++                        style = candidate;
++                        break;
++                    }
++                }
++                XFree(styles);
++                if (!style) {
++                    tet_infoline("No supported input style without client-drawn preedit or status");
++                    XCloseIM(im_value);
++                    tet_result(TET_UNSUPPORTED);
++                    return;
++                }
++                ic_value = XCreateIC(im_value, XNInputStyle, style,
++                                     XNClientWindow, window_id_good, XNFocusWindow, window_id_good,
+                                  (char *)NULL) ;
+@@ -198,4 +223,7 @@
+                     message("cannot create ic_value\n", NULL, 0) ;
+-                    errflg = errflg + 1 ;
+-                }
++                    XCloseIM(im_value);
++                    tet_result(TET_UNRESOLVED);
++                    return;
++                }
++                XSetICFocus(ic_value);
+             }
+@@ -262,4 +290,8 @@
+   	    {
+-               XGetICValues(ic_value, XNFocusWindow, &ret_window) ;
+-               check_dec(window_id_good, ret_window, "window id") ;
++               if (XGetICValues(ic_value, XNFocusWindow, &ret_window, NULL) != NULL) {
++                   tet_infoline("Could not get the focus window after XUnsetICFocus");
++                   tet_result(TET_FAIL);
++               } else {
++                   check_dec(window_id_good, ret_window, "window id");
++               }
+ 	    } /* end if */ 
+@@ -268,2 +300,4 @@
+ 	    if (regr_args.l_flags.cleanup) {
++                XDestroyIC(ic_value);
++                XCloseIM(im_value);
+ 	    }
+@@ -363,11 +397,6 @@
+                 regr_args.l_flags.setup = 1;
+-                regr_args.l_flags.cleanup = 0;
+-                regr_args.l_flags.check = 0;
++                regr_args.l_flags.cleanup = 1;
++                regr_args.l_flags.check = 1;
+                 regr_args.l_flags.chksta = 0;
+-                if ( (xmodifier = getenv("XMODIFIERS") ) != 0)
+-                {
+-                    XIC ic ;
+-                    svcUnsetICFocus(ic);
+-                } else
+-                 message("Warning:No input method supported call untestable\n", NULL, 0);
++                svcUnsetICFocus();
+ 	} /* end if */

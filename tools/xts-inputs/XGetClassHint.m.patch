@@ -1,0 +1,23 @@
+--- a/Xlib15/XGetClassHint.m
++++ b/Xlib15/XGetClassHint.m
+@@ -205,4 +205,5 @@
+ unsigned 	lenname, lenclass;
+ char		*hints, *hp;
++const unsigned short wide_hints[] = {'n', 0, 'c', 0};
+ XClassHint	chints_ret;
+ 
+@@ -238,5 +239,6 @@
+  	
+ 	XChangeProperty(display, w, XA_WM_CLASS, XA_STRING, 16,
+-			PropModeReplace, (unsigned char *) &hints, 2 + lenclass +lenname);
++			PropModeReplace, (const unsigned char *)wide_hints,
++			sizeof(wide_hints) / sizeof(wide_hints[0]));
+ 
+ 	class_hints_return = &chints_ret;
+@@ -255,5 +257,5 @@
+  	
+ 	XChangeProperty(display, w, XA_WM_CLASS, XA_ATOM, 8,
+-			PropModeReplace, (unsigned char *) &hints, 2 + lenclass + lenname);
++			PropModeReplace, (unsigned char *)hints, 2 + lenclass + lenname);
+ 
+ 	class_hints_return = &chints_ret;

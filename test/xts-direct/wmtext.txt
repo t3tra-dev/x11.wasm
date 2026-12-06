@@ -20,7 +20,7 @@ Xlib14/XSetICFocus 1
 Xlib14/XSetICValues 1 2 3 4
 Xlib14/XSetLocaleModifiers 1
 Xlib14/XSupportsLocale 1
-# XUnsetICFocus skips the call without XMODIFIERS, and otherwise passes an uninitialized XIC.
+Xlib14/XUnsetICFocus 1
 Xlib14/XVaCreateNestedList 1 2 3 4
 Xlib14/XmbDrawImageString 1
 Xlib14/XmbDrawString 1
@@ -52,8 +52,7 @@ Xlib15/XAllocWMHints 1 UNTESTED: 2
 Xlib15/XDefaultString 1
 Xlib15/XFetchName 1 2 3
 Xlib15/XFreeStringList 1
-# TP 2 supplies the address of a pointer for a longer 16-bit property payload.
-Xlib15/XGetClassHint 1 3
+Xlib15/XGetClassHint 1 2 3
 Xlib15/XGetCommand 1 2 UNTESTED: 3
 Xlib15/XGetIconName 1 2 3
 Xlib15/XGetIconSizes 1 2 3
