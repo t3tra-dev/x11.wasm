@@ -26,13 +26,27 @@ def read_plan(manifests):
             if not words:
                 continue
             name = words[0]
-            purposes = list(map(int, words[1:]))
+            verdicts = {}
+            verdict = "PASS"
+            for index, word in enumerate(words[1:], 1):
+                if word in ("NOTINUSE:", "UNSUPPORTED:", "UNTESTED:"):
+                    if index + 1 == len(words) or not words[index + 1].isdecimal():
+                        raise ValueError(f"{manifest}: missing purpose after {word} in {line}")
+                    verdict = word[:-1]
+                    continue
+                if not word.isdecimal() or int(word) < 1 or int(word) in verdicts:
+                    raise ValueError(f"{manifest}: invalid or duplicate purpose {word} in {line}")
+                verdicts[int(word)] = verdict
             if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto|XI(?:proto)?|SHAPE)/\w+", name) or name in seen
-                    or not purposes or min(purposes) < 1 or len(set(purposes)) != len(purposes)):
+                    or not verdicts):
                 raise ValueError(f"{manifest}: invalid or duplicate entry {line}")
             seen.add(name)
-            plan.append(dict(name=name, purposes=purposes, category=manifest.stem,
-                             script=name.replace("/", "-") + ".js"))
+            entry = dict(name=name, purposes=sorted(verdicts), category=manifest.stem,
+                         script=name.replace("/", "-") + ".js")
+            expected = {tp: value for tp, value in verdicts.items() if value != "PASS"}
+            if expected:
+                entry["expectedVerdicts"] = expected
+            plan.append(entry)
     if not plan:
         raise ValueError("No XTS cases selected")
     return plan
@@ -215,8 +229,16 @@ def main():
     upstream = xts / "xts5"
     mc = build_mc(xts, out)
     if args.xi_suite:
-        manifests = []
         plan = full_xi_plan(mc, upstream, dict.fromkeys(args.xi_suite), out)
+        # Keep the default expectations when adding the exploratory purposes.
+        xi_manifests = [cases / (group.lower() + ".txt") for group in dict.fromkeys(args.xi_suite)]
+        available = [path for path in xi_manifests if path.is_file()]
+        defaults = {e["name"]: e for e in read_plan(available)} if available else {}
+        for entry in plan:
+            expected = defaults.get(entry["name"], {}).get("expectedVerdicts")
+            if expected:
+                entry["expectedVerdicts"] = expected
+        manifests = []
     else:
         plan = read_plan(manifests)
     env = dict(os.environ, EM_CACHE=str(lib / "em-cache"))

@@ -8,7 +8,7 @@ module.exports = defineConfig({
   fullyParallel: true,
   workers: 4,
   outputDir: path.join(output, "traces"),
-  reporter: [["list"], ["json", { outputFile: path.join(output, "results.json") }]],
+  reporter: [["list"], ["./tet-reporter.cjs"], ["json", { outputFile: path.join(output, "results.json") }]],
   use: {
     browserName: "chromium",
     // Each page loads a Wasm executable. Preserve failure actions and screenshots

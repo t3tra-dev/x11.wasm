@@ -5,6 +5,8 @@ const path = require("node:path");
 
 const output = path.resolve(process.env.XTS_DIRECT_OUTPUT || path.join(__dirname, "../../build/xts-direct"));
 const plan = JSON.parse(fs.readFileSync(path.join(output, "plan.json"), "utf8"));
+// Numeric TET result codes from the upstream tet_api.h.
+const tetVerdicts = ["PASS", "FAIL", "UNRESOLVED", "NOTINUSE", "UNSUPPORTED", "UNTESTED", "UNINITIATED", "NORESULT"];
 
 const assets = new Set(plan.flatMap(({ script }) => [script, script.replace(/\.js$/, ".wasm")]));
 const root = '<!doctype html><link rel="icon" href="data:,"><style>.screen{width:1024px;height:768px}</style>' +
@@ -41,9 +43,9 @@ const test = base.extend({
   }, { scope: "worker" }],
 });
 
-for (const { category, name, script, purposes } of plan) {
+for (const { category, name, script, purposes, expectedVerdicts = {} } of plan) {
   for (const purpose of purposes) {
-    test(`${category} / ${name} TP ${purpose}`, async ({ page, xtsOrigin }) => {
+    test(`${category} / ${name} TP ${purpose}`, async ({ page, xtsOrigin }, testInfo) => {
       const messages = [];
       page.on("console", message => messages.push(message.text()));
       // Xst normally forks its tester, inheriting pristine globals in each byte order.
@@ -75,7 +77,10 @@ for (const { category, name, script, purposes } of plan) {
             children.push(outcome.children[completed]);
           }
         } while (result === -1);
-        expect(result, messages.join("\n")).toBe(0); // TET_PASS
+        const verdict = tetVerdicts[result] ?? `UNKNOWN(${result})`;
+        testInfo.annotations.push({ type: "TET", description: verdict });
+        const context = byteOrder ? [`Xst byte order ${byteOrder}`, ...messages] : messages;
+        expect.soft(verdict, context.join("\n")).toBe(expectedVerdicts[purpose] ?? "PASS");
       }
     });
   }
