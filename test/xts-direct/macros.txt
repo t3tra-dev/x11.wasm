@@ -17,7 +17,7 @@ Xlib3/XDefaultColormap_m 1
 Xlib3/XDefaultDepthOfScreen 1
 Xlib3/XDefaultDepthOfScreen_m 1
 Xlib3/XDefaultDepth_m 1
-Xlib3/XDefaultGCOfScreen 2
+Xlib3/XDefaultGCOfScreen 2 UNTESTED: 1
 Xlib3/XDefaultGCOfScreen_m 2
 Xlib3/XDefaultRootWindow_m 1
 Xlib3/XDefaultScreen 1
@@ -78,3 +78,6 @@ Xlib3/XWidthMMOfScreen 1
 Xlib3/XWidthMMOfScreen_m 1
 Xlib3/XWidthOfScreen 1
 Xlib3/XWidthOfScreen_m 1
+Xlib3/XDefaultGC UNTESTED: 1
+Xlib3/XLastKnownRequestProcessed UNTESTED: 1
+Xlib3/XNextRequest UNTESTED: 1 2

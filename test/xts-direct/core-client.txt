@@ -1,7 +1,10 @@
-Xlib12/XSetAfterFunction 1 2
-Xlib12/XSynchronize 3 4 5
-Xlib12/XSetErrorHandler 1 2 6 7 8 9
-Xlib12/XSetIOErrorHandler 2
-Xlib12/XSync 3 5
-Xlib12/XGetErrorText 1
-Xlib12/XGetErrorDatabaseText 1 2 3
+Xlib12/XSetAfterFunction 1 2 UNTESTED: 3
+Xlib12/XSynchronize 3 4 5 UNTESTED: 1 2
+Xlib12/XSetErrorHandler 1 2 6 7 8 9 UNTESTED: 3 5
+Xlib12/XSetIOErrorHandler 2 UNTESTED: 1 3 5 7 NOTINUSE: 6
+Xlib12/XSync 3 5 UNTESTED: 1 NOTINUSE: 4
+Xlib12/XGetErrorText 1 UNTESTED: 2
+Xlib12/XGetErrorDatabaseText 1 2 3 UNTESTED: 4 5
+Xlib12/XFlush UNTESTED: 1
+Xlib3/XFree NOTINUSE: 1
+Xlib3/XNoOp UNTESTED: 1

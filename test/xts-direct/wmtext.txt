@@ -25,7 +25,7 @@ Xlib14/XVaCreateNestedList 1 2 3 4
 Xlib14/XmbDrawImageString 1
 Xlib14/XmbDrawString 1
 Xlib14/XmbDrawText 1
-Xlib14/XmbLookupString 1
+Xlib14/XmbLookupString 1 UNTESTED: 2 3
 Xlib14/XmbResetIC 1
 Xlib14/XmbSetWMProperties 1 2
 Xlib14/XmbTextEscapement 1
@@ -37,57 +37,58 @@ Xlib14/XwcDrawImageString 1
 Xlib14/XwcDrawString 1
 Xlib14/XwcDrawText 1
 Xlib14/XwcFreeStringList 1
-Xlib14/XwcLookupString 1
+Xlib14/XwcLookupString 1 UNTESTED: 2 3
 Xlib14/XwcResetIC 1
 Xlib14/XwcTextEscapement 1
 Xlib14/XwcTextExtents 1
 Xlib14/XwcTextListToTextProperty 1
 Xlib14/XwcTextPerCharExtents 1
 Xlib14/XwcTextPropertyToTextList 1
-Xlib15/XAllocClassHint 1
-Xlib15/XAllocIconSize 1
-Xlib15/XAllocSizeHints 1
-Xlib15/XAllocStandardColormap 1
-Xlib15/XAllocWMHints 1
+Xlib15/XAllocClassHint 1 UNTESTED: 2
+Xlib15/XAllocIconSize 1 UNTESTED: 2
+Xlib15/XAllocSizeHints 1 UNTESTED: 2
+Xlib15/XAllocStandardColormap 1 UNTESTED: 2
+Xlib15/XAllocWMHints 1 UNTESTED: 2
 Xlib15/XDefaultString 1
 Xlib15/XFetchName 1 2 3
 Xlib15/XFreeStringList 1
 # TP 2 supplies the address of a pointer for a longer 16-bit property payload.
 Xlib15/XGetClassHint 1 3
-Xlib15/XGetCommand 1 2
+Xlib15/XGetCommand 1 2 UNTESTED: 3
 Xlib15/XGetIconName 1 2 3
 Xlib15/XGetIconSizes 1 2 3
 Xlib15/XGetRGBColormaps 1 2 3 4 5 6
 Xlib15/XGetTextProperty 1 2 3 4
 Xlib15/XGetTransientForHint 1 2 3
 Xlib15/XGetWMClientMachine 1 2 3
-Xlib15/XGetWMColormapWindows 1 3 4
+Xlib15/XGetWMColormapWindows 1 3 4 UNTESTED: 2
 Xlib15/XGetWMHints 1 2 3
 Xlib15/XGetWMIconName 1 2 3
 Xlib15/XGetWMName 1 2 3
 Xlib15/XGetWMNormalHints 1 2 3 4 5
-Xlib15/XGetWMProtocols 1 3 4
+Xlib15/XGetWMProtocols 1 3 4 UNTESTED: 2
 Xlib15/XGetWMSizeHints 1 2 3 4 5 6
-Xlib15/XIconifyWindow 1
-Xlib15/XReconfigureWMWindow 1 2 4 5
-Xlib15/XSetClassHint 1 3
-Xlib15/XSetCommand 1 3
-Xlib15/XSetIconName 1 3
-Xlib15/XSetIconSizes 1 3
-Xlib15/XSetRGBColormaps 1 3 4
-Xlib15/XSetTextProperty 1 3 4 5
-Xlib15/XSetTransientForHint 1 3
-Xlib15/XSetWMClientMachine 1 3 4 5
-Xlib15/XSetWMColormapWindows 1 4
-Xlib15/XSetWMHints 1 3
-Xlib15/XSetWMIconName 1 3 4 5
-Xlib15/XSetWMName 1 3 4 5
-Xlib15/XSetWMNormalHints 1 3
-# TP 7 and 8 fork and exec TET child programs. TP 9 returns TET_UNTESTED for BadAlloc.
-Xlib15/XSetWMProperties 1 2 3 4 5 6 10
-Xlib15/XSetWMProtocols 1 4
-Xlib15/XSetWMSizeHints 1 3 4
-Xlib15/XStoreName 1 3
-Xlib15/XStringListToTextProperty 1 3
-Xlib15/XTextPropertyToStringList 1 2 3
-Xlib15/XWithdrawWindow 1 3
+Xlib15/XIconifyWindow 1 UNTESTED: 2 3
+Xlib15/XReconfigureWMWindow 1 2 4 5 UNTESTED: 3
+Xlib15/XSetClassHint 1 3 UNTESTED: 2
+Xlib15/XSetCommand 1 3 UNTESTED: 2
+Xlib15/XSetIconName 1 3 UNTESTED: 2
+Xlib15/XSetIconSizes 1 3 UNTESTED: 2
+Xlib15/XSetRGBColormaps 1 3 4 UNTESTED: 2
+Xlib15/XSetTextProperty 1 3 4 5 UNTESTED: 2
+Xlib15/XSetTransientForHint 1 3 UNTESTED: 2
+Xlib15/XSetWMClientMachine 1 3 4 5 UNTESTED: 2
+Xlib15/XSetWMColormapWindows 1 4 UNTESTED: 2 3
+Xlib15/XSetWMHints 1 3 UNTESTED: 2
+Xlib15/XSetWMIconName 1 3 4 5 UNTESTED: 2
+Xlib15/XSetWMName 1 3 4 5 UNTESTED: 2
+Xlib15/XSetWMNormalHints 1 3 UNTESTED: 2
+# TP7 and TP8 exercise RESOURCE_NAME and argv[0] in their TET children.
+Xlib15/XSetWMProperties 1 2 3 4 5 6 7 8 10 UNTESTED: 9
+Xlib15/XSetWMProtocols 1 4 UNTESTED: 2 3
+Xlib15/XSetWMSizeHints 1 3 4 UNTESTED: 2
+Xlib15/XStoreName 1 3 UNTESTED: 2
+Xlib15/XStringListToTextProperty 1 3 UNTESTED: 2
+Xlib15/XTextPropertyToStringList 1 2 3 UNTESTED: 4
+Xlib15/XWithdrawWindow 1 3 UNTESTED: 2
+Xlib14/XFilterEvent UNTESTED: 1

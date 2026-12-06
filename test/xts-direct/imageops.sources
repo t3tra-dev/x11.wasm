@@ -6,6 +6,7 @@ regid.c
 savimage.c
 checktile.c
 makecolmap.c
+makecur.c
 dumpimage.c
 outfile.c
 makeimg.c

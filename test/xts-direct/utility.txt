@@ -1,6 +1,6 @@
 Xlib17/XParseGeometry 1 2 3
 Xlib17/XWMGeometry 1 2 3 4 5 6 7 8 9
-Xlib17/XCreateRegion 1
+Xlib17/XCreateRegion 1 UNTESTED: 2
 Xlib17/XEmptyRegion 1 2
 Xlib17/XEqualRegion 1 2 3 4
 Xlib17/XIntersectRegion 1
@@ -11,13 +11,13 @@ Xlib17/XSubtractRegion 1
 Xlib17/XUnionRectWithRegion 1
 Xlib17/XUnionRegion 1
 Xlib17/XXorRegion 1
-Xlib17/XCreateImage 1 3
+Xlib17/XCreateImage 1 3 UNTESTED: 2
 Xlib17/XGetPixel 1
 Xlib17/XPutPixel 1
 Xlib17/XAddPixel 1
 Xlib17/XSubImage 1
 Xlib17/XClipBox 1
-Xlib17/XSaveContext 1 2
+Xlib17/XSaveContext 1 2 UNTESTED: 3
 Xlib17/XFindContext 1 2
 Xlib17/XDeleteContext 1 2
 Xlib17/XUniqueContext 1
@@ -29,24 +29,26 @@ Xlib17/IsKeypadKey 1 2
 Xlib17/IsMiscFunctionKey 1 2
 Xlib17/IsModifierKey 1 2
 Xlib17/IsPFKey 1 2
-Xlib17/Xpermalloc 1
-Xlib17/XCreateBitmapFromData 1 4
-Xlib17/XCreatePixmapFromBitmapData 1 2 5
+Xlib17/Xpermalloc 1 UNTESTED: 2
+Xlib17/XCreateBitmapFromData 1 4 UNTESTED: 2 3
+Xlib17/XCreatePixmapFromBitmapData 1 2 5 UNTESTED: 3 4
 Xlib17/XSetRegion 1 2
 Xlib17/XOffsetRegion 1
 Xlib17/XPolygonRegion 1
 Xlib17/XFetchBuffer 1 2
 Xlib17/XFetchBytes 1 2
 Xlib17/XRotateBuffers 1 2
-Xlib17/XStoreBuffer 1
-Xlib17/XStoreBytes 1
+Xlib17/XStoreBuffer 1 UNTESTED: 2
+Xlib17/XStoreBytes 1 UNTESTED: 2
 Xlib17/XKeycodeToKeysym 1 2
-Xlib17/XKeysymToKeycode 1
+Xlib17/XKeysymToKeycode 1 UNTESTED: 2
 Xlib17/XLookupKeysym 1 2
-Xlib17/XLookupString 1 2
-Xlib17/XRefreshKeyboardMapping 1
-Xlib17/XReadBitmapFile 1 2 3 4 5 6 9
-Xlib17/XWriteBitmapFile 1 2 5 6
-Xlib17/XRebindKeysym 1
-Xlib17/XGetVisualInfo 1 2
+Xlib17/XLookupString 1 2 UNTESTED: 3
+Xlib17/XRefreshKeyboardMapping 1 UNTESTED: 2 3
+Xlib17/XReadBitmapFile 1 2 3 4 5 6 9 UNTESTED: 7 8
+Xlib17/XWriteBitmapFile 1 2 5 6 UNTESTED: 3 4
+Xlib17/XRebindKeysym 1 UNTESTED: 2
+Xlib17/XGetVisualInfo 1 2 UNTESTED: 3
 Xlib17/XMatchVisualInfo 1 2
+Xlib17/XDestroyImage UNTESTED: 1
+Xlib17/XDestroyRegion UNTESTED: 1

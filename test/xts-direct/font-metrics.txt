@@ -1,15 +1,18 @@
-Xlib9/XFreeFont 1 3
+Xlib9/XFreeFont 1 3 UNTESTED: 2
 Xlib9/XGetFontProperty 1 2
 Xlib9/XListFonts 1 2 3 4 5 6
-Xlib9/XListFontsWithInfo 1 2 3 4 5 6
-Xlib9/XLoadFont 1 2 3 4
-Xlib9/XLoadQueryFont 1 2 3 4
+Xlib9/XListFontsWithInfo 1 2 3 4 5 6 UNTESTED: 7
+Xlib9/XLoadFont 1 2 3 4 UNTESTED: 5
+Xlib9/XLoadQueryFont 1 2 3 4 UNTESTED: 5
 Xlib9/XQueryFont 1 2 3
-Xlib9/XQueryTextExtents 1 2 12
-Xlib9/XQueryTextExtents16 1 2 13
-Xlib9/XSetFontPath 1 2 4
-Xlib9/XTextExtents 1
-Xlib9/XTextExtents16 1
+Xlib9/XQueryTextExtents 1 2 12 NOTINUSE: 3 4 5 6 7 8 9 10 11
+Xlib9/XQueryTextExtents16 1 2 13 NOTINUSE: 3 4 5 6 7 8 9 10 11 12
+Xlib9/XSetFontPath 1 2 4 UNTESTED: 3
+Xlib9/XTextExtents 1 NOTINUSE: 2 3 4 5 6 7 8 9 10
+Xlib9/XTextExtents16 1 NOTINUSE: 2 3 4 5 6 7 8 9 10 11
 Xlib9/XTextWidth 1
-Xlib9/XTextWidth16 1
-Xlib9/XUnloadFont 1 3
+Xlib9/XTextWidth16 1 UNTESTED: 2
+Xlib9/XUnloadFont 1 3 UNTESTED: 2
+Xlib9/XFreeFontInfo UNTESTED: 1 2
+Xlib9/XFreeFontNames UNTESTED: 1
+Xlib9/XFreeFontPath UNTESTED: 1

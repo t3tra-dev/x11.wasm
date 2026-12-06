@@ -1,4 +1,5 @@
 #include "visual.h"
+#include <X11/extensions/XTest.h>
 
 /* Fixtures from the pinned XTS source tree. */
 typedef struct {

@@ -95,7 +95,7 @@ void unlinklocales(void)
 #endif
 
 #ifdef T_XSetWMProperties
-/* Declared in the two unselected tet_exec child helpers emitted by mc. */
+/* The WM_CLASS child checkers set or remove RESOURCE_NAME. */
 int xtest_putenv(char *);
 #endif
 
