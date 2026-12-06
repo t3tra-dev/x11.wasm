@@ -31,6 +31,7 @@ typedef struct BrowserClient {
     struct X11WasmWire *wire;
     XID requestedId;
     struct BrowserPixmapBuffer *pixmapBuffer;
+    struct BrowserPixmapBuffer *submittedPixmaps;
     int closeMode;
     int closing;
     Bool closePending;

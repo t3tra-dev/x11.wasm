@@ -168,6 +168,7 @@ static void ShapeError(Display *display, int code, XID value, int minor)
 
 static X11WasmResource *ShapeWindow(Display *display, Window id, int minor)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = BrowserWindowResource(id);
     if (!w) ShapeError(display, BadWindow, id, minor);
     return w;
@@ -188,7 +189,6 @@ static int CheckKind(Display *display, X11WasmResource *w, int kind, int minor)
 
 static X11WasmResource *Destination(Display *display, Window id, int kind, int op, int minor)
 {
-    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, minor);
     if (!w || !CheckKind(display, w, kind, minor)) return NULL;
     if (op < ShapeSet || op > ShapeInvert) {
@@ -395,7 +395,6 @@ Status XShapeQueryExtents(Display *display, Window id, Bool *boundingShaped,
         int *bx, int *by, unsigned *bw, unsigned *bh, Bool *clipShaped,
         int *cx, int *cy, unsigned *cw, unsigned *ch)
 {
-    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeQueryExtents);
     if (!w) return False;
     XRectangle bounding = ShapeExtents(w, ShapeBounding);
@@ -440,7 +439,6 @@ void BrowserFreeWindowShapes(X11WasmResource *w)
 
 void XShapeSelectInput(Display *display, Window id, unsigned long mask)
 {
-    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeSelectInput);
     if (!w) return;
     BrowserClient *client = BrowserClientForDisplay(display);
@@ -462,14 +460,12 @@ void XShapeSelectInput(Display *display, Window id, unsigned long mask)
 
 unsigned long XShapeInputSelected(Display *display, Window id)
 {
-    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeInputSelected);
     return w && *FindSelection(w, BrowserClientForDisplay(display)) ? ShapeNotifyMask : 0;
 }
 
 XRectangle *XShapeGetRectangles(Display *display, Window id, int kind, int *count, int *ordering)
 {
-    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeGetRectangles);
     if (!w || !CheckKind(display, w, kind, X_ShapeGetRectangles)) return NULL;
     XRectangle fallback;

@@ -43,9 +43,12 @@ BrowserDrawableResourceOrError(
     }
     /* Consecutive creates can share a batch. Submit it when the new
      * drawable is itself a pending pixmap. */
-    if (requestCode != X11_WASM_XREQ_CREATE_PIXMAP || !BrowserFindServerResource(drawable))
+    resourcePtr = requestCode == X11_WASM_XREQ_CREATE_PIXMAP ? BrowserFindServerResource(drawable) : NULL;
+    if (!resourcePtr || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW &&
+                         resourcePtr->type != X11_WASM_RESOURCE_PIXMAP)) {
         BrowserFlushPixmapRequests(display);
-    resourcePtr = BrowserFindServerResource(drawable);
+        resourcePtr = BrowserFindServerResource(drawable);
+    }
     if ((resourcePtr == NULL)
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))) {
@@ -228,7 +231,7 @@ BrowserValueOrError(
 {
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
-    if (requestCode && requestCode != X11_WASM_XREQ_CREATE_PIXMAP)
+    if (requestCode && (!valid || requestCode != X11_WASM_XREQ_CREATE_PIXMAP))
         BrowserFlushPixmapRequests(display);
     if (valid) {
 	return 1;

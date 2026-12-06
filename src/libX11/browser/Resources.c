@@ -48,6 +48,7 @@ X11WasmCreateResource(
     Display *display,
     X11WasmResourceType type)
 {
+    BrowserFlushPixmapRequests(display);
     return BrowserCreateResourceWithId(display, type, X11WasmAllocXId(display));
 }
 

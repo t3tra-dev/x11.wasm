@@ -10,7 +10,8 @@ typedef struct {
 } BrowserCreatePixmapRequest;
 
 typedef struct BrowserPixmapBuffer {
-    size_t count;
+    struct BrowserPixmapBuffer *next;
+    size_t first, count;
     BrowserCreatePixmapRequest requests[256];
 } BrowserPixmapBuffer;
 
@@ -38,26 +39,46 @@ void
 BrowserFlushPixmapRequests(Display *display)
 {
     BrowserClient *client = BrowserClientForDisplay(display);
-    if (!client || !client->pixmapBuffer) return;
-    BrowserPixmapBuffer *buffer = client->pixmapBuffer;
+    if (!client || (!client->pixmapBuffer && !client->submittedPixmaps)) return;
     unsigned long clientId = client->id;
-    client->pixmapBuffer = NULL;
-    for (size_t i = 0; i < buffer->count && BrowserClientForId(clientId); i++)
-        CreatePixmapOnServer(client->display, &buffer->requests[i]);
-    ckfree(buffer);
+    if (client->pixmapBuffer) {
+        BrowserPixmapBuffer **tail = &client->submittedPixmaps;
+        while (*tail) tail = &(*tail)->next;
+        *tail = client->pixmapBuffer;
+        client->pixmapBuffer = NULL;
+    }
+
+    /* A backend callback can re-enter Xlib. Its requests follow the whole
+     * submitted batch, and XTestDiscard can only remove unsent output. */
+    while (client && client->submittedPixmaps) {
+        BrowserPixmapBuffer *buffer = client->submittedPixmaps;
+        BrowserCreatePixmapRequest request = buffer->requests[buffer->first++];
+        if (buffer->first == buffer->count) {
+            client->submittedPixmaps = buffer->next;
+            ckfree(buffer);
+        }
+        CreatePixmapOnServer(client->display, &request);
+        client = BrowserClientForId(clientId);
+    }
+}
+
+static Bool
+BufferContainsPixmap(BrowserPixmapBuffer *buffer, Pixmap id)
+{
+    for (; buffer; buffer = buffer->next)
+        for (size_t i = buffer->first; i < buffer->count; i++)
+            if (buffer->requests[i].id == id) return True;
+    return False;
 }
 
 Bool
 BrowserFlushPixmapById(Pixmap id)
 {
     for (BrowserClient *client = &x11wasm_primaryClient; client; client = client->next) {
-        BrowserPixmapBuffer *buffer = client->pixmapBuffer;
-        if (!buffer) continue;
-        for (size_t i = 0; i < buffer->count; i++) {
-            if (buffer->requests[i].id == id) {
-                BrowserFlushPixmapRequests(client->display);
-                return True;
-            }
+        if (BufferContainsPixmap(client->submittedPixmaps, id) ||
+                BufferContainsPixmap(client->pixmapBuffer, id)) {
+            BrowserFlushPixmapRequests(client->display);
+            return True;
         }
     }
     return False;
@@ -105,7 +126,8 @@ XCreatePixmap(
     BrowserPixmapBuffer *buffer = client->pixmapBuffer;
     if (!buffer) {
         client->pixmapBuffer = buffer = ckalloc(sizeof(*buffer));
-        buffer->count = 0;
+        buffer->next = NULL;
+        buffer->first = buffer->count = 0;
     }
     buffer->requests[buffer->count++] = request;
     if (buffer->count == sizeof(buffer->requests) / sizeof(buffer->requests[0])) {
