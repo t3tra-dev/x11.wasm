@@ -1,0 +1,8 @@
+--- a/XI/UngrabDeviceButton.m
++++ b/XI/UngrabDeviceButton.m
+@@ -229,4 +229,5 @@
+ 
+ >>CODE
++
+ 	if (!Setup_Extension_DeviceInfo(KeyMask | BtnMask))
+ 	    {

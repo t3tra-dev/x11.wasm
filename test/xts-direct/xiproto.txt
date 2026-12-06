@@ -1,11 +1,10 @@
 # Upstream Xst runs the selected purposes in their specified byte orders.
-# ChangeDeviceControl TP1 sends a native-endian resolution-control header on its swapped connection.
-# ChangeFeedbackControl TP1 sets STRINGCTL length to 8 for four keysyms (the wire length is 24).
+# tools/xts-xi-inputs contains the resolution-control and string-feedback input corrections.
 XIproto/AllowDeviceEvents 1 2 3
-XIproto/ChangeDeviceControl 2 3
+XIproto/ChangeDeviceControl 1 2 3
 XIproto/ChangeDeviceDontPropagateList 1 2 3
 XIproto/ChangeDeviceKeyMapping 1 2 3
-XIproto/ChangeFeedbackControl 2 3
+XIproto/ChangeFeedbackControl 1 2 3
 XIproto/ChangeKeyboardDevice 1 2 3 4
 XIproto/ChangePointerDevice 1 2 3 4
 XIproto/CloseDevice 1 2 3

@@ -1,0 +1,21 @@
+--- a/src/libproto/SendXIReq.c
++++ b/src/libproto/SendXIReq.c
+@@ -711,5 +711,17 @@
+ 		send1(client,(long) ((xChangeDeviceControlReq *)rp)->deviceid);
+ 		send1(client,(long) ((xChangeDeviceControlReq *)rp)->pad0);
+-		Send_Value_List(client, rp, sizeof (xChangeDeviceControlReq), 8);
++		if (((xChangeDeviceControlReq *)rp)->control == DEVICE_RESOLUTION &&
++		    rp->length * 4 >= sizeof(xChangeDeviceControlReq) + sizeof(xDeviceResolutionCtl)) {
++			xDeviceResolutionCtl *ctl = (xDeviceResolutionCtl *)((xChangeDeviceControlReq *)rp + 1);
++			send2(client, ctl->control);
++			send2(client, ctl->length);
++			send1(client, ctl->first_valuator);
++			send1(client, ctl->num_valuators);
++			send1(client, ctl->pad1);
++			send1(client, ctl->pad2);
++			Send_Value_List(client, rp, sizeof(xChangeDeviceControlReq) + sizeof(*ctl), 32);
++		} else {
++			Send_Value_List(client, rp, sizeof(xChangeDeviceControlReq), 8);
++		}
+ 		break;
+ 	default:

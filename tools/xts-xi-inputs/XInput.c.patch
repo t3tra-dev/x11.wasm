@@ -1,0 +1,11 @@
+--- a/src/lib/XInput.c
++++ b/src/lib/XInput.c
+@@ -435,6 +435,7 @@
+ 		strdata.xStr.class = StringFeedbackClass;
+ 		strdata.xStr.id = 0;
+-		strdata.xStr.length = sizeof(xStringFeedbackCtl);
+ 		strdata.xStr.num_keysyms = 4;
++		strdata.xStr.length = sizeof(xStringFeedbackCtl)
++		    + strdata.xStr.num_keysyms * sizeof(CARD32);
+ 		for (j=0; j<4; j++)
+ 		    strdata.strsyms[j] = S->syms_supported[j];

@@ -17,6 +17,14 @@ def run(args, **kwargs):
     subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
+def corrected_xi_input(source, out):
+    """Apply the pinned XTS input erratum to a build-local copy."""
+    corrected = out / source.name
+    patch = ROOT / "tools/xts-xi-inputs" / (source.name + ".patch")
+    run(["patch", "-s", "-F", "0", "-o", corrected, source, patch])
+    return corrected
+
+
 def read_plan(manifests):
     plan = []
     seen = set()
@@ -170,6 +178,8 @@ def build_xproto_helpers(upstream, cases, out, flags, env, *, xinput=False):
             extra.extend(["-Dtet_fork=xts_byte_order_case", "-Dexit=xts_case_exit"])
         obj = out / (prefix + "-" + name + ".o")
         src = (cases if name == "xproto" else source) / (name + ".c")
+        if name == "SendXIReq":
+            src = corrected_xi_input(src, out)
         run(["emcc", *flags, "-I", source, "-include", cases / "xproto.h",
              *extra, "-c", src, "-o", obj], env=env)
         objects.append(obj)
@@ -188,6 +198,8 @@ def build_xi_helpers(upstream, out, flags, env):
     objects = []
     for name in [*names, "xi"]:
         source = (HARNESS if name == "xi" else upstream / "src/lib") / (name + ".c")
+        if name == "XInput":
+            source = corrected_xi_input(source, out)
         extra = []
         if name == "startup":
             # Export init_xinput and its diagnostic tables. The browser harness
@@ -336,6 +348,9 @@ def main():
         source = upstream / group / test / (test + ".m")
         if not source.is_file():
             source = upstream / group / (test + ".m")
+        if name == "XI/UngrabDeviceButton":
+            # mc inserts tpstartup/setargs at the blank line after declarations.
+            source = corrected_xi_input(source, out)
         generated = directory / (test + ".c")
         selected = entry["purposes"]
         variant = ["-m"] if program_name.endswith("_m") else []
