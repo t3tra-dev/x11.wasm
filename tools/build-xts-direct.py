@@ -374,6 +374,8 @@ def main():
         if group == "Xproto" and program_name.endswith("_r5"):
             support.append(core_connector)
         if group in protocols:
+            # Xst's connection setup readers put a 131200-byte buffer on the C stack.
+            private_flags.extend(["-sSTACK_SIZE=256KB", "-sSTACK_OVERFLOW_CHECK=2"])
             support.append(protocols[group])
         if group in ("XI", "XIproto"):
             support[0] = xi_harness
