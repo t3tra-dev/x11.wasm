@@ -372,12 +372,15 @@ def main():
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
         private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
-        if test in ("XCloseDisplay", "XOpenDisplay", "XDisplayString", "XGetDefault"):
+        children = sorted(test_dir.glob("Test*.c")) if group.startswith("Xlib") else []
+        if children or test in ("XCloseDisplay", "XConnectionNumber", "XSetIOErrorHandler"):
             private_flags.append("-DT_" + test)
             companions.append(HARNESS / "single-child.c")
+        if children:
+            private_flags.append("-DXTS_EXEC_CHILDREN")
             # TET normally execs these standalone checkers. Keep each source
             # intact and give its entry point and boilerplate private names.
-            for child in sorted(test_dir.glob("Test*.c")):
+            for child in children:
                 obj = directory / (child.stem + ".o")
                 symbols = ["-D" + symbol + "=" + child.stem + "_" + symbol
                            for symbol in ("tet_main", "tet_testlist", "TestName", "ntests")]

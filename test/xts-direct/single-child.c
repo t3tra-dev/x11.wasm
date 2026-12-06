@@ -24,7 +24,7 @@ int tet_fork(void (*child)(void), void (*parent)(void), int timeout, int mask)
     }
     /* putenv and the helpers' manual edits to environ must not affect the
      * parent which TET resumes after this child. */
-    static const char *const keys[] = {"DISPLAY", "HOME", "XENVIRONMENT"};
+    static const char *const keys[] = {"DISPLAY", "HOME", "XENVIRONMENT", "RESOURCE_NAME"};
     char *saved[sizeof(keys) / sizeof(*keys)];
     for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
         const char *value = getenv(keys[i]);
@@ -47,7 +47,7 @@ int tet_fork(void (*child)(void), void (*parent)(void), int timeout, int mask)
     return exit_status;
 }
 
-#ifndef T_XCloseDisplay
+#ifdef XTS_EXEC_CHILDREN
 int xtest_putenv(char *setting)
 {
     return putenv(setting);
@@ -76,6 +76,9 @@ int Test4_tet_main(int, char **);
 int Test5_tet_main(int, char **);
 #else
 int Test1_tet_main(int, char **);
+#ifdef T_XSetWMProperties
+int Test2_tet_main(int, char **);
+#endif
 #endif
 int tet_exec(const char *file, char **argv, char **envp)
 {
@@ -87,8 +90,11 @@ int tet_exec(const char *file, char **argv, char **envp)
     else if (!strcmp(file, "./Test5")) Test5_tet_main(1, argv);
     else return -1;
 #else
-    if (strcmp(file, "./Test1")) return -1;
-    Test1_tet_main(1, argv);
+    if (!strcmp(file, "./Test1")) Test1_tet_main(1, argv);
+#ifdef T_XSetWMProperties
+    else if (!strcmp(file, "./Test2")) Test2_tet_main(1, argv);
+#endif
+    else return -1;
 #endif
     /* A normal successful checker exits through exec_cleanup. */
     xts_child_exit(1);
