@@ -51,6 +51,11 @@ union in `all_event_masks`. Select input explicitly on the root when needed.
 `XSync(dpy, True)` discards only that connection's queued events. Closing a
 connection releases its subscriptions and applies its resource close-down mode.
 
+The default Xlib error handler writes a diagnostic to stderr and exits the
+Wasm program. It returns after reporting `BadImplementation`, following Xlib.
+Applications that handle protocol errors themselves can install a handler
+with `XSetErrorHandler`. The default fatal I/O handler also reports and exits.
+
 Xlib can load BDF core fonts from the module's filesystem. Add the
 BDF files and a standard `fonts.dir` index under `/browser/fonts`, or select
 another directory with `XSetFontPath`. `XListFonts` uses the registered names,
@@ -111,6 +116,11 @@ embedded applications such as Tk. Most requests execute immediately.
 pixmap. Embedders calling `X11WasmFindResource` on its pending XID also
 submit the creator's queued pixmaps. Use the protocol SDK for general Xlib
 output buffering or a pollable `ConnectionNumber`.
+
+While another connection owns a server grab, direct clients queue property
+changes, deletions and rotations in request order. With Asyncify, property
+reads, atom interning and `XSync` can wait for the grab to end. The wire
+server checks the grab before dispatching each request.
 
 XTEST 2.2 accepts core and XI1 input through `<X11/extensions/XTest.h>` and
 the wire protocol. A delayed wire request suspends only the issuing connection.
@@ -180,13 +190,29 @@ through Asyncify, the observer opens a second connection and sends the
 upstream wakeup event. The test checks the return order, the event and
 the Xlib output buffer using the original assertions.
 
-Three XI test inputs carry local corrections in `tools/xts-xi-inputs/`.
-The build applies them to copies of the pinned sources. In
-`XI/UngrabDeviceButton` TP2 the generator must initialize the grab
+Three server-grab purposes run the TET parent and child callbacks on separate
+Wasm stacks. Both use direct Xlib connections to the same server. The parent
+checks for a property notification while it owns the grab, then checks again
+after it releases the grab or closes its connection. The browser runner waits
+for the final TET verdict after both callbacks finish.
+
+The default error-handler purposes run the child branch in an independent
+Wasm instance. The parent reads the child's redirected output and checks
+that the handler terminated the instance.
+
+The build applies local input corrections from `tools/xts-inputs/` to
+copies of the pinned XTS sources. In `XI/UngrabDeviceButton` TP2 the
+generator must initialize the grab
 arguments before the first request. In XIproto the request encoder writes
 resolution controls in the client's byte order, and the string feedback
 fixture includes the keysym array in its length. Both byte orders run the
 original protocol assertions.
+
+The `XGetClassHint` fixture writes correctly sized 8- and 16-bit properties.
+The `XcmsVisualOfCCC` fixture obtains a color conversion context from the
+default colormap before checking its visual ID. The `XUnsetICFocus` fixture
+creates and focuses an input context. It verifies that the configured focus window
+is preserved and observes the browser input method losing focus.
 
 Each purpose expects TET PASS by default. A manifest line can also record
 other observed verdicts. For example, `Xlib11/CreateNotify 1 NOTINUSE: 2`
@@ -207,24 +233,23 @@ runs with a PseudoColor primary screen as well. The XTS configuration uses
 core X11 event masks. The browser regressions cover the default wheel-enabled
 configuration. Xt chapters require the separate Intrinsics library.
 
-At XTS revision `6cf94400`, the default run checks 4,513 program/purpose
-pairs across 805 program variants. The table counts each upstream purpose
+At XTS revision `6cf94400`, the default run checks 4,521 program/purpose
+pairs across 809 program variants. The table counts each upstream purpose
 once per source program, including purposes exercised in both byte orders
 or as both a function and a macro.
 
 | Suite | TET PASS | Executed purposes | Upstream purposes |
 | --- | ---: | ---: | ---: |
-| Xlib3–17 and X/Open | 3,075 | 3,645 | 3,653 |
+| Xlib3–17 and X/Open | 3,083 | 3,653 | 3,653 |
 | Xproto | 389 | 389 | 389 |
 | XI | 285 | 316 | 316 |
 | XIproto | 108 | 108 | 108 |
 | SHAPE | 11 | 11 | 11 |
-| Total | 3,868 | 4,469 | 4,477 |
+| Total | 3,876 | 4,477 | 4,477 |
 
 The other 601 executed purposes return UNTESTED (318), NOTINUSE (270), or
-UNSUPPORTED (13). Three omitted server-grab purposes require concurrent TET
-processes. Two error-handler purposes capture a child process's output and exit
-status. Three have invalid inputs or can finish without calling the target API.
+UNSUPPORTED (13). The inventory lists the 1,458 Xt Intrinsics purposes
+separately.
 
 To run only the full XI and XIproto chapters, build them separately and
 point Playwright at that output.
