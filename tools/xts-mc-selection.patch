@@ -1,3 +1,36 @@
+--- a/main.c
++++ b/main.c
+@@ -499,11 +499,10 @@
+ 	return(NULL);
+ }
+ 
+-#define	MAXICLIST	100
+ static	struct	aslist	{
+ 	short	begin;
+ 	short	end;
+-} aslist[MAXICLIST];
++} *aslist;
+ static	int 	aslind;
+ 
+ static void
+@@ -511,6 +510,17 @@
+ char	*list;
+ {
+ char	*cp;
++
++	/* Reserve room for each comma- or whitespace-separated range in this -a. */
++	size_t capacity = (size_t)aslind + 1;
++	for (cp = list; *cp; cp++)
++		if (strchr(",\t\n ", *cp) != NULL)
++			capacity++;
++	aslist = realloc(aslist, capacity * sizeof(*aslist));
++	if (aslist == NULL) {
++		fprintf(stderr, "Out of memory for assertion list\n");
++		errexit();
++	}
+ 
+ 	for (cp = strtok(list, ",\t\n "); cp; cp = strtok((char*)0, ",\t\n ")) {
+ 		if (*cp == '-')
 --- a/sections.c
 +++ b/sections.c
 @@ -517,7 +517,7 @@

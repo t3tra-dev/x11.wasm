@@ -58,7 +58,7 @@ def build_mc(xts, out):
     # The pinned mc normally skips parsing unselected assertions. Process all
     # parser and codegen state, but emit definitions and TET entries only for -a.
     with TemporaryDirectory(dir=out) as temp:
-        for name in ("sections.c", "code.c"):
+        for name in ("main.c", "sections.c", "code.c"):
             original = source_dir / name
             local = Path(temp) / name
             shutil.copyfile(original, local)
