@@ -188,6 +188,7 @@ static int CheckKind(Display *display, X11WasmResource *w, int kind, int minor)
 
 static X11WasmResource *Destination(Display *display, Window id, int kind, int op, int minor)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, minor);
     if (!w || !CheckKind(display, w, kind, minor)) return NULL;
     if (op < ShapeSet || op > ShapeInvert) {
@@ -287,7 +288,7 @@ Bool XShapeQueryExtension(Display *display, int *eventBase, int *errorBase)
 
 Status XShapeQueryVersion(Display *display, int *major, int *minor)
 {
-    (void)display;
+    BrowserFlushPixmapRequests(display);
     if (major) *major = SHAPE_MAJOR_VERSION;
     if (minor) *minor = SHAPE_MINOR_VERSION;
     return True;
@@ -327,7 +328,7 @@ void XShapeCombineMask(Display *display, Window id, int kind, int x, int y, Pixm
         if (w->clientShape[kind]) SetShape(w, kind, NULL);
         return;
     }
-    X11WasmResource *p = X11WasmFindResource(mask);
+    X11WasmResource *p = BrowserFindServerResource(mask);
     if (!p || p->type != X11_WASM_RESOURCE_PIXMAP) {
         ShapeError(display, BadPixmap, mask, X_ShapeMask);
         return;
@@ -394,6 +395,7 @@ Status XShapeQueryExtents(Display *display, Window id, Bool *boundingShaped,
         int *bx, int *by, unsigned *bw, unsigned *bh, Bool *clipShaped,
         int *cx, int *cy, unsigned *cw, unsigned *ch)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeQueryExtents);
     if (!w) return False;
     XRectangle bounding = ShapeExtents(w, ShapeBounding);
@@ -438,6 +440,7 @@ void BrowserFreeWindowShapes(X11WasmResource *w)
 
 void XShapeSelectInput(Display *display, Window id, unsigned long mask)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeSelectInput);
     if (!w) return;
     BrowserClient *client = BrowserClientForDisplay(display);
@@ -459,12 +462,14 @@ void XShapeSelectInput(Display *display, Window id, unsigned long mask)
 
 unsigned long XShapeInputSelected(Display *display, Window id)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeInputSelected);
     return w && *FindSelection(w, BrowserClientForDisplay(display)) ? ShapeNotifyMask : 0;
 }
 
 XRectangle *XShapeGetRectangles(Display *display, Window id, int kind, int *count, int *ordering)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeGetRectangles);
     if (!w || !CheckKind(display, w, kind, X_ShapeGetRectangles)) return NULL;
     XRectangle fallback;

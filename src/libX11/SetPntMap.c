@@ -8,6 +8,7 @@ XChangeKeyboardMapping(
     KeySym *keysyms,
     int numCodes)
 {
+    BrowserFlushPixmapRequests(display);
     int i;
     X11WasmDisplayState *state = &x11wasm_browserDisplay;
     int changed = 0;
@@ -82,6 +83,7 @@ XSetPointerMapping(
     _Xconst unsigned char *map,
     int nmap)
 {
+    BrowserFlushPixmapRequests(display);
     int i;
     int j;
 

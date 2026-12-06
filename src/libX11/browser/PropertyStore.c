@@ -41,6 +41,7 @@ BrowserPropertyAtomOrError(
 {
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
+    BrowserFlushPixmapRequests(display);
     if (BrowserAtomIsValid(atom)) {
 	return 1;
     }

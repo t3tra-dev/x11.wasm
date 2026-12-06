@@ -36,7 +36,7 @@ int
 BrowserFlushToJs(
     Display *display)
 {
-    (void)display;
+    BrowserFlushPixmapRequests(display);
     if (display == &x11wasm_browserDisplay.display) {
 	x11wasm_browserDisplay.flushSerial++;
 	BrowserSyncRequestState(display);
@@ -109,6 +109,7 @@ BrowserCompleteRequest(
     } else {
 	BrowserInitDisplay();
     }
+    BrowserFlushPixmapRequests(display);
     LastKnownRequestProcessed(display)++;
     if (flush) {
 	result = BrowserFlushToJs(display);

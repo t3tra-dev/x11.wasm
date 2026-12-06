@@ -17,7 +17,7 @@ BrowserQueryBestDrawableResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource(drawable);
+    resourcePtr = BrowserFindServerResource(drawable);
     if ((resourcePtr == NULL)
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))) {
@@ -44,6 +44,7 @@ BrowserQueryBestSize(
     unsigned int *widthReturn,
     unsigned int *heightReturn)
 {
+    BrowserFlushPixmapRequests(display);
     if (!BrowserQueryBestDrawableResourceOrError(&display, drawable, shape,
 	    X11_WASM_XREQ_QUERY_BEST_SIZE)) {
 	return False;

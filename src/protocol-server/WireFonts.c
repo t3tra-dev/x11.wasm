@@ -87,7 +87,7 @@ void WireFonts(X11WasmWire *w, const unsigned char *p, size_t n)
     case X_QueryFont:
     case X_QueryTextExtents: {
         XID id = U32(4);
-        X11WasmResource *r = X11WasmFindResource(id);
+        X11WasmResource *r = BrowserFindServerResource(id);
         if (!r || r->type != X11_WASM_RESOURCE_FONT) {
             X11WasmTrackedGC *g = BrowserTrackedGCForGContext(id);
             if (!g) {

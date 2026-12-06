@@ -30,6 +30,7 @@ typedef struct BrowserClient {
     unsigned long id;
     struct X11WasmWire *wire;
     XID requestedId;
+    struct BrowserPixmapBuffer *pixmapBuffer;
     int closeMode;
     int closing;
     Bool closePending;
@@ -67,6 +68,11 @@ extern const size_t x11wasm_browserExtensionCount;
 
 /* Displays, clients and resource lifetime. */
 BrowserClient *BrowserClientForDisplay(Display *display);
+X11WasmResource *BrowserFindServerResource(XID id);
+Bool BrowserFlushPixmapById(Pixmap id);
+void BrowserFlushPixmapRequests(Display *display);
+Bool BrowserDiscardPixmapRequests(Display *display);
+X11WasmResource *BrowserCreateResourceWithId(Display *display, X11WasmResourceType type, XID id);
 BrowserClient *BrowserClientForId(unsigned long id);
 Display *BrowserOpenAdditionalConnection(void);
 Display *BrowserOpenConnection(const char *name);

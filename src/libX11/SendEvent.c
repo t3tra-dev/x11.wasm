@@ -8,6 +8,7 @@ XSendEvent(
     long mask,
     XEvent *event)
 {
+    BrowserFlushPixmapRequests(display);
     if (event == NULL) {
 	return False;
     }

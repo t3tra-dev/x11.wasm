@@ -240,7 +240,7 @@ BrowserCreatePixmapCursorImage(
     unsigned int hotX,
     unsigned int hotY)
 {
-    X11WasmResource *sourcePtr = X11WasmFindResource(source);
+    X11WasmResource *sourcePtr = BrowserFindServerResource(source);
     X11WasmResource *maskPtr;
 
     if ((cursorPtr == NULL) || (sourcePtr == NULL)
@@ -252,7 +252,7 @@ BrowserCreatePixmapCursorImage(
     if (mask == None) {
 	mask = source;
     }
-    maskPtr = X11WasmFindResource(mask);
+    maskPtr = BrowserFindServerResource(mask);
     if ((maskPtr == NULL) || (maskPtr->type != X11_WASM_RESOURCE_PIXMAP)
 	    || (maskPtr->depth != 1) || (maskPtr->width != sourcePtr->width)
 	    || (maskPtr->height != sourcePtr->height)) {

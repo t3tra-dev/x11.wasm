@@ -8,6 +8,7 @@ XQueryExtension(
     int *firstEventReturn,
     int *firstErrorReturn)
 {
+    BrowserFlushPixmapRequests(display);
     const X11WasmExtensionInfo *extensionPtr = BrowserFindExtension(name);
 
     (void)display;

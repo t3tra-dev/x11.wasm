@@ -37,7 +37,7 @@
 #include <config.h>
 #endif
 #include "WasmXcms.h"
-#include <X11Wasm/Browser.h>
+#include "../browser/Server.h"
 #include "Xcmsint.h"
 #include <X11/Xutil.h>
 
@@ -89,7 +89,7 @@ CmapRecForColormap(
             return _XcmsAddCmapRec(dpy, cmap, RootWindow(dpy, screen), DefaultVisual(dpy, screen));
         }
     }
-    X11WasmResource *map = X11WasmFindResource(cmap);
+    X11WasmResource *map = BrowserFindServerResource(cmap);
     if (!map || map->type != X11_WASM_RESOURCE_COLORMAP) return NULL;
     screen = map->screen;
     visual = map->visual;

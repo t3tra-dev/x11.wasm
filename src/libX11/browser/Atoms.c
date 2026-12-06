@@ -42,6 +42,7 @@ BrowserInternAtomBytes(Display *display, const char *name, size_t length, Bool o
 const char *
 BrowserAtomNameBytes(Display *display, Atom atom, size_t *length)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmAtomName *atomPtr;
     const char *predefined;
 

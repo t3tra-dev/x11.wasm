@@ -15,7 +15,8 @@ BrowserWindowResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource(window);
+    BrowserFlushPixmapRequests(display);
+    resourcePtr = BrowserFindServerResource(window);
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)) {
 	(void)BrowserReportXError(display, BadWindow, (XID)window,
@@ -40,7 +41,11 @@ BrowserDrawableResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource(drawable);
+    /* Consecutive creates can share a batch. Submit it when the new
+     * drawable is itself a pending pixmap. */
+    if (requestCode != X11_WASM_XREQ_CREATE_PIXMAP || !BrowserFindServerResource(drawable))
+        BrowserFlushPixmapRequests(display);
+    resourcePtr = BrowserFindServerResource(drawable);
     if ((resourcePtr == NULL)
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))) {
@@ -71,7 +76,8 @@ BrowserPixmapResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource(pixmap);
+    BrowserFlushPixmapRequests(display);
+    resourcePtr = BrowserFindServerResource(pixmap);
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP)) {
 	(void)BrowserReportXError(display, BadPixmap, (XID)pixmap,
@@ -96,7 +102,8 @@ BrowserFontResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource(font);
+    BrowserFlushPixmapRequests(display);
+    resourcePtr = BrowserFindServerResource(font);
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_FONT) || resourcePtr->clientReleased) {
 	(void)BrowserReportXError(display, BadFont, (XID)font, requestCode, 0);
@@ -120,7 +127,8 @@ BrowserCursorResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource((XID)cursor);
+    BrowserFlushPixmapRequests(display);
+    resourcePtr = BrowserFindServerResource((XID)cursor);
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_CURSOR)
 	    || resourcePtr->clientReleased) {
@@ -147,11 +155,12 @@ BrowserColormapOrError(
 	    *displayPtr = display;
 	}
     }
+    BrowserFlushPixmapRequests(display);
     if (((colormap == None) && allowNone)
 	    || (colormap == x11wasm_browserDisplay.defaultColormap)) {
 	return 1;
     }
-    resourcePtr = X11WasmFindResource((XID)colormap);
+    resourcePtr = BrowserFindServerResource((XID)colormap);
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_COLORMAP)) {
 	(void)BrowserReportXError(display, BadColor, (XID)colormap,
@@ -180,7 +189,8 @@ BrowserFontableResourceOrError(
 	    *displayPtr = display;
 	}
     }
-    resourcePtr = X11WasmFindResource(fontable);
+    BrowserFlushPixmapRequests(display);
+    resourcePtr = BrowserFindServerResource(fontable);
     if ((resourcePtr != NULL)
 	    && (resourcePtr->type == X11_WASM_RESOURCE_FONT) && !resourcePtr->clientReleased) {
 	*resolvedId = fontable;
@@ -218,6 +228,8 @@ BrowserValueOrError(
 {
     Display *display = (displayPtr != NULL) ? *displayPtr : NULL;
 
+    if (requestCode && requestCode != X11_WASM_XREQ_CREATE_PIXMAP)
+        BrowserFlushPixmapRequests(display);
     if (valid) {
 	return 1;
     }

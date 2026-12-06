@@ -7,6 +7,7 @@ XGetKeyboardMapping(
     int keycodeCount,
     int *keysymsPerKeycodeReturn)
 {
+    BrowserFlushPixmapRequests(display);
     KeySym *mapping;
     int keysymsPerKeycode;
     int i;
@@ -55,6 +56,7 @@ XGetPointerMapping(
     unsigned char *mapReturn,
     int nmap)
 {
+    BrowserFlushPixmapRequests(display);
     int count;
 
     if (display == NULL) {

@@ -26,7 +26,7 @@ XScreenSaverQueryVersion(
     int *majorVersionReturn,
     int *minorVersionReturn)
 {
-    (void)display;
+    BrowserFlushPixmapRequests(display);
     if (majorVersionReturn != NULL) {
 	*majorVersionReturn = ScreenSaverMajorVersion;
     }
@@ -95,13 +95,14 @@ XScreenSaverSelectInput(
     Drawable drawable,
     unsigned long eventMask)
 {
+    BrowserFlushPixmapRequests(display);
     X11WasmResource *resourcePtr;
 
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
     BrowserInitDisplay();
-    resourcePtr = X11WasmFindResource(drawable);
+    resourcePtr = BrowserFindServerResource(drawable);
     if ((resourcePtr == NULL)
 	    || ((resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 		    && (resourcePtr->type != X11_WASM_RESOURCE_PIXMAP))
@@ -127,6 +128,7 @@ XScreenSaverSuspend(
     Display *display,
     Bool suspend)
 {
+    BrowserFlushPixmapRequests(display);
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }

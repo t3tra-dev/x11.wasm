@@ -3,7 +3,7 @@
 X11WasmResource *
 BrowserColormapResource(Colormap id)
 {
-    X11WasmResource *map = X11WasmFindResource(id);
+    X11WasmResource *map = BrowserFindServerResource(id);
     return map && map->type == X11_WASM_RESOURCE_COLORMAP ? map : NULL;
 }
 

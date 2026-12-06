@@ -5,6 +5,7 @@ XUngrabKeyboard(
     Display *display,
     Time time)
 {
+    BrowserFlushPixmapRequests(display);
     Time effectiveTime;
 
     if (display == NULL) {

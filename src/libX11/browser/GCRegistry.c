@@ -157,6 +157,7 @@ BrowserGCOrError(
 	    *displayPtr = display;
 	}
     }
+    BrowserFlushPixmapRequests(display);
     if (!BrowserIsKnownGC(gc)) {
         (void)BrowserReportXError(display, BadGC, (XID)(uintptr_t)gc, requestCode, 0);
         return NULL;

@@ -4,7 +4,7 @@ unsigned int
 BrowserStylePixmap(
     Pixmap pixmap)
 {
-    X11WasmResource *pixmapPtr = X11WasmFindResource((XID)pixmap);
+    X11WasmResource *pixmapPtr = BrowserFindServerResource((XID)pixmap);
 
     if ((pixmapPtr == NULL)
 	    || (pixmapPtr->type != X11_WASM_RESOURCE_PIXMAP)) {
@@ -130,7 +130,7 @@ BrowserCursorShape(
     if (cursor == None) {
 	return 0;
     }
-    cursorPtr = X11WasmFindResource((XID)cursor);
+    cursorPtr = BrowserFindServerResource((XID)cursor);
     if ((cursorPtr == NULL) || (cursorPtr->type != X11_WASM_RESOURCE_CURSOR)) {
 	return 0;
     }
@@ -163,7 +163,7 @@ BrowserRetainCursor(
     if (cursor == None) {
 	return;
     }
-    cursorPtr = X11WasmFindResource((XID)cursor);
+    cursorPtr = BrowserFindServerResource((XID)cursor);
     if ((cursorPtr == NULL) || (cursorPtr->type != X11_WASM_RESOURCE_CURSOR)) {
 	return;
     }
@@ -179,7 +179,7 @@ BrowserReleaseCursor(
     if (cursor == None) {
 	return;
     }
-    cursorPtr = X11WasmFindResource((XID)cursor);
+    cursorPtr = BrowserFindServerResource((XID)cursor);
     if ((cursorPtr == NULL) || (cursorPtr->type != X11_WASM_RESOURCE_CURSOR)) {
 	return;
     }

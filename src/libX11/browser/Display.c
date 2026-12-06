@@ -80,7 +80,7 @@ BrowserRootForWindow(Window window)
 int
 BrowserColormapScreen(Colormap colormap)
 {
-    X11WasmResource *r = X11WasmFindResource(colormap);
+    X11WasmResource *r = BrowserFindServerResource(colormap);
     return r && r->type == X11_WASM_RESOURCE_COLORMAP ? r->screen : -1;
 }
 

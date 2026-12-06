@@ -311,7 +311,7 @@ BrowserWindowProtocolTarget(
 
     targetWindow = BrowserWindowMetadataTarget((Window)resourcePtr->id);
     if (targetWindow != (Window)resourcePtr->id) {
-	candidatePtr = X11WasmFindResource(targetWindow);
+	candidatePtr = BrowserFindServerResource(targetWindow);
 	if (BrowserResourceSupportsProtocol(candidatePtr, protocolAtom)) {
 	    return (Window)candidatePtr->id;
 	}

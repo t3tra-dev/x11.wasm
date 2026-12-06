@@ -239,6 +239,7 @@ BrowserHasSystemFontPath(void)
 X11WasmResource *
 BrowserOpenFont(Display *display, const char *name)
 {
+    BrowserFlushPixmapRequests(display);
     if (!name || !*name) return NULL;
     X11WasmResource *font = X11WasmCreateResource(display, X11_WASM_RESOURCE_FONT);
     if (!font) return NULL;

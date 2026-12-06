@@ -49,7 +49,7 @@ X11WasmQueueWindowProtocol(
     XEvent event;
 
     BrowserInitDisplay();
-    resourcePtr = X11WasmFindResource((Window)window);
+    resourcePtr = BrowserFindServerResource((Window)window);
     if ((resourcePtr == NULL)
 	    || (resourcePtr->type != X11_WASM_RESOURCE_WINDOW)
 	    || (protocolUtf8 == NULL)) {

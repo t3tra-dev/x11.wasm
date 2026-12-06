@@ -141,7 +141,7 @@ static int BaseInUse(uint32_t base)
 
 int WireNewID(X11WasmWire *w, uint32_t id)
 {
-    if ((id & ~WIRE_ID_MASK) != w->base || X11WasmFindResource(id) ||
+    if ((id & ~WIRE_ID_MASK) != w->base || BrowserFindServerResource(id) ||
         BrowserTrackedGCForGContext(id)) {
         WireError(w, BadIDChoice, id);
         return 0;
@@ -225,7 +225,7 @@ static void Setup(X11WasmWire *w, const unsigned char *request)
     }
     for (int i = 0; i < ScreenCount(d); i++) {
         Screen *screen = ScreenOfDisplay(d, i);
-        X11WasmResource *root = X11WasmFindResource(screen->root);
+        X11WasmResource *root = BrowserFindServerResource(screen->root);
         WirePut32(w, p, screen->root);
         WirePut32(w, p + 4, screen->cmap);
         WirePut32(w, p + 8, screen->white_pixel);

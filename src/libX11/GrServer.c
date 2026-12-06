@@ -2,6 +2,7 @@
 
 int XGrabServer(Display *display)
 {
+    BrowserFlushPixmapRequests(display);
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }

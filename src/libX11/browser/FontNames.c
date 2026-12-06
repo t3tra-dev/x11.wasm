@@ -392,7 +392,7 @@ BrowserFontUnderlineThickness(
     int thickness;
 
     if (fontPtr != NULL) {
-	X11WasmResource *resourcePtr = X11WasmFindResource(fontPtr->fid);
+	X11WasmResource *resourcePtr = BrowserFindServerResource(fontPtr->fid);
 
 	if ((resourcePtr != NULL)
 		&& (resourcePtr->type == X11_WASM_RESOURCE_FONT)

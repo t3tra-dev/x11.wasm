@@ -7,6 +7,7 @@ XListFonts(
     int maxnames,
     int *actualCountReturn)
 {
+    BrowserFlushPixmapRequests(display);
     char **names;
     const char *familyPattern = NULL;
     size_t familyPatternLength = 0;

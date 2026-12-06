@@ -186,7 +186,7 @@ BrowserApplyNetWmStateClientMessage(
 	    || (eventPtr->format != 32) || (eventPtr->window == None)) {
 	return;
     }
-    resourcePtr = X11WasmFindResource(eventPtr->window);
+    resourcePtr = BrowserFindServerResource(eventPtr->window);
     if (resourcePtr == NULL) {
 	return;
     }

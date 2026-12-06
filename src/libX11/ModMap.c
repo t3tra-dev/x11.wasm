@@ -134,6 +134,7 @@ XModifierKeymap *
 XGetModifierMapping(
     Display *display)
 {
+    BrowserFlushPixmapRequests(display);
     XModifierKeymap *mapPtr;
     X11WasmDisplayState *state = &x11wasm_browserDisplay;
     int maxKeyPerMod;
@@ -177,6 +178,7 @@ XSetModifierMapping(
     Display *display,
     XModifierKeymap *mapPtr)
 {
+    BrowserFlushPixmapRequests(display);
     int maxKeyPerMod;
     int modifier;
     int slot;

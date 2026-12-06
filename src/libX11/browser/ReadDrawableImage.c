@@ -94,7 +94,7 @@ BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image
     unsigned long pixel;
     Pixmap tile;
     BrowserResolveWindowBorderStyle(window, NULL, &pixel, &tile);
-    X11WasmResource *pixmap = tile ? X11WasmFindResource(tile) : NULL;
+    X11WasmResource *pixmap = tile ? BrowserFindServerResource(tile) : NULL;
     XImage *pattern = pixmap ? XGetImage(display, tile, 0, 0,
             pixmap->width, pixmap->height, AllPlanes, ZPixmap) : NULL;
     /* The border tile and the background tile share the same origin. */

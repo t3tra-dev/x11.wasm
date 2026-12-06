@@ -16,7 +16,7 @@ X11WasmAllocXId(
 }
 
 X11WasmResource *
-X11WasmFindResource(
+BrowserFindServerResource(
     XID id)
 {
     X11WasmResource *resourcePtr;
@@ -33,9 +33,26 @@ X11WasmFindResource(
 }
 
 X11WasmResource *
+X11WasmFindResource(XID id)
+{
+    /* The embedding API can inspect the pixmap it just created without a
+     * Display argument. Protocol lookups only see submitted resources. */
+    X11WasmResource *resource = BrowserFindServerResource(id);
+    if (!resource && BrowserFlushPixmapById(id))
+        resource = BrowserFindServerResource(id);
+    return resource;
+}
+
+X11WasmResource *
 X11WasmCreateResource(
     Display *display,
     X11WasmResourceType type)
+{
+    return BrowserCreateResourceWithId(display, type, X11WasmAllocXId(display));
+}
+
+X11WasmResource *
+BrowserCreateResourceWithId(Display *display, X11WasmResourceType type, XID id)
 {
     X11WasmResource *resourcePtr;
 
@@ -45,7 +62,7 @@ X11WasmCreateResource(
     }
     resourcePtr = (X11WasmResource *)ckalloc(sizeof(X11WasmResource));
     memset(resourcePtr, 0, sizeof(X11WasmResource));
-    resourcePtr->id = X11WasmAllocXId(display);
+    resourcePtr->id = id;
     resourcePtr->type = type;
     resourcePtr->display = display;
     resourcePtr->clientSerial = BrowserClientForDisplay(display)->id;
@@ -322,7 +339,7 @@ X11WasmSetPixmapColormap(
 	return;
     }
     if ((colormap != None) && (colormap != x11wasm_browserDisplay.defaultColormap)) {
-	X11WasmResource *colormapPtr = X11WasmFindResource((XID)colormap);
+	X11WasmResource *colormapPtr = BrowserFindServerResource((XID)colormap);
 
 	if ((colormapPtr == NULL)
 		|| (colormapPtr->type != X11_WASM_RESOURCE_COLORMAP)) {

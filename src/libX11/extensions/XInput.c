@@ -11,6 +11,7 @@ unsigned long
 BrowserXiBeginRequest(Display **display)
 {
     if (!*display) *display = X11WasmGetDisplay(NULL);
+    BrowserFlushPixmapRequests(*display);
     BrowserClient *client = BrowserClientForDisplay(*display);
     if (!client || client->wire) return 0;
     ++LastKnownRequestProcessed(*display);

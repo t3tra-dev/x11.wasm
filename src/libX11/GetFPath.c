@@ -5,6 +5,7 @@ XGetFontPath(
     Display *display,
     int *npathsReturn)
 {
+    BrowserFlushPixmapRequests(display);
     char **path;
     int count;
 

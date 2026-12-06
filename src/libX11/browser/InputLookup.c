@@ -243,7 +243,7 @@ BrowserSyncInputContext(
     fontSet = inputContext->preedit.hasFontSet
 	    ? inputContext->preedit.fontSet : NULL;
     if ((fontSet != NULL) && (fontSet->fontStruct != NULL)) {
-	X11WasmResource *fontPtr = X11WasmFindResource(fontSet->fontStruct->fid);
+	X11WasmResource *fontPtr = BrowserFindServerResource(fontSet->fontStruct->fid);
 
 	if ((fontPtr != NULL) && (fontPtr->type == X11_WASM_RESOURCE_FONT)) {
 	    fontPixelSize = fontPtr->fontPixelSize;

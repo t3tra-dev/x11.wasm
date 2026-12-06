@@ -5,6 +5,7 @@ XListExtensions(
     Display *display,
     int *nextensionsReturn)
 {
+    BrowserFlushPixmapRequests(display);
     char **list;
     size_t count = x11wasm_browserExtensionCount;
     size_t i;

@@ -32,13 +32,13 @@ BrowserApplyGCValues(
     }
     X11WasmGC *state = (X11WasmGC *)gc;
     if (mask & GCFont)
-        BrowserReplaceGCReference(&state->font, X11WasmFindResource(values->font));
+        BrowserReplaceGCReference(&state->font, BrowserFindServerResource(values->font));
     if (mask & GCTile)
-        BrowserReplaceGCReference(&state->tile, X11WasmFindResource(values->tile));
+        BrowserReplaceGCReference(&state->tile, BrowserFindServerResource(values->tile));
     if (mask & GCStipple)
-        BrowserReplaceGCReference(&state->stipple, X11WasmFindResource(values->stipple));
+        BrowserReplaceGCReference(&state->stipple, BrowserFindServerResource(values->stipple));
     if (mask & GCClipMask)
-        BrowserReplaceGCReference(&state->clipMask, X11WasmFindResource(values->clip_mask));
+        BrowserReplaceGCReference(&state->clipMask, BrowserFindServerResource(values->clip_mask));
 #define COPY_GC_FIELD(bit, field) \
     if (mask & (bit)) { gc->field = values->field; }
     COPY_GC_FIELD(GCFunction, function);

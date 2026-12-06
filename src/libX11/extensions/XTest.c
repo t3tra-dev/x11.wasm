@@ -6,6 +6,7 @@
 
 Bool XTestQueryExtension(Display *display, int *events, int *errors, int *major, int *minor)
 {
+    BrowserFlushPixmapRequests(display);
     if (!XQueryExtension(display, XTestExtensionName, NULL, events, errors)) return False;
     if (major) *major = XTestMajorVersion;
     if (minor) *minor = XTestMinorVersion;
@@ -40,6 +41,7 @@ static Cursor SpriteCursor(void)
 
 Bool XTestCompareCursorWithWindow(Display *d, Window window, Cursor cursor)
 {
+    BrowserFlushPixmapRequests(d);
     BrowserInitDisplay();
     X11WasmResource *win = BrowserWindowResource(window);
     if (!win) {
@@ -48,7 +50,7 @@ Bool XTestCompareCursorWithWindow(Display *d, Window window, Cursor cursor)
     }
     if (cursor == XTestCurrentCursor) cursor = SpriteCursor();
     else if (cursor != None) {
-        X11WasmResource *r = X11WasmFindResource(cursor);
+        X11WasmResource *r = BrowserFindServerResource(cursor);
         if (!r || r->type != X11_WASM_RESOURCE_CURSOR || r->clientReleased) {
             TestError(d, X_XTestCompareCursor, BadCursor, cursor);
             return False;
@@ -135,16 +137,19 @@ static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
 
 int XTestFakeKeyEvent(Display *d, unsigned key, Bool press, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return FakeCoreInput(d, press ? KeyPress : KeyRelease, key, None, 0, 0, delay);
 }
 
 int XTestFakeButtonEvent(Display *d, unsigned button, Bool press, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return FakeCoreInput(d, press ? ButtonPress : ButtonRelease, button, None, 0, 0, delay);
 }
 
 int XTestFakeMotionEvent(Display *d, int screen, int x, int y, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     if (!d) d = X11WasmGetDisplay(NULL);
     if (screen < -1 || screen >= ScreenCount(d)) return 0;
     return FakeCoreInput(d, MotionNotify, False, screen < 0 ? None : RootWindow(d, screen),
@@ -153,6 +158,7 @@ int XTestFakeMotionEvent(Display *d, int screen, int x, int y, unsigned long del
 
 int XTestFakeRelativeMotionEvent(Display *d, int x, int y, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return FakeCoreInput(d, MotionNotify, True, None, (int16_t)x, (int16_t)y, delay);
 }
 
@@ -217,6 +223,7 @@ static int FakeDeviceInput(Display *d, XID id, int type, unsigned detail,
 int XTestFakeDeviceKeyEvent(Display *d, XDevice *dev, unsigned key, Bool press,
         int *axes, int count, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return dev && FakeDeviceInput(d, dev->device_id, BROWSER_XI_EVENT +
             (press ? XI_DeviceKeyPress : XI_DeviceKeyRelease), key, 0, count, axes, delay);
 }
@@ -224,6 +231,7 @@ int XTestFakeDeviceKeyEvent(Display *d, XDevice *dev, unsigned key, Bool press,
 int XTestFakeDeviceButtonEvent(Display *d, XDevice *dev, unsigned button, Bool press,
         int *axes, int count, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return dev && FakeDeviceInput(d, dev->device_id, BROWSER_XI_EVENT +
             (press ? XI_DeviceButtonPress : XI_DeviceButtonRelease), button, 0, count, axes, delay);
 }
@@ -231,6 +239,7 @@ int XTestFakeDeviceButtonEvent(Display *d, XDevice *dev, unsigned button, Bool p
 int XTestFakeDeviceMotionEvent(Display *d, XDevice *dev, Bool relative, int first,
         int *axes, int count, unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return dev && FakeDeviceInput(d, dev->device_id, BROWSER_XI_EVENT + XI_DeviceMotionNotify,
             relative, first, count, axes, delay);
 }
@@ -238,6 +247,7 @@ int XTestFakeDeviceMotionEvent(Display *d, XDevice *dev, Bool relative, int firs
 int XTestFakeProximityEvent(Display *d, XDevice *dev, Bool in, int *axes, int count,
         unsigned long delay)
 {
+    BrowserFlushPixmapRequests(d);
     return dev && FakeDeviceInput(d, dev->device_id, BROWSER_XI_EVENT +
             (in ? XI_ProximityIn : XI_ProximityOut), 0, 0, count, axes, delay);
 }
@@ -269,6 +279,7 @@ static void WireFakeDevice(X11WasmWire *w, const unsigned char *p, size_t n)
 
 int XTestGrabControl(Display *d, Bool impervious)
 {
+    BrowserFlushPixmapRequests(d);
     BrowserClient *client = BrowserClientForDisplay(d);
     if (!client) return 0;
     if (impervious != True && impervious != False) {
@@ -295,10 +306,7 @@ void XTestSetVisualIDOfVisual(Visual *visual, VisualID id)
 
 Status XTestDiscard(Display *d)
 {
-    /* Direct Xlib submits requests immediately. Wire frames belong to the
-     * server once written, and are not part of an Xlib output buffer. */
-    (void)d;
-    return False;
+    return BrowserDiscardPixmapRequests(d);
 }
 
 void WireXTest(X11WasmWire *w, const unsigned char *p, size_t n)

@@ -6,6 +6,7 @@ XListHosts(
     int *nhosts,
     Bool *state)
 {
+    BrowserFlushPixmapRequests(display);
     XHostAddress *hosts;
     char *addressPtr;
     size_t addressBytes = 0;

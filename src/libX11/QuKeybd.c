@@ -5,6 +5,7 @@ XQueryKeymap(
     Display *display,
     char keysReturn[32])
 {
+    BrowserFlushPixmapRequests(display);
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     } else {

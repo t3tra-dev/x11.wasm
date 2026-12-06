@@ -14,6 +14,6 @@ XScreenResourceString(
     BrowserInitDisplay();
     display = XDisplayOfScreen(screen);
     screenResourcesAtom = XInternAtom(display, "SCREEN_RESOURCES", False);
-    rootPtr = X11WasmFindResource((XID)XRootWindowOfScreen(screen));
+    rootPtr = BrowserFindServerResource((XID)XRootWindowOfScreen(screen));
     return BrowserCopyStringProperty(rootPtr, screenResourcesAtom);
 }

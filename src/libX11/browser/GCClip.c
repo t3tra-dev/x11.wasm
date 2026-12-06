@@ -223,7 +223,7 @@ void
 BrowserApplyGCClipAt(GC gc, Drawable drawable, int offsetX, int offsetY)
 {
     X11WasmGCClip *clipPtr = BrowserFindGCClip(gc, 0);
-    X11WasmResource *resourcePtr = X11WasmFindResource(drawable);
+    X11WasmResource *resourcePtr = BrowserFindServerResource(drawable);
 
     int originX = (gc ? gc->clip_x_origin : 0) + offsetX;
     int originY = (gc ? gc->clip_y_origin : 0) + offsetY;

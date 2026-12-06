@@ -120,7 +120,7 @@ int BrowserXIGrabStatus(Display *requester, XID device)
 
 static int GrabWindow(Display *display, Window window, int minor)
 {
-    X11WasmResource *r = X11WasmFindResource(window);
+    X11WasmResource *r = BrowserFindServerResource(window);
     if (r && r->type == X11_WASM_RESOURCE_WINDOW) return 1;
     return BrowserXiError(display, BadWindow, window, minor);
 }
@@ -184,7 +184,7 @@ int XGrabDevice(Display *d, XDevice *device, Window w, Bool owner, int count,
             !CheckOptions(&spec, X_GrabDevice) ||
             !BrowserXIClassMask(d, id, count, classes, X_GrabDevice, &spec.mask)) return GrabSuccess;
     if (!BrowserRequestTimeIsValid(time, lastGrab[id])) return GrabInvalidTime;
-    if (!BrowserResourceIsVisible(X11WasmFindResource(w))) return GrabNotViewable;
+    if (!BrowserResourceIsVisible(BrowserFindServerResource(w))) return GrabNotViewable;
     int status = BrowserXIGrabStatus(d, id);
     if (status != GrabSuccess) return status;
     Activate(id, &spec, time, 0, 0);

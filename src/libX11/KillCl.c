@@ -14,7 +14,8 @@ XKillClient(
     } else {
 	BrowserInitDisplay();
     }
-    resourcePtr = (resource != AllTemporary) ? X11WasmFindResource(resource)
+    BrowserFlushPixmapRequests(display);
+    resourcePtr = (resource != AllTemporary) ? BrowserFindServerResource(resource)
 	    : NULL;
     gcPtr = ((resource != AllTemporary) && (resourcePtr == NULL))
 	    ? BrowserTrackedGCForGContext((GContext)resource) : NULL;
@@ -31,6 +32,7 @@ XKillClient(
         for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
             if (c->id == clientSerial) {
                 /* An explicit KillClient is processed on the requesting connection. */
+                BrowserDiscardPixmapRequests(c->display);
                 BrowserCloseClientDisplay(c);
                 return Success;
             }

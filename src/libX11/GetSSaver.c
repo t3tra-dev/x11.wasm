@@ -8,6 +8,7 @@ XGetScreenSaver(
     int *preferBlankingReturn,
     int *allowExposuresReturn)
 {
+    BrowserFlushPixmapRequests(display);
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }

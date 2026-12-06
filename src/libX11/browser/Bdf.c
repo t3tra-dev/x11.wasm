@@ -367,7 +367,7 @@ DrawGlyph(const BdfGlyph *glyph, X11WasmResource *target, GC gc, GC style, int x
 static X11WasmResource *
 FontSetStrike(XFontSet fs)
 {
-    X11WasmResource *font = fs && fs->fontStruct ? X11WasmFindResource(fs->fontStruct->fid) : NULL;
+    X11WasmResource *font = fs && fs->fontStruct ? BrowserFindServerResource(fs->fontStruct->fid) : NULL;
     return font && font->bdfBitmaps ? font : NULL;
 }
 

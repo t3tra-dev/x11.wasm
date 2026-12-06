@@ -10,9 +10,9 @@ BrowserWindowRootOffset(
     int y = 0;
     X11WasmResource *resourcePtr;
 
-    for (resourcePtr = X11WasmFindResource(window);
+    for (resourcePtr = BrowserFindServerResource(window);
 	    resourcePtr != NULL && !BrowserIsRoot(resourcePtr);
-	    resourcePtr = X11WasmFindResource(resourcePtr->parent)) {
+	    resourcePtr = BrowserFindServerResource(resourcePtr->parent)) {
 	x += resourcePtr->x + (int)resourcePtr->borderWidth;
 	y += resourcePtr->y + (int)resourcePtr->borderWidth;
     }
@@ -28,7 +28,7 @@ X11WasmResource *
 BrowserWindowResource(
     Window window)
 {
-    X11WasmResource *resourcePtr = X11WasmFindResource(window);
+    X11WasmResource *resourcePtr = BrowserFindServerResource(window);
 
     if ((resourcePtr != NULL)
 	    && (resourcePtr->type == X11_WASM_RESOURCE_WINDOW)) {
@@ -168,7 +168,7 @@ BrowserResourceIsVisible(
 	}
 	resourcePtr = (resourcePtr->parentPtr != NULL)
 		? resourcePtr->parentPtr
-		: X11WasmFindResource(resourcePtr->parent);
+		: BrowserFindServerResource(resourcePtr->parent);
     }
     return 0;
 }
@@ -268,9 +268,9 @@ BrowserWindowInTree(
     if (window == ancestor) {
 	return 1;
     }
-    for (resourcePtr = X11WasmFindResource(window);
+    for (resourcePtr = BrowserFindServerResource(window);
 	    resourcePtr != NULL && !BrowserIsRoot(resourcePtr);
-	    resourcePtr = X11WasmFindResource(resourcePtr->parent)) {
+	    resourcePtr = BrowserFindServerResource(resourcePtr->parent)) {
 	if (resourcePtr->parent == ancestor) {
 	    return 1;
 	}
