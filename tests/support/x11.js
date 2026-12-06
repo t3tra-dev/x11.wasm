@@ -36,6 +36,20 @@ async function waitForX11Runtime(page) {
   });
 }
 
+// Install a client error handler only for probes that deliberately send bad requests.
+async function collectXErrors(page) {
+  await page.evaluate(() => {
+    const module = /** @type {any} */ (window).Module;
+    module.testXErrors = [];
+    module._X11WasmTestCollectXErrors(1);
+  });
+  return () => page.evaluate(() => {
+    const module = /** @type {any} */ (window).Module;
+    module._X11WasmTestCollectXErrors(0);
+    return module.testXErrors;
+  });
+}
+
 async function createMappedWindow(page, initialState = 1) {
   const windowId = await page.evaluate((state) => {
     const module =
@@ -62,6 +76,7 @@ async function createMappedWindows(page, count, initialState = 1) {
 }
 
 module.exports = {
+  collectXErrors,
   createMappedWindow,
   createMappedWindows,
   expect,

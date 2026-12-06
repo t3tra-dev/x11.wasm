@@ -2308,9 +2308,7 @@ X11WasmTestXlibApis(void)
     if (XSetIOErrorHandler(NULL) != BrowserTestXIOErrorHandler) {
 	goto cleanup;
     }
-    if ((x11wasm_ioErrorHandler == NULL)
-	    || (x11wasm_ioErrorHandler == BrowserTestXIOErrorHandler)
-	    || (x11wasm_ioErrorHandler(&x11wasm_browserDisplay.display) != 0)
+    if ((XSetIOErrorHandler(NULL) != BrowserDefaultIOErrorHandler)
 	    || (x11wasm_browserTestXIOErrorCount != 1)) {
 	goto cleanup;
     }

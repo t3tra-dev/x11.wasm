@@ -79,6 +79,27 @@ RecordError(Display *display, XErrorEvent *error)
     return 0;
 }
 
+static XErrorHandler previousTestHandler;
+
+static int
+CollectXError(Display *display, XErrorEvent *error)
+{
+    char text[80];
+    XGetErrorText(display, error->error_code, text, sizeof(text));
+    EM_ASM({ Module['testXErrors'].push([$0, UTF8ToString($1)]); }, error->request_code, text);
+    return 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void
+X11WasmTestCollectXErrors(int enable)
+{
+    if (enable) {
+        previousTestHandler = XSetErrorHandler(CollectXError);
+    } else {
+        XSetErrorHandler(previousTestHandler);
+    }
+}
+
 /* Return the failing assertion's line number to the browser harness. */
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
 

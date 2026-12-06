@@ -394,6 +394,9 @@ def main():
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
         private_flags = ["-I", test_dir, "-D_PIX_VAL_"] if companions else []
+        if test in ("XSetErrorHandler", "XSetIOErrorHandler"):
+            companions.append(HARNESS / "error-child.c")
+            private_flags.append("-sEXIT_RUNTIME=1")
         children = sorted(test_dir.glob("Test*.c")) if group.startswith("Xlib") else []
         if children or test in ("XCloseDisplay", "XConnectionNumber", "XSetIOErrorHandler"):
             private_flags.append("-DT_" + test)

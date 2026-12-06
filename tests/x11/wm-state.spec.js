@@ -1,6 +1,6 @@
 // @ts-check
 
-const { expect, test, waitForX11Runtime } = require("../support/x11");
+const { collectXErrors, expect, test, waitForX11Runtime } = require("../support/x11");
 
 test("WM_STATE persists through map iconify restore withdraw and property operations", async ({ page }) => {
   await waitForX11Runtime(page);
@@ -33,6 +33,7 @@ test("WM_STATE persists through map iconify restore withdraw and property operat
 
 test("WM_STATE initial hints and invalid iconify screen do not loop or change state", async ({ page }) => {
   await waitForX11Runtime(page);
+  const readErrors = await collectXErrors(page);
   const result = await page.evaluate(() => {
     const m = /** @type {any} */ (window).Module;
     const id = m._X11WasmTestGeometryWindow();
@@ -45,5 +46,6 @@ test("WM_STATE initial hints and invalid iconify screen do not loop or change st
     const invalid = op(1, 99);
     return {initial, invalid, after: op(), notifications: op(8)};
   });
+  expect(await readErrors()).toEqual([[10, "BadValue"]]);
   expect(result).toEqual({initial: [3, 1], invalid: 0, after: 3, notifications: 0});
 });

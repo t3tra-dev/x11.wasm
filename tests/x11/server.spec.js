@@ -1,6 +1,7 @@
 // @ts-check
 
 const {
+  collectXErrors,
   createMappedWindow,
   createMappedWindows,
   expect,
@@ -765,6 +766,7 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
   await waitForX11Runtime(page);
   const [grabId, otherId] = await createMappedWindows(page, 2);
 
+  const readErrors = await collectXErrors(page);
   const grabResults = await page.evaluate(({ windowId, otherWindowId }) => {
     const module =
       /** @type {Window & { Module?: { _X11WasmQueuePointerEvent?: Function, _X11WasmQueueKeyEvent?: Function, _XGrabPointer?: Function, _XUngrabPointer?: Function, _XGrabKeyboard?: Function, _XUngrabKeyboard?: Function } }} */ (
@@ -1024,6 +1026,7 @@ test("X grab APIs validate explicit timestamps", async ({ page }) => {
     };
   }, { windowId: grabId, otherWindowId: otherId });
 
+  expect(await readErrors()).toEqual([[26, "BadValue"]]);
   expect(grabResults).toEqual({
     pointerSeed: 1,
     pointerInvalidEventMask: 0,

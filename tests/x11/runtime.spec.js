@@ -1,6 +1,7 @@
 // @ts-check
 
 const {
+  collectXErrors,
   createMappedWindow,
   createMappedWindows,
   expect,
@@ -191,6 +192,7 @@ test("X event queue and display keycode APIs preserve ordering", async ({
 }) => {
   await waitForX11Runtime(page);
 
+  const readErrors = await collectXErrors(page);
   const result = await page.evaluate(() => {
     const module =
       /** @type {Window & { Module?: { _X11WasmTestEventQueueAndKeycodeApis?: Function } }} */ (
@@ -202,6 +204,7 @@ test("X event queue and display keycode APIs preserve ordering", async ({
     return module._X11WasmTestEventQueueAndKeycodeApis();
   });
 
+  expect(await readErrors()).toEqual([[116, "BadValue"], [116, "BadValue"], [116, "BadValue"]]);
   expect(result).toBe(1);
 });
 
@@ -841,9 +844,11 @@ test("X drawing requests update browser request metadata", async ({ page }) => {
 test("XTEST changes client GC handles independently of their server XIDs", async ({ page }) => {
   await page.goto("/x11.html");
   await waitForX11Runtime(page);
+  const readErrors = await collectXErrors(page);
   const result = await page.evaluate(() =>
     /** @type {Window & {Module?:{_X11WasmTestClientGContext?():number}}} */ (window)
       .Module?._X11WasmTestClientGContext?.());
+  expect(await readErrors()).toEqual([[64, "BadGC"]]);
   expect(result).toBe(1);
 });
 
@@ -967,6 +972,7 @@ test("Xlib extension and error text compatibility APIs are stable", async ({
     timeout: 15000,
   });
 
+  const readErrors = await collectXErrors(page);
   const result = await page.evaluate(() => {
     const module =
       /** @type {Window & { Module?: { _X11WasmTestXlibApis?: Function } }} */ (
@@ -978,6 +984,9 @@ test("Xlib extension and error text compatibility APIs are stable", async ({
     return module._X11WasmTestXlibApis();
   });
 
+  expect(await readErrors()).toEqual([
+    [118, "BadValue"], [55, "BadMatch"], [1, "BadMatch"], [92, "BadColor"],
+  ]);
   expect(result).toBe(1);
 });
 

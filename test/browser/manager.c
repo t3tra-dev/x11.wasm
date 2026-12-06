@@ -29,7 +29,8 @@ X11WasmTestManagerWindow(int mode)
 	}
 	XMapWindow(display, metadata);
     }
-    widget = XCreateSimpleWindow(display, metadata, 2, 3, 20, 15, 0, 0, 0);
+    /* An InputOnly parent cannot contain an InputOutput widget. */
+    widget = mode == 4 ? None : XCreateSimpleWindow(display, metadata, 2, 3, 20, 15, 0, 0, 0);
     if (mode != 5) {
 	XSetWMProtocols(display, frame, &protocol, 1);
     }

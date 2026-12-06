@@ -146,17 +146,18 @@ BrowserDefaultErrorHandler(
     Display *display,
     XErrorEvent *eventPtr)
 {
-    (void)display;
-    (void)eventPtr;
-    return 0;
+    fprintf(stderr, "X Error on display %s: %s\n", DisplayString(display),
+            BrowserErrorText(eventPtr->error_code));
+    if (eventPtr->error_code == BadImplementation) return 0;
+    exit(EXIT_FAILURE);
 }
 
 int
 BrowserDefaultIOErrorHandler(
     Display *display)
 {
-    (void)display;
-    return 0;
+    fprintf(stderr, "XIO: fatal I/O error on display %s\n", DisplayString(display));
+    exit(EXIT_FAILURE);
 }
 
 static int
