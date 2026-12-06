@@ -115,6 +115,21 @@ Direct-call applications use Asyncify to yield while a positive delay elapses.
 Without stack suspension a direct-call delayed input function returns zero.
 The direct ABI submits immediately, so `XTestDiscard` returns false.
 
+## C source layout
+
+`src/libX11/` follows the [X.Org libX11 source tree](https://gitlab.freedesktop.org/xorg/lib/libx11/-/tree/1b169059efaf9d52f31bf5f25a3f9eece2c2e955/src).
+For example, `XCreateWindow` lives in `CrWindow.c`, and `XNextEvent` in
+`NextEvent.c`. Locale and input-method code, keyboard bindings, and color
+management follow the upstream `xlibi18n/`, `xkb/`, and `xcms/` directories.
+
+Browser-side resources, drawing and input delivery live in `src/libX11/browser/`.
+Extension APIs live in `src/libX11/extensions/`. The byte-stream server lives
+in `src/protocol-server/`, and C regression probes in `test/browser/probes/`.
+
+After adding or moving a core, browser, wire or probe source, run
+`python3 tools/gen_xlib_sources.py` to refresh the Ninja fragment used by
+standalone and embedded builds. `make compile_commands` reads the same build graph.
+
 ## Browser tests and X Test Suite
 
 `make test` runs the browser regressions. Install both browser binaries with

@@ -13,7 +13,42 @@
   // @ts-ignore Emscripten defines mergeInto while processing js-library files.
   const X11WasmMergeInto = mergeInto;
 
+  // The DOM backend calls these through Module after the C application opens a display.
+  // Their names are invisible to the static linker.
+  const domCallbacks = [
+    "X11WasmCancelPointerInput",
+    "X11WasmConfigureWindow",
+    "X11WasmManagerActivateWindow",
+    "X11WasmManagerCloseWindow",
+    "X11WasmManagerConfigureWindow",
+    "X11WasmManagerSetWindowState",
+    "X11WasmManagerWindowIdentity",
+    "X11WasmQueueCompositionEvent",
+    "X11WasmQueueCrossingEvent",
+    "X11WasmQueueDeviceKey",
+    "X11WasmQueueFocusEvent",
+    "X11WasmQueueFullscreenState",
+    "X11WasmQueueIMKeyEventFields",
+    "X11WasmQueueKeyEventFields",
+    "X11WasmQueuePointerEvent",
+    "X11WasmQueueTextEventFields",
+    "X11WasmQueueTextEventFieldsAtWindow",
+    "X11WasmQueueWheelEvent",
+    "X11WasmQueueWindowProtocol",
+    "X11WasmResizeScreen",
+    "X11WasmSetExternalClipboardText",
+    "malloc",
+    "free",
+  ];
+
   X11WasmMergeInto(X11WasmLibraryManager.library, {
+  $X11WasmInitDOM__deps: ["$X11WasmBridge", ...domCallbacks],
+  $X11WasmInitDOM__postset: () => addAtInit(domCallbacks.map(
+    name => `Module['_${name}'] = _${name};`,
+  ).join("\n")),
+  $X11WasmInitDOM: function (args) {
+    return X11WasmBridge.call("init", args) | 0;
+  },
   $X11WasmBridge: {
     backend: null,
     diagnostics: {

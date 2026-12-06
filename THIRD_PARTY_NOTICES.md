@@ -8,7 +8,7 @@ repository.
 
 ## X Color Management System
 
-`src/xcms/` and `include/X11/Xcms.h` are adapted from X.Org libX11 1.8.14.
+`src/libX11/xcms/` and `include/X11/Xcms.h` are adapted from X.Org libX11 1.8.14.
 The Tektronix and Open Group notices are retained in the sources and in
 `LICENSES/X11.txt`. The browser port uses local colormap resources and the
 public Xlib color calls for server-dependent operations.
@@ -27,7 +27,7 @@ are retained in these headers.
 
 ## Arc rasterization
 
-`src/libX11/ArcWide.c` and `ArcThin.c` adapt the machine-independent
+`src/libX11/browser/ArcWide.c` and `ArcThin.c` adapt the machine-independent
 `miarc.c`, `mifillarc.h`, `mizerarc.c`, and `mizerarc.h` from X.Org
 xserver 21.1.16. The Open Group and Digital Equipment Corporation notices
 are reproduced in `LICENSES/X11.txt`. The source archive is available

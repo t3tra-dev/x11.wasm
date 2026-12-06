@@ -1,0 +1,36 @@
+#include "XlibInt.h"
+
+EMSCRIPTEN_KEEPALIVE char **
+XListExtensions(
+    Display *display,
+    int *nextensionsReturn)
+{
+    char **list;
+    size_t count = x11wasm_browserExtensionCount;
+    size_t i;
+
+    (void)display;
+    list = (char **)ckalloc(sizeof(char *) * (count + 1U));
+    for (i = 0; i < count; i++) {
+	list[i] = BrowserDupString(x11wasm_browserExtensions[i].name);
+    }
+    list[count] = NULL;
+    if (nextensionsReturn != NULL) {
+	*nextensionsReturn = (int)count;
+    }
+    return list;
+}
+
+void
+XFreeExtensionList(
+    char **list)
+{
+    int i;
+
+    if (list != NULL) {
+	for (i = 0; list[i] != NULL; i++) {
+	    ckfree(list[i]);
+	}
+	ckfree(list);
+    }
+}

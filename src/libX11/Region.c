@@ -1,342 +1,407 @@
 #include "XlibInt.h"
 
-void
-BrowserRegionClear(
-    X11WasmRegion *regionPtr)
+int
+XSetRegion(
+    Display *display,
+    GC gc,
+    Region region)
 {
-    if (regionPtr == NULL) {
-	return;
+    X11WasmRegion *regionPtr = (X11WasmRegion *)region;
+
+    if ((gc = BrowserGCOrError(&display, gc,
+	    X11_WASM_XREQ_SET_CLIP_RECTANGLES)) == NULL) {
+	return Success;
     }
-    if (regionPtr->rects != NULL) {
-	ckfree(regionPtr->rects);
+    gc->clip_x_origin = 0;
+    gc->clip_y_origin = 0;
+    BrowserReplaceGCReference(&((X11WasmGC *)gc)->clipMask, NULL);
+    gc->clip_mask = None;
+    if ((regionPtr == NULL) || regionPtr->empty) {
+	BrowserSetGCClipRects(gc, 1, NULL, 0);
+	return XNoOp(display);
     }
-    regionPtr->rects = NULL;
-    regionPtr->rectCount = 0;
+    BrowserSetGCClipRects(gc, 1, regionPtr->rects, regionPtr->rectCount);
+    return XNoOp(display);
+}
+
+Region
+XCreateRegion(void)
+{
+    X11WasmRegion *regionPtr = (X11WasmRegion *)ckalloc(sizeof(X11WasmRegion));
+    memset(regionPtr, 0, sizeof(X11WasmRegion));
     regionPtr->empty = 1;
-    BrowserClearRectangle(&regionPtr->extents);
+    return (Region)regionPtr;
 }
 
-void
-BrowserRegionSetRectangles(
-    X11WasmRegion *regionPtr,
-    const XRectangle *rects,
-    int count)
+int
+XDestroyRegion(
+    Region region)
 {
-    XRectangle extents;
-    int rectCount = 0;
-    XRectangle *copy = BrowserCopyRectangleList(rects, count, &rectCount,
-	    &extents);
+    if (region != NULL) {
+	BrowserRegionClear((X11WasmRegion *)region);
+	ckfree(region);
+    }
+    return Success;
+}
 
-    if (regionPtr == NULL) {
-	if (copy != NULL) {
-	    ckfree(copy);
+Bool
+XEmptyRegion(
+    Region region)
+{
+    return (region == NULL) || ((X11WasmRegion *)region)->empty;
+}
+
+int
+XClipBox(
+    Region region,
+    XRectangle *rectReturn)
+{
+    if (rectReturn != NULL) {
+	if (region == NULL) {
+	    memset(rectReturn, 0, sizeof(XRectangle));
+	} else {
+	    *rectReturn = ((X11WasmRegion *)region)->extents;
 	}
-	return;
     }
-    BrowserRegionClear(regionPtr);
-    regionPtr->rects = copy;
-    regionPtr->rectCount = rectCount;
-    regionPtr->empty = (rectCount == 0);
-    regionPtr->extents = extents;
+    return Success;
 }
 
-void
-BrowserRegionAppendRectangle(
-    X11WasmRegion *regionPtr,
-    const XRectangle *rectPtr)
+int
+XRectInRegion(
+    Region region,
+    int x,
+    int y,
+    unsigned int width,
+    unsigned int height)
 {
-    int wasEmpty;
+    X11WasmRegion *regionPtr = (X11WasmRegion *)region;
+    XRectangle rect;
+    XRectangle intersection;
+    int intersects = 0;
+    int i;
 
-    if ((regionPtr == NULL) || BrowserRectangleIsEmpty(rectPtr)) {
-	return;
+    if ((regionPtr == NULL) || regionPtr->empty || (width == 0)
+	    || (height == 0)) {
+	return RectangleOut;
     }
-    wasEmpty = regionPtr->empty;
-    BrowserAppendRectangle(&regionPtr->rects, &regionPtr->rectCount, rectPtr);
-    BrowserUnionRectangle(&regionPtr->extents, &wasEmpty, rectPtr);
-    regionPtr->empty = 0;
-}
-
-void
-BrowserSortPolygonIntersections(
-    BrowserPolygonIntersection *intersections,
-    int count)
-{
-    int i, j;
-
-    for (i = 1; i < count; i++) {
-	BrowserPolygonIntersection key = intersections[i];
-
-	j = i - 1;
-	while ((j >= 0) && (intersections[j].x > key.x)) {
-	    intersections[j + 1] = intersections[j];
-	    j--;
+    BrowserSetRectangleBounds(&rect, x, y, x + (int)width,
+	    y + (int)height);
+    if (!BrowserIntersectRectangles(&regionPtr->extents, &rect,
+	    &intersection)) {
+	return RectangleOut;
+    }
+    for (i = 0; i < regionPtr->rectCount; i++) {
+	if (BrowserIntersectRectangles(&regionPtr->rects[i], &rect,
+		&intersection)) {
+	    intersects = 1;
+	    break;
 	}
-	intersections[j + 1] = key;
     }
+    if (!intersects) {
+	return RectangleOut;
+    }
+    if (BrowserRectangleCoveredByList(&rect, regionPtr->rects,
+	    regionPtr->rectCount)) {
+	return RectangleIn;
+    }
+    return RectanglePart;
 }
 
-void
-BrowserAppendPolygonSpan(
-    XRectangle **rectsPtr,
-    int *countPtr,
-    int left,
-    int right,
+Bool
+XPointInRegion(
+    Region region,
+    int x,
     int y)
 {
-    XRectangle rect;
-    XRectangle *lastPtr;
-    int spanWidth;
+    X11WasmRegion *regionPtr = (X11WasmRegion *)region;
+    int i;
 
-    if (right <= left) {
-	return;
+    if ((regionPtr == NULL) || regionPtr->empty) {
+	return False;
     }
-    spanWidth = right - left;
-    if ((rectsPtr != NULL) && (*rectsPtr != NULL) && (countPtr != NULL)
-	    && (*countPtr > 0)) {
-	lastPtr = &(*rectsPtr)[*countPtr - 1];
-	if ((lastPtr->x == (short)left)
-		&& (spanWidth <= 0xffff)
-		&& (lastPtr->width == (unsigned short)spanWidth)
-		&& ((int)lastPtr->y + (int)lastPtr->height == y)
-		&& (lastPtr->height < 0xffffU)) {
-	    lastPtr->height++;
-	    return;
+    if ((x < regionPtr->extents.x)
+	    || (x >= regionPtr->extents.x + (int)regionPtr->extents.width)
+	    || (y < regionPtr->extents.y)
+	    || (y >= regionPtr->extents.y + (int)regionPtr->extents.height)) {
+	return False;
+    }
+    for (i = 0; i < regionPtr->rectCount; i++) {
+	const XRectangle *rectPtr = &regionPtr->rects[i];
+	int right = rectPtr->x + (int)rectPtr->width;
+	int bottom = rectPtr->y + (int)rectPtr->height;
+
+	if ((x >= rectPtr->x) && (x < right)
+		&& (y >= rectPtr->y) && (y < bottom)) {
+	    return True;
 	}
     }
-    BrowserSetRectangleBounds(&rect, left, y, right, y + 1);
-    BrowserAppendRectangle(rectsPtr, countPtr, &rect);
+    return False;
 }
 
-void
-BrowserSubtractRectangle(
-    const XRectangle *sourcePtr,
-    const XRectangle *subtractPtr,
-    XRectangle **rectsPtr,
-    int *countPtr)
+Bool
+XEqualRegion(
+    Region regionA,
+    Region regionB)
 {
-    XRectangle intersection;
-    int sourceRight, sourceBottom, interRight, interBottom;
-    XRectangle piece;
-
-    if (BrowserRectangleIsEmpty(sourcePtr)) {
-	return;
-    }
-    if (!BrowserIntersectRectangles(sourcePtr, subtractPtr, &intersection)) {
-	BrowserAppendRectangle(rectsPtr, countPtr, sourcePtr);
-	return;
-    }
-
-    sourceRight = sourcePtr->x + (int)sourcePtr->width;
-    sourceBottom = sourcePtr->y + (int)sourcePtr->height;
-    interRight = intersection.x + (int)intersection.width;
-    interBottom = intersection.y + (int)intersection.height;
-
-    BrowserSetRectangleBounds(&piece, sourcePtr->x, sourcePtr->y,
-	    sourceRight, intersection.y);
-    BrowserAppendRectangle(rectsPtr, countPtr, &piece);
-
-    BrowserSetRectangleBounds(&piece, sourcePtr->x, interBottom,
-	    sourceRight, sourceBottom);
-    BrowserAppendRectangle(rectsPtr, countPtr, &piece);
-
-    BrowserSetRectangleBounds(&piece, sourcePtr->x, intersection.y,
-	    intersection.x, interBottom);
-    BrowserAppendRectangle(rectsPtr, countPtr, &piece);
-
-    BrowserSetRectangleBounds(&piece, interRight, intersection.y,
-	    sourceRight, interBottom);
-    BrowserAppendRectangle(rectsPtr, countPtr, &piece);
-}
-
-int
-BrowserCopyDestinationRectangle(
-    X11WasmResource *sourcePtr,
-    X11WasmResource *targetPtr,
-    int srcX,
-    int srcY,
-    unsigned int width,
-    unsigned int height,
-    int destX,
-    int destY,
-    XRectangle *rectPtr)
-{
-    if (!BrowserNormalizeCopyArea(sourcePtr, targetPtr, &srcX, &srcY,
-	    &width, &height, &destX, &destY)) {
-	BrowserClearRectangle(rectPtr);
-	return 0;
-    }
-    BrowserSetRectangleBounds(rectPtr, destX, destY, destX + (int)width,
-	    destY + (int)height);
-    return !BrowserRectangleIsEmpty(rectPtr);
-}
-
-int
-BrowserCopyTargetRectangle(
-    X11WasmResource *targetPtr,
-    unsigned int width,
-    unsigned int height,
-    int destX,
-    int destY,
-    XRectangle *rectPtr)
-{
-    XRectangle targetBounds;
-    XRectangle requestedRect;
-
-    BrowserClearRectangle(rectPtr);
-    if ((targetPtr == NULL) || (width == 0) || (height == 0)) {
-	return 0;
-    }
-    BrowserSetRectangleBounds(&targetBounds, 0, 0, (int)targetPtr->width,
-	    (int)targetPtr->height);
-    BrowserSetRectangleBounds(&requestedRect, destX, destY,
-	    destX + (int)width, destY + (int)height);
-    return BrowserIntersectRectangles(&targetBounds, &requestedRect, rectPtr);
-}
-
-static void
-BrowserClipCopyExposures(GC gc, Region region, XRectangle **exposedRects, int *exposedCount)
-{
-    X11WasmGCClip *clip = BrowserFindGCClip(gc, 0);
-    if (clip && clip->enabled) {
-        Region client = XCreateRegion();
-        BrowserRegionSetRectangles(client, clip->rects, clip->rectCount);
-        XOffsetRegion(client, gc->clip_x_origin, gc->clip_y_origin);
-        XIntersectRegion(region, client, region);
-        XDestroyRegion(client);
-    }
-    if (gc && ((X11WasmGC *)gc)->clipMask) {
-        X11WasmResource *mask = ((X11WasmGC *)gc)->clipMask;
-        XRectangle bounds = {gc->clip_x_origin, gc->clip_y_origin, mask->width, mask->height};
-        for (int i = 0; i < region->rectCount; i++) {
-            XRectangle r;
-            if (!BrowserIntersectRectangles(&region->rects[i], &bounds, &r)) continue;
-            for (int y = r.y; y < r.y + r.height; y++) {
-                int right = r.x + r.width;
-                for (int x = r.x; x < right;) {
-                    while (x < right && !BrowserGCClipMaskContains(gc, x, y)) x++;
-                    int left = x;
-                    while (x < right && BrowserGCClipMaskContains(gc, x, y)) x++;
-                    if (left < x) BrowserAppendPolygonSpan(exposedRects, exposedCount, left, x, y);
-                }
-            }
-        }
-    } else {
-        *exposedRects = region->rects;
-        *exposedCount = region->rectCount;
-        region->rects = NULL;
-    }
-}
-
-int
-BrowserFinishCopyExposure(
-    Display *display,
-    X11WasmResource *sourcePtr,
-    X11WasmResource *targetPtr,
-    Drawable drawable,
-    GC gc,
-    int srcX,
-    int srcY,
-    unsigned int width,
-    unsigned int height,
-    int destX,
-    int destY,
-    unsigned char requestCode)
-{
-    XRectangle targetRect;
-    XRectangle copiedRect;
-    XRectangle copiedTargetRect;
-    XRectangle *exposedRects = NULL;
-    int exposedCount = 0;
+    X11WasmRegion *aPtr = (X11WasmRegion *)regionA;
+    X11WasmRegion *bPtr = (X11WasmRegion *)regionB;
     int i;
-    int copied = 0;
 
-    int sendEvents = gc && gc->graphics_exposures;
-    int windowTarget = targetPtr && targetPtr->type == X11_WASM_RESOURCE_WINDOW;
-    if (!sendEvents && !windowTarget)
-        return 0;
-    if (!BrowserCopyTargetRectangle(targetPtr, width, height, destX, destY,
-	    &targetRect)) {
-	return sendEvents && BrowserQueueNoExposeEvent(display, drawable, requestCode);
+    if ((aPtr == NULL) || aPtr->empty) {
+	return ((bPtr == NULL) || bPtr->empty) ? True : False;
     }
-    if ((sourcePtr != NULL)
-	    && ((sourcePtr->type != X11_WASM_RESOURCE_WINDOW)
-		    || BrowserResourceIsVisible(sourcePtr) || BrowserMaintainsBacking(sourcePtr))
-	    && BrowserCopyDestinationRectangle(sourcePtr, targetPtr, srcX, srcY,
-		    width, height, destX, destY, &copiedRect)) {
-	copied = BrowserIntersectRectangles(&targetRect, &copiedRect,
-		&copiedTargetRect);
+    if ((bPtr == NULL) || bPtr->empty) {
+	return False;
     }
-    Region sourceShape = BrowserCopyWindowShape(sourcePtr, gc);
-    Region targetShape = BrowserCopyWindowShape(targetPtr, gc);
-    if (sourceShape || targetShape) {
-        Region region = XCreateRegion();
-        XUnionRectWithRegion(&targetRect, region, region);
-        if (targetShape) XIntersectRegion(region, targetShape, region);
-        if (copied) {
-            Region valid = XCreateRegion();
-            XUnionRectWithRegion(&copiedTargetRect, valid, valid);
-            if (sourceShape) {
-                XOffsetRegion(sourceShape, destX - srcX, destY - srcY);
-                XIntersectRegion(valid, sourceShape, valid);
-            }
-            XSubtractRegion(region, valid, region);
-            XDestroyRegion(valid);
-        }
-        BrowserClipCopyExposures(gc, region, &exposedRects, &exposedCount);
-        XDestroyRegion(region);
-        XDestroyRegion(sourceShape);
-        XDestroyRegion(targetShape);
-    } else if (copied) {
-	BrowserSubtractRectangle(&targetRect, &copiedTargetRect, &exposedRects,
-		&exposedCount);
-    } else {
-	BrowserAppendRectangle(&exposedRects, &exposedCount, &targetRect);
+    if ((aPtr->extents.x != bPtr->extents.x)
+	    || (aPtr->extents.y != bPtr->extents.y)
+	    || (aPtr->extents.width != bPtr->extents.width)
+	    || (aPtr->extents.height != bPtr->extents.height)) {
+	return False;
     }
-    if (exposedCount == 0) {
-	return sendEvents && BrowserQueueNoExposeEvent(display, drawable, requestCode);
+    for (i = 0; i < aPtr->rectCount; i++) {
+	if (!BrowserRectangleCoveredByList(&aPtr->rects[i], bPtr->rects,
+		bPtr->rectCount)) {
+	    return False;
+	}
     }
-    for (i = 0; i < exposedCount; i++) {
-        XRectangle *rect = &exposedRects[i];
-        if (windowTarget)
-            X11WasmJsClearCopyArea(BrowserJsXId(drawable), rect->x, rect->y,
-                    rect->width, rect->height);
-        if (sendEvents)
-            BrowserQueueGraphicsExposeEvent(display, drawable, rect, exposedCount - i - 1, requestCode);
+    for (i = 0; i < bPtr->rectCount; i++) {
+	if (!BrowserRectangleCoveredByList(&bPtr->rects[i], aPtr->rects,
+		aPtr->rectCount)) {
+	    return False;
+	}
     }
-    ckfree(exposedRects);
-    return exposedCount;
+    return True;
+}
+
+static short
+BrowserRegionOffsetShort(
+    short value,
+    int delta)
+{
+    long result = (long)value + (long)delta;
+
+    if (result > SHRT_MAX) {
+	return SHRT_MAX;
+    }
+    if (result < SHRT_MIN) {
+	return SHRT_MIN;
+    }
+    return (short)result;
 }
 
 int
-BrowserRectangleCoveredByList(
-    const XRectangle *rectPtr,
-    const XRectangle *rects,
-    int count)
+XOffsetRegion(
+    Region region,
+    int dx,
+    int dy)
 {
-    XRectangle *remaining = NULL;
-    int remainingCount = 0;
+    X11WasmRegion *regionPtr = (X11WasmRegion *)region;
+    if ((regionPtr != NULL) && !regionPtr->empty) {
+	int i;
+
+	regionPtr->extents.x = BrowserRegionOffsetShort(
+		regionPtr->extents.x, dx);
+	regionPtr->extents.y = BrowserRegionOffsetShort(
+		regionPtr->extents.y, dy);
+	for (i = 0; i < regionPtr->rectCount; i++) {
+	    regionPtr->rects[i].x = BrowserRegionOffsetShort(
+		    regionPtr->rects[i].x, dx);
+	    regionPtr->rects[i].y = BrowserRegionOffsetShort(
+		    regionPtr->rects[i].y, dy);
+	}
+    }
+    return Success;
+}
+
+int
+XShrinkRegion(
+    Region region,
+    int dx,
+    int dy)
+{
+    X11WasmRegion *regionPtr = (X11WasmRegion *)region;
+    XRectangle *rects = NULL;
+    int count = 0;
+    int i;
+
+    if ((regionPtr == NULL) || regionPtr->empty) {
+	return Success;
+    }
+    for (i = 0; i < regionPtr->rectCount; i++) {
+	XRectangle rect;
+	const XRectangle *sourcePtr = &regionPtr->rects[i];
+	int left = sourcePtr->x + dx;
+	int top = sourcePtr->y + dy;
+	int right = sourcePtr->x + (int)sourcePtr->width - dx;
+	int bottom = sourcePtr->y + (int)sourcePtr->height - dy;
+
+	BrowserSetRectangleBounds(&rect, left, top, right, bottom);
+	BrowserAppendRectangle(&rects, &count, &rect);
+    }
+    BrowserRegionSetRectangles(regionPtr, rects, count);
+    if (rects != NULL) {
+	ckfree(rects);
+    }
+    return Success;
+}
+
+int
+XUnionRectWithRegion(
+    XRectangle *rectangle,
+    Region source,
+    Region dest)
+{
+    X11WasmRegion *sourcePtr = (X11WasmRegion *)source;
+    X11WasmRegion *destPtr = (X11WasmRegion *)dest;
+
+    if (destPtr == NULL) {
+	return Success;
+    }
+    if (destPtr != sourcePtr) {
+	if ((sourcePtr != NULL) && !sourcePtr->empty) {
+	    BrowserRegionSetRectangles(destPtr, sourcePtr->rects,
+		    sourcePtr->rectCount);
+	} else {
+	    BrowserRegionClear(destPtr);
+	}
+    }
+    BrowserRegionAppendRectangle(destPtr, rectangle);
+    return Success;
+}
+
+int
+XUnionRegion(
+    Region sourceA,
+    Region sourceB,
+    Region dest)
+{
+    X11WasmRegion *aPtr = (X11WasmRegion *)sourceA;
+    X11WasmRegion *bPtr = (X11WasmRegion *)sourceB;
+    X11WasmRegion *destPtr = (X11WasmRegion *)dest;
+    XRectangle *rects = NULL;
+    int count = 0;
+    int i;
+
+    if (destPtr == NULL) {
+	return Success;
+    }
+    if ((aPtr != NULL) && !aPtr->empty) {
+	for (i = 0; i < aPtr->rectCount; i++) {
+	    BrowserAppendRectangle(&rects, &count, &aPtr->rects[i]);
+	}
+    }
+    if ((bPtr != NULL) && !bPtr->empty) {
+	for (i = 0; i < bPtr->rectCount; i++) {
+	    BrowserAppendRectangle(&rects, &count, &bPtr->rects[i]);
+	}
+    }
+    BrowserRegionSetRectangles(destPtr, rects, count);
+    if (rects != NULL) {
+	ckfree(rects);
+    }
+    return Success;
+}
+
+int
+XIntersectRegion(
+    Region sourceA,
+    Region sourceB,
+    Region dest)
+{
+    X11WasmRegion *aPtr = (X11WasmRegion *)sourceA;
+    X11WasmRegion *bPtr = (X11WasmRegion *)sourceB;
+    X11WasmRegion *destPtr = (X11WasmRegion *)dest;
+    XRectangle *rects = NULL;
+    int count = 0;
     int i, j;
 
-    if (BrowserRectangleIsEmpty(rectPtr)) {
-	return 1;
+    if (destPtr == NULL) {
+	return Success;
     }
-    BrowserAppendRectangle(&remaining, &remainingCount, rectPtr);
-    for (i = 0; i < count && remainingCount > 0; i++) {
+    if ((aPtr == NULL) || aPtr->empty || (bPtr == NULL) || bPtr->empty) {
+	BrowserRegionClear(destPtr);
+	return Success;
+    }
+    for (i = 0; i < aPtr->rectCount; i++) {
+	for (j = 0; j < bPtr->rectCount; j++) {
+	    XRectangle intersection;
+
+	    if (BrowserIntersectRectangles(&aPtr->rects[i], &bPtr->rects[j],
+		    &intersection)) {
+		BrowserAppendRectangle(&rects, &count, &intersection);
+	    }
+	}
+    }
+    BrowserRegionSetRectangles(destPtr, rects, count);
+    if (rects != NULL) {
+	ckfree(rects);
+    }
+    return Success;
+}
+
+int
+XSubtractRegion(
+    Region sourceA,
+    Region sourceB,
+    Region dest)
+{
+    X11WasmRegion *aPtr = (X11WasmRegion *)sourceA;
+    X11WasmRegion *bPtr = (X11WasmRegion *)sourceB;
+    X11WasmRegion *destPtr = (X11WasmRegion *)dest;
+    XRectangle *current = NULL;
+    int currentCount = 0;
+    int i, j;
+
+    if (destPtr == NULL) {
+	return Success;
+    }
+    if ((aPtr == NULL) || aPtr->empty) {
+	BrowserRegionClear(destPtr);
+	return Success;
+    }
+    current = BrowserCopyRectangleList(aPtr->rects, aPtr->rectCount,
+	    &currentCount, NULL);
+    for (i = 0; (bPtr != NULL) && !bPtr->empty && (i < bPtr->rectCount)
+	    && (currentCount > 0); i++) {
 	XRectangle *next = NULL;
 	int nextCount = 0;
 
-	for (j = 0; j < remainingCount; j++) {
-	    BrowserSubtractRectangle(&remaining[j], &rects[i], &next,
+	for (j = 0; j < currentCount; j++) {
+	    BrowserSubtractRectangle(&current[j], &bPtr->rects[i], &next,
 		    &nextCount);
 	}
-	if (remaining != NULL) {
-	    ckfree(remaining);
+	if (current != NULL) {
+	    ckfree(current);
 	}
-	remaining = next;
-	remainingCount = nextCount;
+	current = next;
+	currentCount = nextCount;
     }
-    if (remaining != NULL) {
-	ckfree(remaining);
+    BrowserRegionSetRectangles(destPtr, current, currentCount);
+    if (current != NULL) {
+	ckfree(current);
     }
-    return remainingCount == 0;
+    return Success;
+}
+
+int
+XXorRegion(
+    Region sourceA,
+    Region sourceB,
+    Region dest)
+{
+    Region onlyA;
+    Region onlyB;
+
+    if (dest == NULL) {
+	return Success;
+    }
+    onlyA = XCreateRegion();
+    onlyB = XCreateRegion();
+    (void)XSubtractRegion(sourceA, sourceB, onlyA);
+    (void)XSubtractRegion(sourceB, sourceA, onlyB);
+    (void)XUnionRegion(onlyA, onlyB, dest);
+    (void)XDestroyRegion(onlyA);
+    (void)XDestroyRegion(onlyB);
+    return Success;
 }

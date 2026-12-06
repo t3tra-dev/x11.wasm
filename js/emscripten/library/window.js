@@ -24,9 +24,9 @@
     return X11WasmBridge.getModule()?.["x11WasmImplicitWmState"] === false ? 0 : 1;
   },
 
-  X11WasmJsInit__deps: ["$X11WasmBridge"],
+  X11WasmJsInit__deps: ["$X11WasmInitDOM"],
   X11WasmJsInit: function (width, height, rootXid) {
-    return X11WasmBridge.call("init", [width, height, rootXid]) | 0;
+    return X11WasmInitDOM([width, height, rootXid]);
   },
 
   X11WasmJsScreenCount__deps: ["$X11WasmBridge"],
@@ -46,10 +46,10 @@
     }
   },
 
-  X11WasmJsInitScreen__deps: ["$X11WasmBridge"],
+  X11WasmJsInitScreen__deps: ["$X11WasmInitDOM"],
   X11WasmJsInitScreen: function (screen, width, height, rootXid, depth) {
     // Existing single-screen backends accept the original three arguments.
-    return X11WasmBridge.call("init", [width, height, rootXid, depth, screen]) | 0;
+    return X11WasmInitDOM([width, height, rootXid, depth, screen]);
   },
 
   X11WasmJsScreenWidth__deps: ["$X11WasmBridge"],

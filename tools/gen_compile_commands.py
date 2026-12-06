@@ -8,51 +8,6 @@ import subprocess
 from pathlib import Path
 
 
-XLIB_SOURCES = [
-    "XTest.c",
-    "XInput.c",
-    "XIEvents.c",
-    "XIGrabs.c",
-    "XIDevice.c",
-    "XIDeviceMap.c",
-    "XIFeedback.c",
-    "Alloc.c",
-    "Wire.c",
-    "WireEvents.c",
-    "WireDispatch.c",
-    "WireControl.c",
-    "WireColors.c",
-    "WireFonts.c",
-    "WireGraphics.c",
-    "WireShape.c",
-    "WireXI.c",
-    "WireXIState.c",
-    "WireXIEvents.c",
-    "Connection.c",
-    "XlibInt.c",
-    "StrKeysym.c",
-    "Bdf.c",
-    "ImUtil.c",
-    "OpenDis.c",
-    "Region.c",
-    "Window.c",
-    "Color.c",
-    "Prop.c",
-    "Selection.c",
-    "BrowserBind.c",
-    "WindowOps.c",
-    "Arc.c",
-    "ArcThin.c",
-    "ArcWide.c",
-    "Draw.c",
-    "Im.c",
-    "Event.c",
-    "Test.c",
-    "ICCCM.c",
-    "Runtime.c",
-]
-
-
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -90,77 +45,22 @@ def emscripten_tooling_flags(root: Path, compiler: str) -> list[str]:
     ]
 
 
-def compile_entry(
-    root: Path,
-    compiler: str,
-    source: Path,
-    output: Path,
-    includes: list[Path],
-    tooling_flags: list[str],
-    defines: list[str],
-) -> dict[str, object]:
-    args = [
-        compiler,
-        *tooling_flags,
-        "-c",
-        *(f"-I{path}" for path in includes),
-        *defines,
-        str(source),
-        "-o",
-        str(output),
-    ]
-    return {
-        "directory": str(root),
-        "arguments": args,
-        "command": shlex.join(args),
-        "file": str(source),
-    }
-
-
-def xlib_entries(
-    root: Path,
-    compiler: str,
-    tooling_flags: list[str],
+def compile_entries(
+    root: Path, compiler: str, tooling_flags: list[str]
 ) -> list[dict[str, object]]:
-    source_dir = root / "src/libX11"
-    build_dir = root / "build/emscripten"
-    includes = [root / "include"]
-    defines = ["-DSTATIC_BUILD=1"]
-    entries: list[dict[str, object]] = []
-
-    for source_name in XLIB_SOURCES:
-        source = source_dir / source_name
-        output = build_dir / f"{Path(source_name).stem}.o"
-        entries.append(
-            compile_entry(
-                root,
-                compiler,
-                source,
-                output,
-                includes,
-                tooling_flags,
-                defines,
-            )
-        )
+    # Ninja owns the sources, include paths and per-file preprocessor flags.
+    # Drop only the shell setup used to create the cache and run emcc.
+    database = subprocess.check_output(
+        ["ninja", "-t", "compdb", "x11wasm_compile_c", "x11wasm_compile_xcms"],
+        cwd=root, text=True,
+    )
+    entries = json.loads(database)
+    for entry in entries:
+        command = shlex.split(entry["command"])
+        args = [compiler, *tooling_flags, *command[command.index("emcc") + 1:]]
+        entry["arguments"] = args
+        entry["command"] = shlex.join(args)
     return entries
-
-
-def browser_app_entries(
-    root: Path,
-    compiler: str,
-    tooling_flags: list[str],
-) -> list[dict[str, object]]:
-    return [
-        compile_entry(
-            root,
-            compiler,
-            root / "test/browser/main.c",
-            root / "build/emscripten/browser-main.o",
-            [root / "include"],
-            tooling_flags,
-            ["-DSTATIC_BUILD=1"],
-        )
-    ]
 
 
 def write_compile_commands(output: Path, entries: list[dict[str, object]]) -> None:
@@ -177,10 +77,7 @@ def main():
     output = (root / args.output).resolve()
     compiler = shutil.which("emcc") or "emcc"
     tooling_flags = emscripten_tooling_flags(root, compiler)
-    entries = [
-        *xlib_entries(root, compiler, tooling_flags),
-        *browser_app_entries(root, compiler, tooling_flags),
-    ]
+    entries = compile_entries(root, compiler, tooling_flags)
     write_compile_commands(output, entries)
 
 
