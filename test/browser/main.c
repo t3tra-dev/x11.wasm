@@ -216,6 +216,24 @@ X11WasmTestIndependentConnections(void)
     XWindowAttributes attrs;
     XEvent event = {0};
     XErrorHandler previous = XSetErrorHandler(RecordError);
+    Window geometryRoot, focus;
+    int x, y, revert;
+    unsigned width, height, border, depth;
+    Pixmap pixmap = XCreatePixmap(b, root, 7, 3, 1);
+    CHECK(pixmap != None);
+    event.xany = (XAnyEvent){.type = ClientMessage, .display = b, .window = w};
+    XPutBackEvent(b, &event);
+    CHECK(XPending(b) == 1);
+    CHECK(XNextEvent(b, &event) == Success && event.type == ClientMessage);
+    XSync(observer, False);
+    CHECK(!XGetGeometry(observer, pixmap, &geometryRoot, &x, &y,
+            &width, &height, &border, &depth));
+    CHECK(errorDisplay == observer && errorCode == BadDrawable && errorResource == pixmap);
+    /* A round trip on the issuing connection submits its earlier requests. */
+    XGetInputFocus(b, &focus, &revert);
+    CHECK(XGetGeometry(observer, pixmap, &geometryRoot, &x, &y,
+            &width, &height, &border, &depth) && width == 7 && height == 3);
+    XFreePixmap(b, pixmap);
     XSelectInput(a, root, PropertyChangeMask);
     XSelectInput(b, root, PropertyChangeMask | StructureNotifyMask);
     CHECK(XGetWindowAttributes(a, root, &attrs));
@@ -268,10 +286,25 @@ X11WasmTestIndependentConnections(void)
     CHECK(XCheckTypedEvent(observer, SelectionNotify, &event) && event.xselection.property == None);
     CHECK(XPending(observer) == 1);
     XSetCloseDownMode(b, RetainTemporary);
+    Pixmap retained = XCreatePixmap(b, root, 2, 2, 1);
     XCloseDisplay(b);
+    CHECK(XGetGeometry(observer, retained, &geometryRoot, &x, &y,
+            &width, &height, &border, &depth) && depth == 1);
     CHECK(XGetWindowAttributes(observer, w, &attrs) && attrs.all_event_masks == 0);
     XKillClient(observer, AllTemporary);
     CHECK(!XGetWindowAttributes(observer, w, &attrs) && errorCode == BadWindow);
+    /* A server-side kill can retain submitted resources only. */
+    Display *victim = XOpenDisplay(NULL);
+    CHECK(victim);
+    XSetCloseDownMode(victim, RetainTemporary);
+    Window anchor = XCreateSimpleWindow(victim, root, 0, 0, 1, 1, 0, 0, 0);
+    XSync(victim, False);
+    Pixmap unsent = XCreatePixmap(victim, root, 2, 2, 1);
+    XKillClient(observer, anchor);
+    CHECK(XGetWindowAttributes(observer, anchor, &attrs));
+    CHECK(!XGetGeometry(observer, unsent, &geometryRoot, &x, &y,
+            &width, &height, &border, &depth) && errorCode == BadDrawable);
+    XKillClient(observer, AllTemporary);
     XCloseDisplay(observer);
     appDisplay = XOpenDisplay(NULL);
     XSetErrorHandler(previous);

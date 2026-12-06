@@ -8,7 +8,7 @@ XEventsQueued(
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
-    if (mode == QueuedAfterFlush) {
+    if (!display->qlen && mode == QueuedAfterFlush) {
 	(void)XFlush(display);
     }
     return display->qlen;

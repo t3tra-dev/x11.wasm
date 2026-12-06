@@ -104,8 +104,7 @@ for (const writerLSB of [true, false]) {
           settings.push(...[6, 8, 10].map(off => feedback.getUint16(at + off, !writerLSB)));
         at += feedback.getUint16(at + 2, !writerLSB);
       }
-      // XTS cannot exercise a byte-swapped resolution control or a correctly
-      // sized STRINGCTL with keysyms. Encode each nested field on the wire.
+      // Check nested control fields from clients with opposite byte orders.
       function resolution(value, nestedLength) {
         return writer.request(35, 20, v => {
           v.setUint16(4, 1, writerLSB); // DEVICE_RESOLUTION
