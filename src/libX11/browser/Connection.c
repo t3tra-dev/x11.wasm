@@ -344,6 +344,29 @@ BrowserServerGrabBlocks(Display *display)
         !BrowserClientForDisplay(display)->imperviousToServerGrabs;
 }
 
+Bool
+BrowserWaitForServer(Display *display)
+{
+    BrowserClient *client = BrowserClientForDisplay(display);
+    if (!client) return False;
+    unsigned long id = client->id;
+    while (!client->closing) {
+        if (BrowserServerGrabBlocks(client->display)) {
+            client->waitingForServer = True;
+            int waited = X11WasmJsWaitForEvent(id);
+            if (BrowserClientForId(id) != client) return False;
+            client->waitingForServer = False;
+            if (!waited) return False;
+        } else if (client->firstProperty) {
+            BrowserProcessDeferredProperty(client);
+            if (BrowserClientForId(id) != client) return False;
+        } else {
+            break;
+        }
+    }
+    return True;
+}
+
 int
 BrowserIsLastConnection(BrowserClient *client)
 {
@@ -356,6 +379,7 @@ BrowserCloseConnection(BrowserClient *client)
 {
     Display *display = client->display;
     if (client->wire) client->wire->display = NULL;
+    BrowserDiscardDeferredProperties(client);
     client->screenSaverMask = 0;
     client->imperviousToServerGrabs = False;
     if (client->saverSuspensions) {

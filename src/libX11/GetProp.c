@@ -34,6 +34,7 @@ XGetWindowProperty(
 	*propReturn = NULL;
     }
 
+    if (!BrowserWaitForServer(display)) return BadImplementation;
     resourcePtr = BrowserWindowResourceOrError(&display, window,
 	    X11_WASM_XREQ_GET_PROPERTY);
     if (resourcePtr == NULL) {

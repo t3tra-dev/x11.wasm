@@ -10,6 +10,7 @@ BrowserInternAtomBytes(Display *display, const char *name, size_t length, Bool o
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
+    if (!BrowserWaitForServer(display)) return None;
     if (!BrowserValidateBool(&display, onlyIfExists,
 	    X11_WASM_XREQ_INTERN_ATOM)) {
 	return None;

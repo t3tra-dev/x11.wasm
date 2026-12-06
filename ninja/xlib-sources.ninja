@@ -299,6 +299,7 @@ build $x11wasm_lib: x11wasm_archive $x11wasm_builddir/xlib-AllCells.o $
   $x11wasm_builddir/xlib-browser-PointerCrossing.o $
   $x11wasm_builddir/xlib-browser-PointerInput.o $
   $x11wasm_builddir/xlib-browser-PropertyAtoms.o $
+  $x11wasm_builddir/xlib-browser-PropertyRequests.o $
   $x11wasm_builddir/xlib-browser-PropertyStore.o $
   $x11wasm_builddir/xlib-browser-RasterOp.o $
   $x11wasm_builddir/xlib-browser-ReadDrawableImage.o $
@@ -726,6 +727,7 @@ build $x11wasm_builddir/xlib-browser-PointerCoordinates.o: x11wasm_compile_c $x1
 build $x11wasm_builddir/xlib-browser-PointerCrossing.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/PointerCrossing.c
 build $x11wasm_builddir/xlib-browser-PointerInput.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/PointerInput.c
 build $x11wasm_builddir/xlib-browser-PropertyAtoms.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/PropertyAtoms.c
+build $x11wasm_builddir/xlib-browser-PropertyRequests.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/PropertyRequests.c
 build $x11wasm_builddir/xlib-browser-PropertyStore.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/PropertyStore.c
 build $x11wasm_builddir/xlib-browser-RasterOp.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/RasterOp.c
 build $x11wasm_builddir/xlib-browser-ReadDrawableImage.o: x11wasm_compile_c $x11wasm_root/src/libX11/browser/ReadDrawableImage.c

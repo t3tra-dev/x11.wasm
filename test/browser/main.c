@@ -140,6 +140,73 @@ X11WasmTestGrabbedClientClose(void)
     return ok;
 }
 
+/* Inspect byte properties while the requester waits for the server grab to end. */
+static int
+ReadPropertyByte(Display *display, Window window, Atom atom)
+{
+    Atom type;
+    int format;
+    unsigned long count, left;
+    unsigned char *bytes = NULL;
+    int status = XGetWindowProperty(display, window, atom, 0, 1, False, XA_INTEGER,
+                                    &type, &format, &count, &left, &bytes);
+    int value = status == Success && type == XA_INTEGER && format == 8 && count == 1
+            ? *bytes : -1;
+    XFree(bytes);
+    return value;
+}
+
+static Display *propertyOwner;
+
+EMSCRIPTEN_KEEPALIVE void
+X11WasmTestReleasePropertyGrab(void)
+{
+    XUngrabServer(propertyOwner);
+}
+
+EMSCRIPTEN_KEEPALIVE int
+X11WasmTestGrabbedProperties(void)
+{
+    Display *client = XOpenDisplay(NULL);
+    propertyOwner = XOpenDisplay(NULL);
+    Window window = XCreateSimpleWindow(propertyOwner, DefaultRootWindow(propertyOwner),
+                                        0, 0, 10, 10, 0, 0, 0);
+    Atom a = XA_PRIMARY, b = XA_SECONDARY, properties[] = {a, b};
+    unsigned char value = 2;
+    XGrabServer(propertyOwner);
+    XChangeProperty(client, window, a, XA_INTEGER, 8, PropModeReplace, &value, 1);
+    XDeleteProperty(client, window, a);
+    value = 3;
+    XChangeProperty(client, window, a, XA_INTEGER, 8, PropModeAppend, &value, 1);
+    value = 4;
+    XChangeProperty(client, window, b, XA_INTEGER, 8, PropModeReplace, &value, 1);
+    XRotateWindowProperties(client, window, properties, 2, 1);
+    value = 5;
+    properties[0] = None;
+    XFlush(client);
+    CHECK(ReadPropertyByte(propertyOwner, window, a) == -1);
+    /* JS ungrabs in its next task. This round trip must follow every queued write. */
+    CHECK(ReadPropertyByte(client, window, a) == 4);
+    CHECK(ReadPropertyByte(client, window, b) == 3);
+
+    Display *closing = XOpenDisplay(NULL);
+    Display *killed = XOpenDisplay(NULL);
+    Window owned = XCreateSimpleWindow(killed, DefaultRootWindow(killed), 0, 0, 1, 1, 0, 0, 0);
+    XGrabServer(propertyOwner);
+    XChangeProperty(closing, window, a, XA_INTEGER, 8, PropModeReplace, &value, 1);
+    XDeleteProperty(killed, window, b);
+    XCloseDisplay(closing);
+    XKillClient(propertyOwner, owned);
+    CHECK(ReadPropertyByte(propertyOwner, window, a) == 4);
+    XUngrabServer(propertyOwner);
+    CHECK(ReadPropertyByte(client, window, a) == 5);
+    CHECK(ReadPropertyByte(client, window, b) == 3);
+    XCloseDisplay(client);
+    XCloseDisplay(propertyOwner);
+    propertyOwner = NULL;
+    return 0;
+}
+
 EMSCRIPTEN_KEEPALIVE int
 X11WasmTestShapeOperations(void)
 {

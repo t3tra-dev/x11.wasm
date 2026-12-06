@@ -1485,3 +1485,18 @@ test("a server grab defers other direct clients' close-downs until ungrab", asyn
   });
   expect(ok).toBe(1);
 });
+
+test("grabbed clients preserve property order across reads and close-down", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const line = await page.evaluate(async () => {
+    const mod = /** @type {{ccall: Function, _X11WasmTestReleasePropertyGrab: Function}} */ (
+      /** @type {any} */ (window).Module);
+    const timer = setTimeout(() => mod._X11WasmTestReleasePropertyGrab(), 0);
+    try {
+      return await mod.ccall("X11WasmTestGrabbedProperties", "number", [], [], { async: true });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+  expect(line, "failing assertion in test/browser/main.c").toBe(0);
+});

@@ -1,6 +1,6 @@
 #include "XlibInt.h"
 
-int XDeleteProperty(Display *display, Window window, Atom property)
+int BrowserDeleteWindowProperty(Display *display, Window window, Atom property)
 {
     X11WasmResource *resourcePtr;
 
@@ -18,4 +18,11 @@ int XDeleteProperty(Display *display, Window window, Atom property)
 	BrowserApplyWindowMetadataProperty(window, property, NULL);
     }
     return Success;
+}
+
+int
+XDeleteProperty(Display *display, Window window, Atom property)
+{
+    if (BrowserDeferDeleteProperty(display, window, property)) return Success;
+    return BrowserDeleteWindowProperty(display, window, property);
 }

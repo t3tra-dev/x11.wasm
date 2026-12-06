@@ -62,7 +62,7 @@ BrowserAssignPropertySnapshot(
 }
 
 int
-XRotateWindowProperties(
+BrowserRotateWindowProperties(
     Display *display,
     Window window,
     Atom *properties,
@@ -149,4 +149,11 @@ XRotateWindowProperties(
 	BrowserSyncClipboardProperty(properties[i], propertyPtr);
     }
     return Success;
+}
+
+int
+XRotateWindowProperties(Display *display, Window window, Atom *properties, int count, int positions)
+{
+    if (BrowserDeferRotateProperties(display, window, properties, count, positions)) return Success;
+    return BrowserRotateWindowProperties(display, window, properties, count, positions);
 }

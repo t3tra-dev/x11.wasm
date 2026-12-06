@@ -9,6 +9,7 @@ int XSync(Display *display, Bool discard)
     } else {
 	BrowserInitDisplay();
     }
+    if (!BrowserWaitForServer(display)) return BadImplementation;
     LastKnownRequestProcessed(display)++;
     if (display == &x11wasm_browserDisplay.display) {
 	x11wasm_browserDisplay.syncSerial++;

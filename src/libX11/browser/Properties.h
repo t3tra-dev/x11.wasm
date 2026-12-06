@@ -5,6 +5,14 @@
 
 #include "Server.h"
 
+/* Queue requests blocked by a server grab; replay the server-side operation on release. */
+Bool BrowserDeferChangeProperty(Display *, Window, Atom, Atom, int, int, const unsigned char *, int);
+Bool BrowserDeferDeleteProperty(Display *, Window, Atom);
+Bool BrowserDeferRotateProperties(Display *, Window, Atom *, int, int);
+int BrowserChangeProperty(Display *, Window, Atom, Atom, int, int, const unsigned char *, int);
+int BrowserDeleteWindowProperty(Display *, Window, Atom);
+int BrowserRotateWindowProperties(Display *, Window, Atom *, int, int);
+
 typedef struct X11WasmAtomName {
     size_t length;
     Atom atom;

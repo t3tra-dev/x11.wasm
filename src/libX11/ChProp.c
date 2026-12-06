@@ -1,7 +1,7 @@
 #include "XlibInt.h"
 
 int
-XChangeProperty(
+BrowserChangeProperty(
     Display *display,
     Window window,
     Atom property,
@@ -59,4 +59,13 @@ XChangeProperty(
 	BrowserSyncClipboardProperty(property, propertyPtr);
     }
     return Success;
+}
+
+int
+XChangeProperty(Display *display, Window window, Atom property, Atom type,
+        int format, int mode, const unsigned char *data, int nelements)
+{
+    if (BrowserDeferChangeProperty(display, window, property, type, format, mode, data, nelements))
+        return Success;
+    return BrowserChangeProperty(display, window, property, type, format, mode, data, nelements);
 }

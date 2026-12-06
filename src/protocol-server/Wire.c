@@ -424,7 +424,17 @@ void WireServiceConnections(void)
             }
         }
         for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
-            if (c->closePending && !BrowserServerGrabBlocks(c->display)) {
+            if (BrowserServerGrabBlocks(c->display)) continue;
+            if (c->firstProperty) {
+                BrowserProcessDeferredProperty(c);
+                progressed = 1;
+                break; /* Dispatch can close or re-grab a connection. */
+            }
+            if (c->waitingForServer) {
+                c->waitingForServer = False;
+                X11WasmJsNotifyEvent(c->id, 0);
+            }
+            if (c->closePending) {
                 BrowserCloseClientDisplay(c);
                 progressed = 1;
                 break; /* Closing unlinks the client. */

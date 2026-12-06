@@ -287,6 +287,7 @@ int XTestGrabControl(Display *d, Bool impervious)
         return 1;
     }
     client->imperviousToServerGrabs = impervious;
+    if (impervious) WireServiceConnections();
     return 1;
 }
 

@@ -6,8 +6,7 @@ XListProperties(
     Window window,
     int *numPropertiesReturn)
 {
-    X11WasmResource *resourcePtr = BrowserWindowResourceOrError(&display,
-	    window, X11_WASM_XREQ_LIST_PROPERTIES);
+    X11WasmResource *resourcePtr;
     X11WasmProperty *propertyPtr;
     Atom *atoms;
     int count = 0;
@@ -16,6 +15,8 @@ XListProperties(
     if (numPropertiesReturn != NULL) {
 	*numPropertiesReturn = 0;
     }
+    if (!BrowserWaitForServer(display)) return NULL;
+    resourcePtr = BrowserWindowResourceOrError(&display, window, X11_WASM_XREQ_LIST_PROPERTIES);
     if (resourcePtr == NULL) {
 	return NULL;
     }

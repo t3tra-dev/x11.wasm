@@ -35,6 +35,8 @@ typedef struct BrowserClient {
     int closeMode;
     int closing;
     Bool closePending;
+    Bool waitingForServer;
+    struct BrowserDeferredProperty *firstProperty, *lastProperty;
     BrowserSavedWindow *saveSet;
     X11WasmQueuedEvent *queue;
     uint64_t lastQueueSerial;
@@ -82,6 +84,9 @@ int BrowserIsLastConnection(BrowserClient *client);
 void BrowserCloseConnection(BrowserClient *client);
 int BrowserCloseClientDisplay(BrowserClient *client);
 int BrowserServerGrabBlocks(Display *display);
+Bool BrowserWaitForServer(Display *display);
+void BrowserProcessDeferredProperty(BrowserClient *client);
+void BrowserDiscardDeferredProperties(BrowserClient *client);
 void BrowserResizeClientScreens(int screen);
 int BrowserDisplayScreenNumber(const char *name);
 void BrowserForgetContexts(Display *display);
