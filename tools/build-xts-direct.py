@@ -252,6 +252,11 @@ def main():
         obj = out / (source.stem + ".o")
         run(["emcc", *flags, "-c", source, "-o", obj], env=env)
         common.append(obj)
+    tet = xts / "src/tet3"
+    verdicts = out / "rescode.o"
+    run(["emcc", *flags, "-DNOTRACE", "-I", tet / "inc", "-c",
+         tet / "dtet2lib/rescode.c", "-o", verdicts], env=env)
+    common.append(verdicts)
     helpers = {"badgc.c", "checkevent.c", "lookupname.c", "notmember.c"}
     for manifest in manifests:
         extra = manifest.with_suffix(".sources")

@@ -48,12 +48,12 @@ char *tet_getvar(const char *name)
     return NULL;
 }
 
+/* TET's own result arbitration, shared with its native test case manager. */
+extern int tet_addresult(int previous, int current);
+
 void tet_result(int code)
 {
-    /* A later PASS cannot hide a failure or an unmet prerequisite. */
-    if (!received_result || code == TET_FAIL ||
-            (result == TET_PASS && code != TET_PASS))
-        result = code;
+    result = tet_addresult(received_result ? result : -1, code);
     received_result = 1;
 }
 
