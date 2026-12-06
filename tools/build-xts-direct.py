@@ -285,7 +285,8 @@ def main():
         if name == "XTestExt.c":
             # Only its disabled no-XTEST fallback uses Xlib's private display layout.
             options.append("-D_X11_XLIBINT_H_")
-        run(["emcc", *flags, *options, "-D_PIX_VAL_", "-c", upstream / "src/lib" / name,
+        source = HARNESS / name if name == "block.c" else upstream / "src/lib" / name
+        run(["emcc", *flags, *options, "-D_PIX_VAL_", "-c", source,
              "-o", obj], env=env)
         objects.append(obj)
     archive = out / "xts-helpers.a"
@@ -367,8 +368,9 @@ def main():
         if len(found) != 1 or program.count(found[0][0]) != 1:
             raise ValueError(f"{name}: unrecognized XTS header preamble")
         preamble, header = found[0]
-        # The upstream helpers share the window hierarchy and input-device declarations.
-        if entry["category"] not in {"event-hierarchy", "input"} and group not in ("XI", "XIproto"):
+        # Use XTS's own declarations for Block_Info, the window hierarchy and input devices.
+        core_event_headers = entry["category"] in {"event-hierarchy", "events", "input"}
+        if not core_event_headers and group not in ("XI", "XIproto"):
             program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
         if (cases / category_header).exists():
@@ -411,7 +413,7 @@ def main():
                                               ("EnvXdefaults", "EnvXdefaults"),
                                               ("HstXdefaults", "HstXdefaults")):
                     assets.extend(["--embed-file", f"{test_dir / source_name}@/{filename}"])
-        if entry["category"] in {"event-hierarchy", "input"}:
+        if core_event_headers:
             private_flags.append("-D_PIX_VAL_")
         support = list(common)
         if group == "SHAPE":

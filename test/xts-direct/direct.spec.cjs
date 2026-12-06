@@ -67,8 +67,10 @@ for (const { category, name, script, purposes, expectedVerdicts = {} } of plan) 
               x11WasmScreens: screens, x11WasmImplicitWmState: false,
               x11WasmBrowserWheelEvents: false, x11XtsChildren: children,
             });
-            const result = await module.ccall("xts_run", "number", ["number", "number", "number"],
-              [purpose, screens.length, byteOrder], { async: true });
+            // A block() observer that cannot send the wakeup can still report a TET verdict.
+            const observerFailure = new Promise(resolve => { module.x11XtsObserverFailed = resolve; });
+            const result = await Promise.race([observerFailure, module.ccall("xts_run", "number",
+              ["number", "number", "number"], [purpose, screens.length, byteOrder], { async: true })]);
             return { result, children };
           }, { purpose, byteOrder, children, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
           result = outcome.result;
