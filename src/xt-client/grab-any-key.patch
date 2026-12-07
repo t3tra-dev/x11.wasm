@@ -1,0 +1,30 @@
+--- a/src/TMgrab.c
++++ b/src/TMgrab.c
+@@ -108,4 +108,15 @@
+     keycodes = NULL;
+-    XtKeysymToKeycodeList(dpy,
+-                          (KeySym) typeMatch->eventCode, &keycodes, &keycount);
++    if (typeMatch->eventCodeMask) {
++        XtKeysymToKeycodeList(dpy, (KeySym) typeMatch->eventCode, &keycodes, &keycount);
++    }
++    else {
++        /* A key event with no detail matches every keycode, including keys
++         * with a symbol at every level of the keyboard mapping. */
++        int first, last;
++        XDisplayKeycodes(dpy, &first, &last);
++        keycount = (Cardinal) (last - first + 1);
++        keycodes = XtMallocArray(keycount, (Cardinal) sizeof(KeyCode));
++        for (Cardinal i = 0; i < keycount; i++)
++            keycodes[i] = (KeyCode) (first + (int) i);
++    }
+     if (keycount == 0) {
+@@ -127,3 +138,3 @@
+             }
+-            if (keysym == typeMatch->eventCode) {
++            if (!typeMatch->eventCodeMask || keysym == typeMatch->eventCode) {
+                 XtGrabKey(widget, *keycodeP, careOn,
+@@ -143,3 +154,3 @@
+                                        (Modifiers) std_mods, &dummy, &keysym);
+-                    if (keysym == typeMatch->eventCode) {
++                    if (!typeMatch->eventCodeMask || keysym == typeMatch->eventCode) {
+                         XtGrabKey(widget, *keycodeP,
