@@ -48,7 +48,7 @@ for (const [module, symbol, wireName] of [
 ]) {
   cases[module] = {
     entry: `import {createX11Server} from "x11.wasm/core"; import {${symbol}} from "x11.wasm/extensions/${module}";`,
-    servers: [`createX11Server({root: "#one", extensions: [${symbol}]})`],
+    servers: [`createX11Server({root: "#one", extensions: enable ? [${symbol}] : []})`],
     binaries: ["x11-core.wasm", module + ".wasm"],
     expected: [{ ...empty, extensions: wireName ? [wireName] : [] }],
   };
@@ -58,7 +58,7 @@ const builders = {
   async vite(outDir) {
     await build({
       configFile: false, root: consumer, logLevel: "warn",
-      build: { outDir, emptyOutDir: true, assetsInlineLimit: 0 },
+      build: { outDir, emptyOutDir: true },
     });
   },
   async webpack(outDir) {
@@ -104,9 +104,9 @@ async function checkBuild(browser, outDir, fixture, expectedFiles) {
   await new Promise((done, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", done); });
   try {
     const scenarios = [{ enable: true, expected: fixture.expected, fetched: emitted }];
-    if (fixture === cases.shape) {
+    if (fixture.binaries.length > 1) {
       // A consumer can import an optional extension and decide at startup whether to fetch it.
-      scenarios.push({ enable: false, expected: [empty, empty], fetched: [expectedFiles["x11-core.wasm"]] });
+      scenarios.push({ enable: false, expected: fixture.servers.map(() => empty), fetched: [expectedFiles["x11-core.wasm"]] });
     }
     for (const { enable, expected, fetched } of scenarios) {
       const page = await browser.newPage();
