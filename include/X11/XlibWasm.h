@@ -17,14 +17,15 @@
 #ifndef X11WASM_XAFTERFUNCTION_DEFINED
 #define X11WASM_XAFTERFUNCTION_DEFINED
 typedef int (*XAfterFunction)(Display *display);
-typedef int (*X11WasmCloseDisplayProc)(Display *, XExtCodes *);
-extern XExtCodes *XAddExtension(Display *);
-extern X11WasmCloseDisplayProc XESetCloseDisplay(Display *, int, X11WasmCloseDisplayProc);
 #endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef int (*X11WasmCloseDisplayProc)(Display *, XExtCodes *);
+extern XExtCodes *XAddExtension(Display *);
+extern X11WasmCloseDisplayProc XESetCloseDisplay(Display *, int, X11WasmCloseDisplayProc);
 
 /* Exact browser geometry synchronization; size hints belong to manager actions. */
 extern int X11WasmConfigureWindow(unsigned int window, int x, int y,
