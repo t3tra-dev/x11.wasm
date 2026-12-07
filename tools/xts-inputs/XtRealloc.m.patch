@@ -1,0 +1,8 @@
+--- a/XtRealloc.m
++++ b/XtRealloc.m
+@@ -71,0 +72 @@
++#include "xt-alloc-error.h"
+@@ -172 +172,0 @@
+-	XtAppSetErrorMsgHandler(app_ctext, (XtErrorMsgHandler _X_NORETURN)alloc_handler);
+@@ -181,0 +182 @@
++	XtAppSetErrorMsgHandler(app_ctext, xts_observe_alloc_error);

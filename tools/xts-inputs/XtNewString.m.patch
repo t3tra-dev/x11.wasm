@@ -1,0 +1,24 @@
+--- a/XtNewString.m
++++ b/XtNewString.m
+@@ -63,0 +64 @@
++#include "xt-alloc-error.h"
+@@ -72,9 +72,0 @@
+-char *array;
+-
+-void XtEM_Proc(str, str2, str3, str4, str5, car)
+-String str, str2, str3, str4, *str5;
+-Cardinal *car;
+-{
+-	XtFree(array);
+-	avs_set_event(1,1);
+-}
+@@ -130 +121,0 @@
+-	XtAppSetErrorMsgHandler(app_ctext, &XtEM_Proc);
+@@ -132,2 +122,0 @@
+-	num = mem_limit();
+-	array = (char *) XtCalloc(num, 4);
+@@ -134,0 +124,2 @@
++	XtAppSetErrorMsgHandler(app_ctext, xts_observe_alloc_error);
++	xts_exhaust_heap();
+@@ -135,0 +127 @@
++	xts_release_heap();
