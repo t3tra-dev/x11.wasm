@@ -45,10 +45,12 @@ BrowserOpenConnection(const char *name)
             BrowserClearClientQueue(&x11wasm_primaryClient);
             BrowserDeleteGCClip(primary->screens[0].default_gc);
             BrowserDeleteGCDashes(primary->screens[0].default_gc);
-            BrowserInitGC(primary, &x11wasm_browserDisplay.defaultGC);
+            BrowserInitGC(&x11wasm_browserDisplay.defaultGC);
+            primary->screens[0].default_gc->foreground = primary->screens[0].black_pixel;
+            primary->screens[0].default_gc->background = primary->screens[0].white_pixel;
             x11wasm_browserDisplay.defaultGCContext = X11WasmAllocXId(primary);
             for (int i = 1; i < primary->nscreens; i++)
-                primary->screens[i].default_gc = XCreateGC(primary, primary->screens[i].root, 0, NULL);
+                primary->screens[i].default_gc = BrowserCreateScreenGC(&primary->screens[i]);
         }
         primaryState = PrimaryOpen;
         primary->display_name = displayName;
@@ -89,7 +91,7 @@ BrowserOpenAdditionalConnection(void)
     for (int i = 0; i < primary->nscreens; i++) {
         Screen *screen = &opened->screens[i];
         screen->display = client->display;
-        screen->default_gc = XCreateGC(client->display, screen->root, 0, NULL);
+        screen->default_gc = BrowserCreateScreenGC(screen);
         if (!screen->default_gc) {
             while (i > 0) XFreeGC(client->display, opened->screens[--i].default_gc);
             x11wasm_primaryClient.next = client->next;

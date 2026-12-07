@@ -38,7 +38,7 @@ XCreateGC(
 	return NULL;
     }
     X11WasmGC *state = ckalloc(sizeof(*state));
-    BrowserInitGC(display, state);
+    BrowserInitGC(state);
     gc = &state->values;
     BrowserApplyGCValues(gc, valueMask, values);
     gcontext = (GContext)X11WasmAllocXId(display);

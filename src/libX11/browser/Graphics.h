@@ -118,7 +118,8 @@ int BrowserGetGCDashes(
     GC gc,
     const unsigned char **patternPtr,
     int *countPtr);
-void BrowserInitGC(Display *display, X11WasmGC *state);
+void BrowserInitGC(X11WasmGC *state);
+GC BrowserCreateScreenGC(Screen *screen);
 int BrowserIsKnownGC(
     GC gc);
 int BrowserOptionalGCOrError(

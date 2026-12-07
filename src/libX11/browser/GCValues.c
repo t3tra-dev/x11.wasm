@@ -1,24 +1,30 @@
 #include "XlibInt.h"
 
 void
-BrowserInitGC(
-    Display *display,
-    X11WasmGC *state)
+BrowserInitGC(X11WasmGC *state)
 {
     GC gc = &state->values;
     memset(state, 0, sizeof(*state));
     gc->function = GXcopy;
     gc->plane_mask = AllPlanes;
-    gc->foreground = BlackPixel(display, DefaultScreen(display));
-    gc->background = WhitePixel(display, DefaultScreen(display));
+    gc->foreground = 0;
+    gc->background = 1;
     gc->line_width = 0;
     gc->line_style = LineSolid;
+    gc->cap_style = CapButt;
     gc->fill_style = FillSolid;
     gc->fill_rule = EvenOddRule;
     gc->arc_mode = ArcPieSlice;
     gc->subwindow_mode = ClipByChildren;
     gc->graphics_exposures = True;
     gc->dashes = 4;
+}
+
+GC
+BrowserCreateScreenGC(Screen *screen)
+{
+    XGCValues colors = {.foreground = screen->black_pixel, .background = screen->white_pixel};
+    return XCreateGC(screen->display, screen->root, GCForeground | GCBackground, &colors);
 }
 
 void

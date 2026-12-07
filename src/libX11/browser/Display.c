@@ -170,7 +170,12 @@ BrowserInitScreens(X11WasmDisplayState *state)
     }
     for (int i = 0; i < count; i++) {
         Screen *screen = &screens[i];
-        if (i != 0) screen->default_gc = XCreateGC(&state->display, screen->root, 0, NULL);
+        if (i != 0) {
+            screen->default_gc = BrowserCreateScreenGC(screen);
+        } else {
+            screen->default_gc->foreground = screen->black_pixel;
+            screen->default_gc->background = screen->white_pixel;
+        }
         X11WasmJsInitScreen(i, screen->width, screen->height, screen->root, screen->root_depth);
         screen->backing_store = X11WasmJsHasDrawableCanvas(screen->root) ? Always : NotUseful;
         BrowserResizeScreen(i, X11WasmJsScreenWidth(i), X11WasmJsScreenHeight(i), 0);
@@ -295,7 +300,7 @@ BrowserInitDisplay(void)
     state->display.max_keycode = 255;
     BrowserInitKeyboardMap(state);
 
-    BrowserInitGC(&state->display, &state->defaultGC);
+    BrowserInitGC(&state->defaultGC);
     state->screen.default_gc = &state->defaultGC.values;
 
     state->rootResource.id = state->rootWindow;
