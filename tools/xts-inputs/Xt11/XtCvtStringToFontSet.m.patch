@@ -1,0 +1,17 @@
+--- a/XtCvtStringToFontSet.m
++++ b/XtCvtStringToFontSet.m
+@@ -441,6 +441,14 @@
+ 	args[1].addr = (XtPointer )&locale;
+ 	args[1].size = sizeof(char*);
+ 	num_args = 2;
++	/* The implementation can retry with its default font. Exercise a
++	 * failed conversion even when that fallback is installed. */
++	char *empty_path[] = { "/xts-empty-fonts" };
++	if (mkdir(empty_path[0], 0700) == -1 && errno != EEXIST) {
++		tet_result(TET_UNRESOLVED);
++		exit(1);
++	}
++	XSetFontPath(display, empty_path, 1);
+ 	tet_infoline("TEST: Check conversion fails");
+ 	fromVal.addr = fontName;
+ 	fromVal.size = strlen(fontName)+1;

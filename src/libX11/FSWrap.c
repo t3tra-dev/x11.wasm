@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "browser/CoreFont.h"
 
 XFontSet
 XCreateFontSet(
@@ -12,12 +12,9 @@ XCreateFontSet(
     char *firstFontName;
     const char *fontCursor;
     const char *localeName;
-    int charWidth;
-    int ascent;
-    int descent;
-    int maxWidth;
-    int maxAscent;
-    int maxDescent;
+    int maxWidth = 0;
+    int maxAscent = 0;
+    int maxDescent = 0;
     int fontCount;
     int i;
 
@@ -42,17 +39,10 @@ XCreateFontSet(
     fontSet->localeName = BrowserDupString(
 	    (localeName != NULL) ? localeName : "C");
     firstFontName = BrowserFirstFontName(baseFontNameList);
-    BrowserFontMetricsFromName(firstFontName, NULL, &charWidth, &ascent,
-	    &descent);
-    maxWidth = charWidth;
-    maxAscent = ascent;
-    maxDescent = descent;
-    BrowserSetFontSetExtents(&fontSet->extents, charWidth, ascent, descent);
     fontCount = BrowserFontNameListCount(baseFontNameList);
     if (fontCount <= 0) {
 	fontCount = 1;
     }
-    fontSet->fontCount = fontCount;
     fontSet->fontStructList = (XFontStruct **)ckalloc(sizeof(XFontStruct *)
 	    * (size_t)(fontCount + 1));
     fontSet->fontNameList = (char **)ckalloc(sizeof(char *)
@@ -67,11 +57,11 @@ XCreateFontSet(
 	if (fontName == NULL) {
 	    fontName = BrowserDupString(firstFontName);
 	}
-	fontSet->fontNameList[i] = BrowserFontXLFD(fontName, 0);
-	fontSet->fontStructList[i] = XLoadQueryFont(display, fontName);
-	if (fontSet->fontStructList[i] != NULL) {
-	    XFontStruct *fontStruct = fontSet->fontStructList[i];
-
+	XFontStruct *fontStruct = XLoadQueryFont(display, fontName);
+	if (fontStruct != NULL) {
+	    int index = fontSet->fontCount++;
+	    fontSet->fontStructList[index] = fontStruct;
+	    fontSet->fontNameList[index] = BrowserFontXLFD(fontName, 0);
 	    if (fontStruct->max_bounds.width > maxWidth) {
 		maxWidth = fontStruct->max_bounds.width;
 	    }
@@ -82,15 +72,25 @@ XCreateFontSet(
 		maxDescent = fontStruct->descent;
 	    }
 	}
-	if (i == 0) {
-	    fontSet->fontName = fontSet->fontNameList[i];
-	    fontSet->fontStruct = fontSet->fontStructList[i];
-	}
 	ckfree(fontName);
     }
+    ckfree(firstFontName);
+    if (fontSet->fontCount == 0) {
+	/* The browser core font backend uses the Latin-1 core charset. */
+	const char *missing[] = {"ISO8859-1"};
+	if (missingCharsetListReturn != NULL) {
+	    *missingCharsetListReturn = BrowserCopyStringList(missing, 1);
+	}
+	if (missingCharsetCountReturn != NULL) {
+	    *missingCharsetCountReturn = 1;
+	}
+	XFreeFontSet(display, fontSet);
+	return NULL;
+    }
+    fontSet->fontStruct = fontSet->fontStructList[0];
+    fontSet->fontName = fontSet->fontNameList[0];
     BrowserSetFontSetExtents(&fontSet->extents, maxWidth, maxAscent,
 	    maxDescent);
-    ckfree(firstFontName);
     return fontSet;
 }
 
