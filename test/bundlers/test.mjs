@@ -115,6 +115,11 @@ try {
   await mkdir(packageDir, { recursive: true });
   execFileSync("tar", ["-xzf", resolve(tarball), "--strip-components=1", "-C", packageDir]);
   const packaged = await wasmFiles(packageDir);
+  for (const file of packaged) {
+    const module = await WebAssembly.compile(await readFile(join(packageDir, file)));
+    const probes = WebAssembly.Module.exports(module).filter(({ name }) => /^(X11WasmTest|TkBrowserTest)/.test(name));
+    assert.deepEqual(probes, [], file + " exports test probes");
+  }
   await writeFile(join(consumer, "index.html"), '<!doctype html><div id="one"></div><div id="two"></div><script type="module" src="/app.js"></script>');
   const browser = await chromium.launch();
   try {
