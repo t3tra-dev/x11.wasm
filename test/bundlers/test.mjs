@@ -36,6 +36,24 @@ const cases = {
   },
 };
 
+// Each optional entry is also a standalone consumer. In particular, XTEST
+// must work on core input without pulling XI, and direct-only extensions
+// still require their own binary even though the wire listing is empty.
+for (const [module, symbol, wireName] of [
+  ["big-requests", "bigRequests", "BIG-REQUESTS"],
+  ["xinput", "xinput", "XInputExtension"],
+  ["xtest", "xtest", "XTEST"],
+  ["screensaver", "screenSaver", null],
+  ["x11-wasm", "x11Wasm", null],
+]) {
+  cases[module] = {
+    entry: `import {createX11Server} from "x11.wasm/core"; import {${symbol}} from "x11.wasm/extensions/${module}";`,
+    servers: [`createX11Server({root: "#one", extensions: [${symbol}]})`],
+    binaries: ["x11-core.wasm", module + ".wasm"],
+    expected: [{ ...empty, extensions: wireName ? [wireName] : [] }],
+  };
+}
+
 const builders = {
   async vite(outDir) {
     await build({
