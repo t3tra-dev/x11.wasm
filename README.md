@@ -167,7 +167,8 @@ independent Wasm clients.
 ### Direct XTS tests
 
 `make test-xts` builds upstream Xlib, X/Open, Xproto, X Input (XI and
-XIproto), and SHAPE test purposes against `libx11wasm.a`. The C tests use
+XIproto), SHAPE and Xt Intrinsics test purposes against `libx11wasm.a`.
+Xt also links its direct `libXt.a` and the upstream XTS test widgets. The C tests use
 the bundled X11 headers. The protocol tests use the upstream Xst request
 encoders, reply decoders, and verdicts over the archive's in-memory wire
 connections. Each selected protocol purpose runs in both byte orders, with
@@ -226,8 +227,8 @@ is preserved and observes the browser input method losing focus.
 
 Each purpose expects TET PASS by default. A manifest line can also record
 other observed verdicts. For example, `Xlib11/CreateNotify 1 NOTINUSE: 2`
-runs both purposes, expects PASS for TP1 and NOTINUSE for TP2. UNTESTED and
-UNSUPPORTED use the same syntax. Any change in verdict fails the regression
+runs both purposes, expects PASS for TP1 and NOTINUSE for TP2. UNTESTED,
+UNSUPPORTED and known FAIL results use the same syntax. Any change in verdict fails the regression
 check, including an unexpected PASS. The console summary counts actual TET
 verdicts separately from Playwright's count of matching expectations.
 
@@ -241,7 +242,7 @@ UNTESTED and NOTINUSE purposes. The direct tests use two browser screens
 with independent roots. One screen uses an indexed default visual, and Xcms
 runs with a PseudoColor primary screen as well. The XTS configuration uses
 core X11 event masks. The browser regressions cover the default wheel-enabled
-configuration. Xt chapters link the direct-ABI Xt archive and the pinned XTS widget fixtures.
+configuration.
 
 At XTS revision `6cf94400`, the non-Xt chapters cover 4,521 program/purpose
 pairs across 809 program variants. The table counts each upstream purpose

@@ -21,6 +21,9 @@ display.close();
 The package root starts the full server. Import `x11.wasm/core` to start a
 server with an explicit extension set. Each extension entry references its own
 Wasm asset. A core-only import has no dependency on the optional assets.
+Vite and webpack can emit the assets referenced by the application. At startup
+the browser fetches the core Wasm and the extensions passed to that server.
+The JavaScript bridge for browser drawing and input is shared.
 
 ```js
 import { createX11Server } from "x11.wasm/core";
