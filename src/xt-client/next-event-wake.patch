@@ -1,0 +1,44 @@
+--- a/src/NextEvent.c
++++ b/src/NextEvent.c
+@@ -365,10 +365,15 @@
+     }
+ }
+ 
++extern void X11WasmXtWakeSignal(void);
++extern int X11WasmXtSignalPoll(struct pollfd *, nfds_t, int);
++
+ static int
+-IoWait(wait_times_ptr_t wt, wait_fds_ptr_t wf)
+-{
+-#ifdef USE_POLL
++IoWait(wait_times_ptr_t wt, wait_fds_ptr_t wf, Boolean watch_signals)
++{
++#ifdef USE_POLL
++    if (watch_signals)
++        return X11WasmXtSignalPoll(wf->fdlist, (nfds_t) wf->fdlistlen, wt->poll_wait);
+     return poll(wf->fdlist, (nfds_t) wf->fdlistlen, wt->poll_wait);
+ #else
+     return Select (wf->nfds, &wf->rmask, &wf->wmask, &wf->emask,
+@@ -639,12 +644,12 @@
+ #ifdef XTHREADS                 /* { */
+         if (drop_lock) {
+             YIELD_APP_LOCK(app, &push_thread, &pushed_thread, &level);
+-            nfds = IoWait(&wt, &wf);
++            nfds = IoWait(&wt, &wf, !ignoreSignals && app->signalQueue != NULL);
+             RESTORE_APP_LOCK(app, level, &pushed_thread);
+         }
+         else
+ #endif                          /* } */
+-            nfds = IoWait(&wt, &wf);
++            nfds = IoWait(&wt, &wf, !ignoreSignals && app->signalQueue != NULL);
+         if (nfds == -1) {
+             /*
+              *  interrupt occurred recalculate time value and wait again.
+@@ -1007,6 +1012,7 @@
+     SignalEventRec *sid = (SignalEventRec *) id;
+ 
+     sid->se_notice = TRUE;
++    X11WasmXtWakeSignal();
+ }
+ 
+ XtInputId
