@@ -1,6 +1,6 @@
 #include "protocol-server/WireInt.h"
 #include "XIDevice.h"
-#include "XIEvents.h"
+#include "browser/XInputHooks.h"
 #include <X11/extensions/XTest.h>
 #include <X11/extensions/xtestproto.h>
 
@@ -42,6 +42,7 @@ static Cursor SpriteCursor(void)
 Bool XTestCompareCursorWithWindow(Display *d, Window window, Cursor cursor)
 {
     BrowserFlushPixmapRequests(d);
+    if (!BrowserExtensionEnabled(X11_WASM_XTEST_MAJOR_OPCODE)) return False;
     BrowserInitDisplay();
     X11WasmResource *win = BrowserWindowResource(window);
     if (!win) {
@@ -89,6 +90,7 @@ static int ClampCoordinate(int value, int extent)
 static int FakeCoreInput(Display *d, int type, unsigned detail, Window root,
         int x, int y, uint32_t delay)
 {
+    if (!BrowserExtensionEnabled(X11_WASM_XTEST_MAJOR_OPCODE)) return 0;
     BrowserInitDisplay();
     if (!d) d = X11WasmGetDisplay(NULL);
     int screen = 0;
@@ -165,59 +167,14 @@ int XTestFakeRelativeMotionEvent(Display *d, int x, int y, unsigned long delay)
 static int FakeDeviceInput(Display *d, XID id, int type, unsigned detail,
         int first, int count, const int *axes, uint32_t delay)
 {
-    BrowserInitDisplay();
-    int offset = type - BROWSER_XI_EVENT;
-    int key = offset == XI_DeviceKeyPress || offset == XI_DeviceKeyRelease;
-    int button = offset == XI_DeviceButtonPress || offset == XI_DeviceButtonRelease;
-    int motion = offset == XI_DeviceMotionNotify;
-    int pointer = BrowserXiIsPointer(id);
-    if (!pointer && !BrowserXiIsKeyboard(id)) {
-        TestError(d, X_XTestFakeInput, BROWSER_XI_ERROR + XI_BadDevice, id);
-        return 1;
-    }
-    if (!((key && !pointer) || ((button || motion) && pointer))) {
-        /* Neither browser device advertises a proximity class. */
+    if (!BrowserExtensionEnabled(X11_WASM_XTEST_MAJOR_OPCODE)) return 0;
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (!xi) {
         TestError(d, X_XTestFakeInput, BadValue, type);
         return 1;
     }
-    if ((key && (detail < X11_WASM_MIN_KEYCODE || detail > X11_WASM_MAX_KEYCODE))
-            || (button && (!detail || detail > BrowserXIButtons)) || (motion && detail > 1)) {
-        TestError(d, X_XTestFakeInput, BadValue, detail);
-        return 1;
-    }
-    if (motion && !count) {
-        TestError(d, X_XTestFakeInput, BadLength, 0);
-        return 1;
-    }
-    if (first < 0 || first > BrowserXIAxes || (!motion && first)
-            || count < 0 || count > BrowserXIAxes - first
-            || (count && (!pointer || !axes))) {
-        TestError(d, X_XTestFakeInput, BadValue, first);
-        return 1;
-    }
-    if (!TestDelay(d, delay)) return 0;
-    int px, py, normalized[BrowserXIAxes];
-    BrowserPhysicalPointerPosition(&px, &py);
-    int coords[] = {px, py};
-    for (int i = 0; i < count; i++) {
-        int axis = first + i;
-        int output = axis == BrowserXICoreAxis(0) ? 0 : 1;
-        int64_t value = axes[i];
-        if (motion && detail) {
-            value += id == BrowserXiCorePointer ? coords[output] : BrowserXIDeviceAxis(id, axis);
-        }
-        normalized[i] = value < INT_MIN ? INT_MIN : value > INT_MAX ? INT_MAX : (int)value;
-        if (id == BrowserXiCorePointer) coords[output] = normalized[i];
-    }
-    if (id == BrowserXiCoreKeyboard || id == BrowserXiCorePointer) {
-        if (motion)
-            return FakeCoreInput(d, MotionNotify, False, None, coords[0], coords[1], 0);
-        return FakeCoreInput(d, KeyPress + offset - XI_DeviceKeyPress, detail, None, 0, 0, 0);
-    }
-    BrowserResetScreenSaverForInput();
-    (void)BrowserXIInput(id, type, detail, x11wasm_browserDisplay.pointerState, px, py,
-            CurrentTime, first, count, normalized);
-    return 1;
+    static const BrowserXTestDeviceCallbacks callbacks = {FakeCoreInput, TestDelay};
+    return xi->fakeDeviceInput(&callbacks, d, id, type, detail, first, count, axes, delay);
 }
 
 int XTestFakeDeviceKeyEvent(Display *d, XDevice *dev, unsigned key, Bool press,
@@ -280,6 +237,7 @@ static void WireFakeDevice(X11WasmWire *w, const unsigned char *p, size_t n)
 int XTestGrabControl(Display *d, Bool impervious)
 {
     BrowserFlushPixmapRequests(d);
+    if (!BrowserExtensionEnabled(X11_WASM_XTEST_MAJOR_OPCODE)) return 0;
     BrowserClient *client = BrowserClientForDisplay(d);
     if (!client) return 0;
     if (impervious != True && impervious != False) {
@@ -349,4 +307,12 @@ void WireXTest(X11WasmWire *w, const unsigned char *p, size_t n)
         return;
     }
     WireError(w, BadLength, 0);
+}
+
+int X11WasmInstallXTest(void)
+{
+    static const X11WasmExtensionInfo info = {
+        XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE, 0, 0
+    };
+    return X11WasmRegisterExtension(&info, WireXTest, NULL);
 }

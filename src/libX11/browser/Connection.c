@@ -1,4 +1,5 @@
 #include "protocol-server/WireInt.h"
+#include "browser/ScreenSaverHooks.h"
 #include "extensions/XIEvents.h"
 
 typedef struct {
@@ -380,13 +381,9 @@ BrowserCloseConnection(BrowserClient *client)
     Display *display = client->display;
     if (client->wire) client->wire->display = NULL;
     BrowserDiscardDeferredProperties(client);
-    client->screenSaverMask = 0;
+    const BrowserScreenSaverHooks *screenSaver = BrowserScreenSaverExtension();
+    if (screenSaver) screenSaver->closeClient(client);
     client->imperviousToServerGrabs = False;
-    if (client->saverSuspensions) {
-        x11wasm_browserDisplay.screenSaverSuspendCount -= client->saverSuspensions - 1;
-        client->saverSuspensions = 1;
-        XScreenSaverSuspend(display, False);
-    }
     BrowserXICloseInputClient(display);
     client->xiOpenDevices = 0;
     BrowserForgetClientSelections(client);

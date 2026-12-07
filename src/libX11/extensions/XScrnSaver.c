@@ -1,4 +1,5 @@
 #include "browser/EventInt.h"
+#include "browser/ScreenSaverHooks.h"
 
 static int
 BrowserScreenSaverEventMaskIsValid(
@@ -27,6 +28,7 @@ XScreenSaverQueryVersion(
     int *minorVersionReturn)
 {
     BrowserFlushPixmapRequests(display);
+    if (!BrowserExtensionEnabled(X11_WASM_SCREENSAVER_MAJOR_OPCODE)) return False;
     if (majorVersionReturn != NULL) {
 	*majorVersionReturn = ScreenSaverMajorVersion;
     }
@@ -57,7 +59,7 @@ XScreenSaverQueryInfo(
     unsigned long elapsed;
     unsigned long timeout;
 
-    if (infoPtr == NULL) {
+    if (!BrowserExtensionEnabled(X11_WASM_SCREENSAVER_MAJOR_OPCODE) || infoPtr == NULL) {
 	return False;
     }
     resourcePtr = BrowserDrawableResourceOrError(&display, drawable,
@@ -98,6 +100,7 @@ XScreenSaverSelectInput(
     BrowserFlushPixmapRequests(display);
     X11WasmResource *resourcePtr;
 
+    if (!BrowserExtensionEnabled(X11_WASM_SCREENSAVER_MAJOR_OPCODE)) return;
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
@@ -129,6 +132,7 @@ XScreenSaverSuspend(
     Bool suspend)
 {
     BrowserFlushPixmapRequests(display);
+    if (!BrowserExtensionEnabled(X11_WASM_SCREENSAVER_MAJOR_OPCODE)) return;
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
@@ -262,4 +266,46 @@ XScreenSaverGetRegistered(
 	*typePtr = actualType;
     }
     return True;
+}
+
+static void
+Notify(
+    int state,
+    int forced)
+{
+    XEvent event;
+    XScreenSaverNotifyEvent *notifyPtr;
+
+    BrowserSetCommonEventFields(&event,
+	    X11_WASM_SCREENSAVER_EVENT_BASE + ScreenSaverNotify,
+	    x11wasm_browserDisplay.rootWindow, CurrentTime);
+    notifyPtr = (XScreenSaverNotifyEvent *)&event;
+    notifyPtr->root = x11wasm_browserDisplay.rootWindow;
+    notifyPtr->state = state;
+    notifyPtr->kind = ScreenSaverInternal;
+    notifyPtr->forced = forced ? True : False;
+    notifyPtr->time = x11wasm_eventTime;
+    for (BrowserClient *c = &x11wasm_primaryClient; c; c = c->next) {
+        if (c->screenSaverMask & ScreenSaverNotifyMask)
+            (void)BrowserEnqueue(c, &event, 0, 0);
+    }
+}
+
+static void CloseClient(BrowserClient *client)
+{
+    client->screenSaverMask = 0;
+    if (client->saverSuspensions) {
+        x11wasm_browserDisplay.screenSaverSuspendCount -= client->saverSuspensions - 1;
+        client->saverSuspensions = 1;
+        XScreenSaverSuspend(client->display, False);
+    }
+}
+
+int X11WasmInstallScreenSaver(void)
+{
+    static const BrowserScreenSaverHooks hooks = {Notify, CloseClient};
+    static const X11WasmExtensionInfo info = {
+        ScreenSaverName, X11_WASM_SCREENSAVER_MAJOR_OPCODE, X11_WASM_SCREENSAVER_EVENT_BASE, 0
+    };
+    return X11WasmRegisterExtension(&info, NULL, &hooks);
 }

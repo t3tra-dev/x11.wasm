@@ -42,7 +42,8 @@ XExtendedMaxRequestSize(
     Display *display)
 {
     display = BrowserAccessorDisplay(display);
-    return (display != NULL) ? X11_WASM_EXTENDED_MAX_REQUEST_SIZE : 0L;
+    return (display && BrowserExtensionEnabled(X11_WASM_BIG_REQUESTS_MAJOR_OPCODE))
+            ? X11_WASM_EXTENDED_MAX_REQUEST_SIZE : 0L;
 }
 
 unsigned long
