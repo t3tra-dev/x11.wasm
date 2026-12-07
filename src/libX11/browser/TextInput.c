@@ -8,7 +8,8 @@ X11WasmQueueDeviceKey(int type, unsigned keycode, unsigned keysym, unsigned stat
     if (type != KeyPress && type != KeyRelease) return 0;
     BrowserInitDisplay();
     const BrowserXInputHooks *xi = BrowserXInputExtension();
-    return xi && xi->keyInput(type, BrowserNormalizeKeycode(keycode, keysym), state, x, y, time);
+    if (!xi) return 0;
+    return xi->keyInput(type, BrowserNormalizeKeycode(keycode, keysym), state, x, y, time);
 }
 
 EMSCRIPTEN_KEEPALIVE int
