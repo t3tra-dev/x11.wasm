@@ -1,0 +1,8 @@
+rule x11wasm_static_extension_test
+  command = EM_CACHE="$$(pwd)/$x11wasm_emcache" emcc --no-entry -sAUTO_JS_LIBRARIES=0 $in --js-library "$x11wasm_js_library" --pre-js "$x11wasm_js_pre" -sMODULARIZE -o "$x11wasm_browser_dist/static-extensions.mjs"
+  description = link the selectable static Xlib test client
+
+build $builddir/static-extensions.o: x11wasm_compile_c test/extensions/static-client.c
+build $x11wasm_browser_dist/static-extensions.mjs $x11wasm_browser_dist/static-extensions.wasm: x11wasm_static_extension_test $builddir/static-extensions.o $
+  $builddir/libx11wasm-big-requests.a $builddir/libx11wasm-screensaver.a $builddir/libx11wasm-core.a | $x11wasm_js_library $x11wasm_js_pre
+build static-extensions-test: phony $x11wasm_browser_dist/static-extensions.mjs
