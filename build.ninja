@@ -8,6 +8,7 @@ x11wasm_emcache = $builddir/em-cache
 
 include ninja/x11wasm.ninja
 
+
 x11wasm_browser_dist = build/browser
 x11wasm_browser_main = $builddir/browser-main.o
 x11wasm_browser_manager_focus = $builddir/browser-manager-focus.o
@@ -29,7 +30,10 @@ rule x11wasm_link_browser
   description = link x11.wasm browser harness
 
 build build/typecheck-js.stamp: x11wasm_typecheck_js $
-  api/index.js package-lock.json tsconfig.json $
+  api/index.js api/core.js api/client.js api/extensions/descriptor.js $
+  api/extensions/big-requests.js api/extensions/shape.js api/extensions/xinput.js $
+  api/extensions/xtest.js api/extensions/screensaver.js api/extensions/x11-wasm.js $
+  package-lock.json tsconfig.json $
   $x11wasm_js_types $
   $x11wasm_js_library_bridge $
   $x11wasm_js_library_window $
@@ -122,11 +126,12 @@ rule x11wasm_test_shell
   command = cp $in $out
 build $x11wasm_browser_dist/x11.html: x11wasm_test_shell test/browser/shell.html
 build $x11wasm_browser_dist/zero-width.html: x11wasm_test_shell test/browser/shell.html
-build browser: phony $x11wasm_browser_dist/sdk-client.mjs $x11wasm_browser_app $x11wasm_browser_dist/zero-width.mjs $x11wasm_browser_dist/x11.html $x11wasm_browser_dist/zero-width.html x11wasm_header_tests browser_licenses wire-server
+build browser: phony $x11wasm_browser_dist/sdk-client.mjs $x11wasm_browser_app $x11wasm_browser_dist/zero-width.mjs $x11wasm_browser_dist/x11.html $x11wasm_browser_dist/zero-width.html x11wasm_header_tests browser_licenses wire-server modular-server static-extensions-test
 
 default x11wasm
 
 include ninja/wire-server.ninja
+include test/extensions/static-client.ninja
 
 rule x11wasm_wire_client
   command = EM_CACHE=$$(pwd)/$x11wasm_emcache $${PYTHON:-python3} tools/build_protocol_client.py

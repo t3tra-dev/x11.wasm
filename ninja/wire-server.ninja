@@ -1,11 +1,78 @@
 # Export the native port's Xlib functions rather than Emscripten's libxlib.js stubs.
-rule x11wasm_wire_server
-  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc --no-entry -sAUTO_JS_LIBRARIES=0 -sENVIRONMENT=web,worker $x11wasm_lib --js-library $x11wasm_js_library --pre-js $x11wasm_js_pre --post-js src/protocol-server/stream.js -sEXPORTED_RUNTIME_METHODS=FS,ccall -sMODULARIZE -sEXPORT_NAME=createX11Server -sALLOW_MEMORY_GROWTH -sEXPORTED_FUNCTIONS=_malloc,_free,_X11WasmWireOpen,_X11WasmWireClose,_X11WasmWireRead,_X11WasmWireWrite,_X11WasmWirePending,_X11WasmWireClosed,_X11WasmWireClientId,_XOpenDisplay,_XDefaultRootWindow,_XCreateSimpleWindow,_XStoreName,_XMapWindow,_XUnmapWindow,_XDestroyWindow,_XCloseDisplay -o $x11wasm_browser_dist/x11-server.mjs
-  description = link browser X11 wire server
+x11wasm_server_exports = _malloc,_free,_X11WasmWireOpen,_X11WasmWireClose,_X11WasmWireRead,_X11WasmWireWrite,_X11WasmWirePending,_X11WasmWireClosed,_X11WasmWireClientId,_XOpenDisplay,_XDefaultRootWindow,_XCreateSimpleWindow,_XStoreName,_XMapWindow,_XUnmapWindow,_XDestroyWindow,_XCloseDisplay
+x11wasm_server_js = --js-library $x11wasm_js_library --pre-js $x11wasm_js_pre --post-js src/protocol-server/stream.js
+x11wasm_server_flags = --no-entry -sAUTO_JS_LIBRARIES=0 -sENVIRONMENT=web,worker -sEXPORTED_RUNTIME_METHODS=FS,ccall -sMODULARIZE -sEXPORT_NAME=createX11Server -sALLOW_MEMORY_GROWTH
 
-build $x11wasm_browser_dist/x11-server.mjs $x11wasm_browser_dist/x11-server.wasm: x11wasm_wire_server $x11wasm_lib $x11wasm_js_library $x11wasm_js_pre src/protocol-server/stream.js
+rule x11wasm_wire_server
+  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc $x11wasm_server_flags $server_flags $in $x11wasm_server_js $server_js -sEXPORTED_FUNCTIONS=$server_exports -o $x11wasm_browser_dist/$server_name.mjs
+  description = link browser X11 server $server_name
+
+build $x11wasm_browser_dist/x11-server.mjs $x11wasm_browser_dist/x11-server.wasm: x11wasm_wire_server $x11wasm_lib | $x11wasm_js_library $x11wasm_js_pre src/protocol-server/stream.js
+  server_name = x11-server
+  server_exports = $x11wasm_server_exports
+
+rule x11wasm_side
+  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc $in -Os -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS=_X11WasmInstall$installer -o $out
+  description = link X11 extension $out
+build $x11wasm_browser_dist/extensions/big-requests.wasm: x11wasm_side $builddir/libx11wasm-big-requests.a
+  installer = BigRequests
+build $x11wasm_browser_dist/extensions/shape.wasm: x11wasm_side $builddir/libx11wasm-shape.a
+  installer = Shape
+build $x11wasm_browser_dist/extensions/xinput.wasm: x11wasm_side $builddir/libx11wasm-xinput.a
+  installer = XInput
+build $x11wasm_browser_dist/extensions/xtest.wasm: x11wasm_side $builddir/libx11wasm-xtest.a
+  installer = XTest
+build $x11wasm_browser_dist/extensions/screensaver.wasm: x11wasm_side $builddir/libx11wasm-screensaver.a
+  installer = ScreenSaver
+build $x11wasm_browser_dist/extensions/x11-wasm.wasm: x11wasm_side $builddir/libx11wasm-x11-wasm.a
+  installer = BrowserMarker
+
+# Linking the possible side modules retains their host symbols. Suppress
+# DT_NEEDED autoloading so the ESM application chooses the modules to fetch.
+build $x11wasm_browser_dist/x11-core.mjs $x11wasm_browser_dist/x11-core.wasm: x11wasm_wire_server $builddir/libx11wasm-core.a $
+  $x11wasm_browser_dist/extensions/big-requests.wasm $
+  $x11wasm_browser_dist/extensions/shape.wasm $
+  $x11wasm_browser_dist/extensions/xinput.wasm $
+  $x11wasm_browser_dist/extensions/xtest.wasm $
+  $x11wasm_browser_dist/extensions/screensaver.wasm $
+  $x11wasm_browser_dist/extensions/x11-wasm.wasm | $x11wasm_js_library $x11wasm_js_pre src/protocol-server/stream.js src/modules/install.js
+  server_name = x11-core
+  server_flags = -Os -sMAIN_MODULE=2 -sAUTOLOAD_DYLIBS=0
+  server_js = --post-js src/modules/install.js
+  server_exports = $x11wasm_server_exports
+
 rule x11wasm_api
-  command = mkdir -p $x11wasm_browser_dist && cp api/index.js $x11wasm_browser_dist/index.js && node_modules/.bin/tsc --ignoreConfig --allowJs --checkJs --declaration --emitDeclarationOnly --strict --skipLibCheck --target es2022 --outDir $x11wasm_browser_dist api/index.js
-  description = stage the X11 JavaScript API and its declarations
-build $x11wasm_browser_dist/index.js $x11wasm_browser_dist/index.d.ts: x11wasm_api api/index.js package-lock.json
+  command = node_modules/.bin/tsc --ignoreConfig --allowJs --checkJs --declaration --emitDeclarationOnly --strict --skipLibCheck --target es2022 --rootDir api --outDir $x11wasm_browser_dist $in && for f in $in; do cp "$$f" "$x11wasm_browser_dist/$${f#api/}" || exit 1; done
+  description = stage the X11 JavaScript entry points and declarations
+
+build $x11wasm_browser_dist/index.js $
+  $x11wasm_browser_dist/index.d.ts $
+  $x11wasm_browser_dist/core.js $
+  $x11wasm_browser_dist/core.d.ts $
+  $x11wasm_browser_dist/client.js $
+  $x11wasm_browser_dist/client.d.ts $
+  $x11wasm_browser_dist/extensions/descriptor.js $
+  $x11wasm_browser_dist/extensions/descriptor.d.ts $
+  $x11wasm_browser_dist/extensions/big-requests.js $
+  $x11wasm_browser_dist/extensions/big-requests.d.ts $
+  $x11wasm_browser_dist/extensions/shape.js $
+  $x11wasm_browser_dist/extensions/shape.d.ts $
+  $x11wasm_browser_dist/extensions/xinput.js $
+  $x11wasm_browser_dist/extensions/xinput.d.ts $
+  $x11wasm_browser_dist/extensions/xtest.js $
+  $x11wasm_browser_dist/extensions/xtest.d.ts $
+  $x11wasm_browser_dist/extensions/screensaver.js $
+  $x11wasm_browser_dist/extensions/screensaver.d.ts $
+  $x11wasm_browser_dist/extensions/x11-wasm.js $
+  $x11wasm_browser_dist/extensions/x11-wasm.d.ts: x11wasm_api api/index.js $
+  api/core.js $
+  api/client.js $
+  api/extensions/descriptor.js $
+  api/extensions/big-requests.js $
+  api/extensions/shape.js $
+  api/extensions/xinput.js $
+  api/extensions/xtest.js $
+  api/extensions/screensaver.js $
+  api/extensions/x11-wasm.js | package-lock.json
 build wire-server: phony $x11wasm_browser_dist/x11-server.mjs $x11wasm_browser_dist/index.js
+build modular-server: phony $x11wasm_browser_dist/x11-core.mjs $x11wasm_browser_dist/core.js

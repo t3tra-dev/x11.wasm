@@ -65,7 +65,7 @@ build $x11wasm_xlib_common_deps: phony $
 
 rule x11wasm_compile_c
   command = emcache="$x11wasm_emcache" && case "$$emcache" in /*) ;; *) emcache="$$(pwd)/$$emcache";; esac && mkdir -p "$x11wasm_builddir" "$$emcache" && $
-    EM_CACHE="$$emcache" emcc $x11wasm_cflags -c $
+    EM_CACHE="$$emcache" emcc $x11wasm_cflags $x11wasm_unit_cflags -c $
     -I"$x11wasm_root/include" $
     -I"$x11wasm_root/src/libX11" -I"$x11wasm_root/src" $
     -MMD -MF "$out.d" -DSTATIC_BUILD=1 $
@@ -77,7 +77,7 @@ rule x11wasm_compile_c
 rule x11wasm_archive
   command = mkdir -p "$x11wasm_builddir" && rm -f "$out.tmp" && emar rcs "$out.tmp" "@$out.rsp" && mv "$out.tmp" "$out"
   rspfile = $out.rsp
-  rspfile_content = $xcms_objects $in
+  rspfile_content = $archive_prefix $in
   description = archive x11.wasm libX11
 
 rule x11wasm_bundle_dom_js
