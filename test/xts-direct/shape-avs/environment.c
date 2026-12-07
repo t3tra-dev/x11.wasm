@@ -1,6 +1,7 @@
 #include "XtTest.h"
 
 jmp_buf *xts_avs_child;
+int xts_avs_wait_status;
 
 void initconfig(void)
 {
@@ -14,7 +15,6 @@ void initconfig(void)
 _Noreturn void xts_avs_exit(int status)
 {
     if (!xts_avs_child) abort();
-    /* LKROF waits for a child and discards its exit status. */
-    (void)status;
+    xts_avs_wait_status = (status & 0xff) << 8;
     longjmp(*xts_avs_child, 1);
 }
