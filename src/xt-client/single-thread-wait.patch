@@ -1,0 +1,18 @@
+--- a/include/X11/InitialI.h
++++ b/include/X11/InitialI.h
+@@ -273,5 +273,3 @@
+     _XtBoolean 		/* block */,
+-#ifdef XTHREADS
+     _XtBoolean		/* drop_lock */,
+-#endif
+     unsigned long*	/* howlong */
+--- a/src/Shell.c
++++ b/src/Shell.c
+@@ -2022,6 +2022,3 @@
+         if (_XtWaitForSomething(app, FALSE, TRUE, TRUE, TRUE, TRUE,
+-#ifdef XTHREADS
+-                                FALSE,
+-#endif
+-                                &timeout) != -1) {
++                                FALSE, &timeout) != -1) {
+             while (XCheckIfEvent(XtDisplay(w), event, isMine, (char *) &q)) {

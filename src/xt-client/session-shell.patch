@@ -1,0 +1,27 @@
+--- a/src/Shell.c
++++ b/src/Shell.c
+@@ -2637,7 +2637,7 @@
+                  Cardinal *num_args _X_UNUSED)
+ {
+-#ifndef XT_NO_SM
+     SessionShellWidget nw = (SessionShellWidget) new;
+     SessionShellWidget cw = (SessionShellWidget) current;
++#ifndef XT_NO_SM
+     unsigned long set_mask = 0UL;
+     unsigned long unset_mask = 0UL;
+@@ -3535,1 +3535,15 @@
++#else
++/* Without a session manager there is never a checkpoint in progress. */
++XtCheckpointToken
++XtSessionGetToken(Widget widget _X_UNUSED)
++{
++    return NULL;
++}
++
++void
++XtSessionReturnToken(XtCheckpointToken token)
++{
++    if (token)
++        XtWarning("XtSessionReturnToken called without an active checkpoint");
++}
+ #endif                          /* !XT_NO_SM */

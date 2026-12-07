@@ -95,6 +95,13 @@ Their license notices are copied to `build/protocol-client/licenses/`.
 The core packet layouts follow the X11 protocol and the xcb-proto
 `xproto.xml` definitions.
 
+## Xt Intrinsics SDK
+
+The optional client toolkit builds X.Org libXt and ships the SM and ICE
+headers included by its public Shell header. `tools/build_xt.py` pins
+the source archives. Both Xt SDK variants include the three upstream
+COPYING files in their `licenses/` directories.
+
 ## Redistribution
 
 Keep the existing notices in source distributions. When distributing the

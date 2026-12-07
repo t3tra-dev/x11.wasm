@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,8 +25,8 @@ def run(*args, **kwargs):
     subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
-def unpack(name, cache, work):
-    category, checksum = PACKAGES[name]
+def unpack(name, cache, work, packages=PACKAGES):
+    category, checksum = packages[name]
     archive = cache / (name + ".tar.xz")
     if not archive.exists():
         prefix = ("https://xcb.freedesktop.org/dist/" if category == "xcb" else
@@ -34,7 +35,10 @@ def unpack(name, cache, work):
             data = response.read()
         if hashlib.sha256(data).hexdigest() != checksum:
             raise ValueError(f"Checksum mismatch for {archive.name}")
-        archive.write_bytes(data)
+        # Different SDK targets can populate the shared download cache in parallel.
+        with NamedTemporaryFile(dir=cache, delete=False) as download:
+            download.write(data)
+        Path(download.name).replace(archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
         raise ValueError(f"Checksum mismatch for {archive}")
     with tarfile.open(archive) as tar:
