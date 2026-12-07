@@ -1,7 +1,5 @@
 #include "XlibInt.h"
-#include "extensions/XiInt.h"
-#include "extensions/XIDevice.h"
-#include "extensions/XIFeedback.h"
+#include "browser/XInputHooks.h"
 
 int
 BrowserCloseClientDisplay(BrowserClient *client)
@@ -20,10 +18,8 @@ BrowserCloseClientDisplay(BrowserClient *client)
     if (reset) {
         BrowserDeleteRetainedResources(False);
         BrowserResetAtomsAndProperties();
-        BrowserXiCorePointer = BROWSER_XI_CORE_POINTER;
-        BrowserXiCoreKeyboard = BROWSER_XI_CORE_KEYBOARD;
-        BrowserXIDeviceReset();
-        BrowserXIResetFeedback();
+        const BrowserXInputHooks *xi = BrowserXInputExtension();
+        if (xi) xi->reset();
         x11wasm_browserDisplay.focusWindow = PointerRoot;
         x11wasm_browserDisplay.focusRevertTo = RevertToParent;
         x11wasm_browserDisplay.focusTime = CurrentTime;

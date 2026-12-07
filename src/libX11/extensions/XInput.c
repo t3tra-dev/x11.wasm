@@ -67,7 +67,7 @@ BrowserXiRequireDevice(Display *display, XID id, int minor)
 XExtensionVersion *
 XGetExtensionVersion(Display *display, const char *name)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NULL);
     /* The historical name is sent to the XI opcode; its bytes do not select
      * a different extension on the server. */
     (void)name;
@@ -103,7 +103,7 @@ typedef struct {
 XDeviceInfo *
 XListInputDevices(Display *display, int *count)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NULL);
     static const char *const names[] = {
         "Core pointer", "Core keyboard", "Browser pointer", "Browser keyboard"
     };
@@ -174,7 +174,7 @@ XFreeDeviceList(XDeviceInfo *devices)
 XDevice *
 XOpenDevice(Display *display, XID id)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NULL);
     static const XInputClassInfo pointerClasses[] = {
         {ButtonClass, BROWSER_XI_EVENT + XI_DeviceButtonPress},
         {ValuatorClass, BROWSER_XI_EVENT + XI_DeviceMotionNotify},
@@ -220,7 +220,7 @@ BrowserXiCloseDevice(Display *display, XID id)
 int
 XCloseDevice(Display *display, XDevice *device)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     int status = BrowserXiCloseDevice(display, device ? device->device_id : 0);
     free(device);
     return status;

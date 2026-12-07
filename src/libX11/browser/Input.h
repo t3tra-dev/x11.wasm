@@ -317,6 +317,7 @@ int BrowserQueuePointerEventFields(
 unsigned int BrowserPhysicalInputState(void);
 int BrowserPhysicalPointerPosition(int *x, int *y);
 void BrowserQueuePointerWarp(Window root, int x, int y);
+int BrowserQueueCorePointerInput(int, unsigned, unsigned, unsigned, int, int, unsigned);
 int BrowserHoldGrabInput(BrowserGrabDevice, BrowserGrabInput *);
 void BrowserGrabInputDelivered(BrowserGrabDevice, const BrowserGrabInput *, int);
 void BrowserResetGrabStep(BrowserGrabDevice);

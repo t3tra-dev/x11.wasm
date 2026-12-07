@@ -1,6 +1,5 @@
 #include "browser/EventInt.h"
-#include "extensions/XIGrabs.h"
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 
 struct X11WasmPassiveButtonGrab {
     Display *client;
@@ -95,7 +94,8 @@ BrowserDeactivatePointerGrab(void)
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
     BrowserQueueGrabCrossing(previous, x11wasm_browserDisplay.pointerWindow, CurrentTime, NotifyUngrab);
-    BrowserXICoreGrabEnded(0);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->grabEnded(0);
     BrowserResumeGrabbedInput();
 }
 
@@ -115,7 +115,8 @@ BrowserDeactivateKeyboardGrab(void)
     x11wasm_browserDisplay.keyboardGrabKeyboardMode = GrabModeAsync;
     x11wasm_browserDisplay.keyboardGrabPassive = 0;
     BrowserSyncKeyboardGrabState();
-    BrowserXICoreGrabEnded(1);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->grabEnded(1);
     BrowserResumeGrabbedInput();
 }
 

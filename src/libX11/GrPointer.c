@@ -1,6 +1,5 @@
 #include "browser/EventInt.h"
-#include "extensions/XIGrabs.h"
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 
 EMSCRIPTEN_KEEPALIVE int
 XGrabPointer(
@@ -74,7 +73,8 @@ XGrabPointer(
 	    && x11wasm_browserDisplay.keyboardGrabPointerMode == GrabModeSync) {
 	return GrabFrozen;
     }
-    int status = BrowserXIGrabStatus(display, BrowserXiCorePointer);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    int status = xi ? xi->grabStatus(display, BrowserPointerDevice) : GrabSuccess;
     if (status != GrabSuccess) return status;
     BrowserHoldInputProcessing();
     BrowserResetGrabStep(BrowserPointerDevice);
@@ -96,7 +96,7 @@ XGrabPointer(
     BrowserSyncPointerState();
     BrowserSyncPointerGrabCursor();
     BrowserSyncPointerGrabState();
-    BrowserXICoreGrabEnded(0);
+    if (xi) xi->grabEnded(0);
     BrowserReleaseInputProcessing();
     return GrabSuccess;
 }

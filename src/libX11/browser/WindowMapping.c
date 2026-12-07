@@ -1,6 +1,5 @@
 #include "XlibInt.h"
-#include "extensions/XIDevice.h"
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 #include "browser/WindowManagement.h"
 
 static void
@@ -10,7 +9,8 @@ BrowserDestroyWindowTree(X11WasmResource *resourcePtr)
     while (resourcePtr->firstChildPtr != NULL) {
         BrowserDestroyWindowTree(resourcePtr->firstChildPtr);
     }
-    BrowserXIDestroyInputWindow(window);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->destroyWindow(window);
     BrowserForgetWindowMetadataSource(window);
     (void)BrowserQueueDestroyNotify(resourcePtr);
     (void)X11WasmJsDestroyResource(BrowserJsXId(window));
@@ -83,8 +83,8 @@ BrowserUnmapWindowResource(
     (void)X11WasmJsUnmapWindow(BrowserJsXId(resourcePtr->id));
     (void)BrowserQueueUnmapNotify(resourcePtr, fromConfigure);
     BrowserRevertInputFocusForUnviewableWindow(resourcePtr);
-    BrowserXIUnmapInputWindow(resourcePtr->id);
-    BrowserXIDeviceRevertFocus(resourcePtr->id);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->unmapWindow(resourcePtr->id);
     BrowserRefreshVisibilityTree(visibilityRootPtr);
     BrowserQueueNewlyVisibleExposes(visibilityRootPtr, &visibilitySnapshot,
 	    (Window)resourcePtr->id);

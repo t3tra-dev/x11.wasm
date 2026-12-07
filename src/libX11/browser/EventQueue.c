@@ -1,4 +1,4 @@
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 #include "browser/EventInt.h"
 
 int
@@ -134,11 +134,8 @@ BrowserQueueTransitionEvent(XEvent *event)
     int queued = grabber ? ((mask & BrowserEventMask(event)) && BrowserEnqueue(grabber, event, 0, 0))
                          : BrowserQueueEvent(event);
     if (event->type == EnterNotify) {
-        for (XID id = BROWSER_XI_CORE_POINTER; id <= BROWSER_XI_KEYBOARD; id++) {
-            if (id == BrowserXiCorePointer || id == BrowserXiCoreKeyboard) continue;
-            BrowserXIResetMotionHint(NULL, id);
-            BrowserXIStateNotify(id, event->xcrossing.window, event->xcrossing.time);
-        }
+        const BrowserXInputHooks *xi = BrowserXInputExtension();
+        if (xi) xi->enter(event->xcrossing.window, event->xcrossing.time);
     }
     if (event->type == FocusIn || event->type == EnterNotify) {
         XEvent keys = {0};

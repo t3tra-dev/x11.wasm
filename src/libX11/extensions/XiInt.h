@@ -6,7 +6,7 @@
 #include <X11/extensions/XIproto.h>
 
 enum {
-    BROWSER_XI_OPCODE = 132,
+    BROWSER_XI_OPCODE = X11_WASM_XINPUT_MAJOR_OPCODE,
     BROWSER_XI_EVENT = 82,
     BROWSER_XI_ERROR = 160,
     BROWSER_XI_CORE_POINTER = 2,
@@ -23,7 +23,8 @@ extern XID BrowserXiCoreKeyboard;
  * Raw wire dispatch and helpers that only inspect local data own no scope. */
 unsigned long BrowserXiBeginRequest(Display **display);
 void BrowserXiEndRequest(unsigned long *clientId);
-#define BROWSER_XI_REQUEST(display) \
+#define BROWSER_XI_REQUEST(display, absent) \
+    if (!BrowserExtensionEnabled(BROWSER_XI_OPCODE)) return absent; \
     unsigned long xiRequestClient __attribute__((cleanup(BrowserXiEndRequest))) = \
             BrowserXiBeginRequest(&(display))
 

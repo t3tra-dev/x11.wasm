@@ -1,4 +1,4 @@
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 
 /* Report physical key transitions even when the browser delivers committed
  * text separately, or consumes the key in its IME or clipboard handling. */
@@ -7,10 +7,8 @@ X11WasmQueueDeviceKey(int type, unsigned keycode, unsigned keysym, unsigned stat
 {
     if (type != KeyPress && type != KeyRelease) return 0;
     BrowserInitDisplay();
-    XID id = BrowserXiCoreKeyboard == BROWSER_XI_KEYBOARD ? BROWSER_XI_CORE_KEYBOARD : BROWSER_XI_KEYBOARD;
-    int offset = type == KeyPress ? XI_DeviceKeyPress : XI_DeviceKeyRelease;
-    return BrowserXIInput(id, BROWSER_XI_EVENT + offset, BrowserNormalizeKeycode(keycode, keysym),
-            state, x, y, time, 0, 0, NULL);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    return xi && xi->keyInput(type, BrowserNormalizeKeycode(keycode, keysym), state, x, y, time);
 }
 
 EMSCRIPTEN_KEEPALIVE int

@@ -1,6 +1,6 @@
 #include "protocol-server/WireInt.h"
 #include "browser/ScreenSaverHooks.h"
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 
 typedef struct {
     BrowserClient client;
@@ -384,8 +384,8 @@ BrowserCloseConnection(BrowserClient *client)
     const BrowserScreenSaverHooks *screenSaver = BrowserScreenSaverExtension();
     if (screenSaver) screenSaver->closeClient(client);
     client->imperviousToServerGrabs = False;
-    BrowserXICloseInputClient(display);
-    client->xiOpenDevices = 0;
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->closeClient(client);
     BrowserForgetClientSelections(client);
     BrowserForgetContexts(display);
     BrowserForgetClientGrabs(display);

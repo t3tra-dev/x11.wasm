@@ -135,7 +135,7 @@ XGetDeviceKeyMapping(Display *d, XDevice *dev,
 #endif
         int count, int *width)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NULL);
     DeviceMap *m = RequireMap(d, dev, X_GetDeviceKeyMapping, 1);
     if (width) *width = 0;
     if (!m) return NULL;
@@ -160,7 +160,7 @@ XGetDeviceKeyMapping(Display *d, XDevice *dev,
 int
 XChangeDeviceKeyMapping(Display *d, XDevice *dev, int first, int width, KeySym *keys, int count)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceMap *m = RequireMap(d, dev, X_ChangeDeviceKeyMapping, 1);
     if (!m) return Success;
     if (!KeyRange(first, count) || width < 1 || width > 255 || !keys)
@@ -188,7 +188,7 @@ XChangeDeviceKeyMapping(Display *d, XDevice *dev, int first, int width, KeySym *
 XModifierKeymap *
 XGetDeviceModifierMapping(Display *d, XDevice *dev)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NULL);
     DeviceMap *m = RequireMap(d, dev, X_GetDeviceModifierMapping, 1);
     if (!m) return NULL;
     XModifierKeymap *out = XNewModifiermap(m->modifierWidth);
@@ -200,7 +200,7 @@ XGetDeviceModifierMapping(Display *d, XDevice *dev)
 int
 XSetDeviceModifierMapping(Display *d, XDevice *dev, XModifierKeymap *map)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceMap *m = RequireMap(d, dev, X_SetDeviceModifierMapping, 1);
     if (!m) return MappingFailed;
     if (!map || map->max_keypermod < 0 || map->max_keypermod > 255 ||
@@ -235,7 +235,7 @@ XSetDeviceModifierMapping(Display *d, XDevice *dev, XModifierKeymap *map)
 int
 XGetDeviceButtonMapping(Display *d, XDevice *dev, unsigned char *map, unsigned int count)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceMap *m = RequireMap(d, dev, X_GetDeviceButtonMapping, 0);
     if (!m) return 0;
     if (map) memcpy(map, m->buttons, count < BrowserXIButtons ? count : BrowserXIButtons);
@@ -245,7 +245,7 @@ XGetDeviceButtonMapping(Display *d, XDevice *dev, unsigned char *map, unsigned i
 int
 XSetDeviceButtonMapping(Display *d, XDevice *dev, unsigned char *map, int count)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceMap *m = RequireMap(d, dev, X_SetDeviceButtonMapping, 0);
     if (!m) return MappingSuccess;
     if (count != BrowserXIButtons || !map) {

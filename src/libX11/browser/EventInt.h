@@ -17,6 +17,7 @@ Bool BrowserFindTypedQueuedEvent(Display *display, Window window, Bool matchWind
 int BrowserFindIfQueuedEvent(Display *display, Bool (*predicate)(Display *, XEvent *, XPointer),
         XPointer arg, int remove, XEvent *event, int wait);
 
+int BrowserQueueDeviceFocusPath(XID device, Window from, Window to, Time time, int mode);
 int BrowserQueueFocusEventPath(Window from, Window to, Time time, int mode);
 
 int BrowserPassiveGrabButtonIsValid(

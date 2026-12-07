@@ -239,7 +239,7 @@ BrowserXIDeviceSnapshot(XID id, XDeviceStateNotifyEvent *event)
 XDeviceState *
 XQueryDeviceState(Display *d, XDevice *dev)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NULL);
     DeviceState *s = Require(d, dev, X_QueryDeviceState, 0);
     XDeviceState *result;
     int pointer;
@@ -277,7 +277,7 @@ void XFreeDeviceState(XDeviceState *state) { free(state); }
 int
 XSetDeviceMode(Display *d, XDevice *dev, int mode)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_SetDeviceMode, 1);
     if (!s) return Success;
     if (mode != Relative && mode != Absolute)
@@ -299,7 +299,7 @@ AxisRange(int first, int count)
 int
 XSetDeviceValuators(Display *d, XDevice *dev, int *values, int first, int count)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_SetDeviceValuators, 1);
     if (!s) return Success;
     if (!AxisRange(first, count) || (count && !values))
@@ -312,7 +312,7 @@ XSetDeviceValuators(Display *d, XDevice *dev, int *values, int first, int count)
 XDeviceControl *
 XGetDeviceControl(Display *d, XDevice *dev, int control)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NULL);
     DeviceState *s = Require(d, dev, X_GetDeviceControl, 0);
     XDeviceResolutionState *r;
     if (!s) return NULL;
@@ -341,7 +341,7 @@ void XFreeDeviceControl(XDeviceControl *r) { free(r); }
 int
 XChangeDeviceControl(Display *d, XDevice *dev, int control, XDeviceControl *c)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_ChangeDeviceControl, 0);
     XDeviceResolutionControl *r = (XDeviceResolutionControl *)c;
     if (!s) return Success;
@@ -365,7 +365,7 @@ XDeviceTimeCoord *
 XGetDeviceMotionEvents(Display *d, XDevice *dev, Time start, Time stop,
         int *nevents, int *mode, int *axes)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NULL);
     DeviceState *s = Require(d, dev, X_GetDeviceMotionEvents, 1);
     XDeviceTimeCoord *result = NULL;
     unsigned int n = 0;
@@ -431,7 +431,7 @@ ChangeFocus(XID id, DeviceState *s, Window focus, Time time)
 int
 XGetDeviceFocus(Display *d, XDevice *dev, Window *focus, int *revert, Time *time)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_GetDeviceFocus, 0);
     if (!s) return Success;
     if (focus) *focus = s->focus;
@@ -443,7 +443,7 @@ XGetDeviceFocus(Display *d, XDevice *dev, Window *focus, int *revert, Time *time
 int
 XSetDeviceFocus(Display *d, XDevice *dev, Window focus, int revert, Time time)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_SetDeviceFocus, 0);
     if (!s) return Success;
     if (revert < RevertToNone || revert > RevertToFollowKeyboard)
@@ -541,7 +541,7 @@ CoreGrabStatus(Display *d, XID next, XID old)
 int
 XChangeKeyboardDevice(Display *d, XDevice *dev)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_ChangeKeyboardDevice, 0);
     if (!s) return Success;
     XID id = dev->device_id, previous = BrowserXiCoreKeyboard;
@@ -568,7 +568,7 @@ int BrowserXICoreAxis(int output) { return output == 1 ? coreAxes[1] : coreAxes[
 int
 XChangePointerDevice(Display *d, XDevice *dev, int xaxis, int yaxis)
 {
-    BROWSER_XI_REQUEST(d);
+    BROWSER_XI_REQUEST(d, NoSuchExtension);
     DeviceState *s = Require(d, dev, X_ChangePointerDevice, 1);
     if (!s) return Success;
     XID id = dev->device_id, previous = BrowserXiCorePointer;

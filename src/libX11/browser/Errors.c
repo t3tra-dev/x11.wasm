@@ -1,5 +1,5 @@
 #include "protocol-server/WireInt.h"
-#include "extensions/XiInt.h"
+#include "browser/XInputHooks.h"
 
 const char *
 BrowserErrorText(
@@ -24,14 +24,11 @@ BrowserErrorText(
     case BadName: return "BadName";
     case BadLength: return "BadLength";
     case BadImplementation: return "BadImplementation";
-    case BROWSER_XI_ERROR + XI_BadDevice: return "XI_BadDevice (invalid Device parameter)";
-    case BROWSER_XI_ERROR + XI_BadEvent: return "XI_BadEvent (invalid Event parameter)";
-    case BROWSER_XI_ERROR + XI_BadMode: return "XI_BadMode (invalid Mode parameter)";
-    case BROWSER_XI_ERROR + XI_DeviceBusy: return "XI_DeviceBusy";
-    case BROWSER_XI_ERROR + XI_BadClass: return "XI_BadClass (invalid Class parameter)";
     default:
 	if ((code >= FirstExtensionError) && (code <= LastExtensionError)) {
-	    return "Extension error";
+            const BrowserXInputHooks *xi = BrowserXInputExtension();
+            const char *description = xi ? xi->errorText(code) : NULL;
+            return description ? description : "Extension error";
 	}
 	return "Unknown error";
     }
@@ -48,15 +45,8 @@ BrowserErrorCodeForName(
     if ((name == NULL) || (codePtr == NULL)) {
 	return 0;
     }
-    /* XErrorDB names an extension error by its zero-based offset. */
-    if (strncmp(name, INAME ".", sizeof(INAME)) == 0) {
-        const char *offset = name + sizeof(INAME);
-        if (offset[0] >= '0' && offset[0] <= '0' + XI_BadClass && !offset[1]) {
-            *codePtr = BROWSER_XI_ERROR + offset[0] - '0';
-            return 1;
-        }
-        return 0;
-    }
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi && xi->errorCode(name, codePtr)) return 1;
     if (strcmp(name, "Success") == 0) {
 	*codePtr = Success;
 	return 1;

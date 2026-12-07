@@ -1,6 +1,5 @@
 #include "browser/EventInt.h"
-#include "extensions/XIEvents.h"
-#include "extensions/XIDevice.h"
+#include "browser/XInputHooks.h"
 
 int
 BrowserFocusEndpointDetail(
@@ -43,16 +42,8 @@ BrowserQueueFocusEventForWindow(XID device,
 	return 0;
     }
     if (device) {
-        memset(&event, 0, sizeof(event));
-        XDeviceFocusChangeEvent *focus = (XDeviceFocusChangeEvent *)&event;
-        focus->type = BROWSER_XI_EVENT + (type == FocusIn ? XI_DeviceFocusIn : XI_DeviceFocusOut);
-        focus->deviceid = device;
-        focus->window = window;
-        focus->mode = mode;
-        focus->detail = detail;
-        focus->time = BrowserRequestEffectiveTime(time);
-        BrowserXINotify(device, window, &event);
-        if (type == FocusIn) BrowserXIStateNotify(device, window, focus->time);
+        const BrowserXInputHooks *xi = BrowserXInputExtension();
+        if (xi) xi->deviceFocus(device, window, type, detail, time, mode);
         return 0;
     }
     BrowserSetCommonEventFields(&event, type, window, time);
@@ -152,7 +143,7 @@ BrowserQueuePointerFocusBranch(XID device, Window focus, Window other, int type,
     return BrowserQueueFocusBranch(device, pointer, focus, type, NotifyPointer, NotifyPointer, time, mode);
 }
 
-static int
+int
 BrowserQueueDeviceFocusPath(XID device,
     Window source,
     Window dest,
@@ -234,23 +225,11 @@ BrowserQueueDeviceFocusPath(XID device,
     return queued;
 }
 
-void
-BrowserXIFocusTransition(XID device, Window from, Window to, Time time, int mode)
-{
-    if (from == FollowKeyboard) from = x11wasm_browserDisplay.focusWindow;
-    if (to == FollowKeyboard) to = x11wasm_browserDisplay.focusWindow;
-    BrowserQueueDeviceFocusPath(device, from, to, time, mode);
-}
-
 int
 BrowserQueueFocusEventPath(Window from, Window to, Time time, int mode)
 {
-    if (mode == NotifyNormal || mode == NotifyWhileGrabbed) {
-        for (XID id = BROWSER_XI_CORE_POINTER; id <= BROWSER_XI_KEYBOARD; id++)
-            if (id != BrowserXiCorePointer && id != BrowserXiCoreKeyboard &&
-                    BrowserXIDeviceRawFocus(id) == FollowKeyboard)
-                BrowserXIFocusTransition(id, from, to, time, mode);
-    }
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->coreFocus(from, to, time, mode);
     return BrowserQueueDeviceFocusPath(None, from, to, time, mode);
 }
 

@@ -5,8 +5,9 @@ for (const senderLE of [true, false]) {
   test(`XI synthetic event packets survive ${senderLE ? "LSB to MSB" : "MSB to LSB"} delivery`, async ({ page }) => {
     await page.goto("/");
     const result = await page.evaluate(async (senderLE) => {
-      const { createX11Server } = await import(new URL("/index.js", location.href).href);
-      const server = await createX11Server();
+      const { createX11Server } = await import(new URL("/core.js", location.href).href);
+      const { xinput } = await import(new URL("/extensions/xinput.js", location.href).href);
+      const server = await createX11Server({ extensions: [xinput] });
       function connect(le) {
         const connection = server.openConnection();
         const write = (p) => connection.write(new Uint8Array(p.buffer));

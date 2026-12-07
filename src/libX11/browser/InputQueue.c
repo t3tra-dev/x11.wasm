@@ -1,6 +1,5 @@
 #include "PointerInputInt.h"
-#include "extensions/XIEvents.h"
-#include "extensions/XIGrabs.h"
+#include "browser/XInputHooks.h"
 
 /* Frozen devices retain raw input. Window selection and coordinate
  * translation take place when input processing resumes under the then
@@ -50,8 +49,8 @@ FrozenBy(BrowserGrabDevice device, Display *client)
             return 1;
         }
     }
-    return !client && BrowserXIIsFrozen(device == BrowserKeyboardDevice
-            ? BrowserXiCoreKeyboard : BrowserXiCorePointer);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    return !client && xi && xi->frozen(device);
 }
 
 int
@@ -141,7 +140,8 @@ BrowserGrabInputDelivered(BrowserGrabDevice device, const BrowserGrabInput *inpu
 {
     Display *owner = GrabOwner(device);
     if (!delivered || !owner) return;
-    BrowserXICoreGrabReported(owner, device == BrowserKeyboardDevice);
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    if (xi) xi->grabReported(owner, device == BrowserKeyboardDevice);
     GrabDeviceState *grab = &grabDevices[device];
     if (grab->step >= 0) {
         *GrabModeForDevice(device, device) = GrabModeSync;

@@ -153,14 +153,14 @@ ChangeClasses(Display *display, Window window, int count, const XEventClass *cla
 int
 XSelectExtensionEvent(Display *display, Window window, XEventClass *classes, int count)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     return ChangeClasses(display, window, count, classes, X_SelectExtensionEvent, 0);
 }
 
 int
 XChangeDeviceDontPropagateList(Display *display, Window window, int count, XEventClass *classes, int mode)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     return ChangeClasses(display, window, count, classes, X_ChangeDeviceDontPropagateList, mode);
 }
 
@@ -193,7 +193,7 @@ int
 XGetSelectedExtensionEvents(Display *display, Window window, int *count, XEventClass **list,
         int *allCount, XEventClass **all)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     *count = *allCount = 0;
     *list = *all = NULL;
     if (!BrowserWindowResource(window)) {
@@ -208,7 +208,7 @@ XGetSelectedExtensionEvents(Display *display, Window window, int *count, XEventC
 XEventClass *
 XGetDeviceDontPropagateList(Display *display, Window window, int *count)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NULL);
     *count = 0;
     if (!BrowserWindowResource(window)) {
         BrowserXiError(display, BadWindow, window, X_GetDeviceDontPropagateList);
@@ -332,7 +332,7 @@ XSendExtensionEvent(Display *display, XDevice *device, Window window, Bool propa
 {
     if (!event || event->type < BROWSER_XI_EVENT + XI_DeviceKeyPress ||
             event->type > BROWSER_XI_EVENT + XI_ChangeDeviceNotify) return 0;
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     XEvent copy = *event;
     copy.xany.send_event = True;
     BrowserXIRouteSynthetic(display, device, window, propagate, count, classes, DeliverSynthetic, &copy);

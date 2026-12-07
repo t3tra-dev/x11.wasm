@@ -1,5 +1,5 @@
 #include "PointerInputInt.h"
-#include "extensions/XIEvents.h"
+#include "browser/XInputHooks.h"
 
 static void
 BrowserQueueImplicitPointerCrossingEvents(
@@ -245,17 +245,16 @@ X11WasmQueuePointerEvent(int type, unsigned window, unsigned button, unsigned st
     if (type != MotionNotify && type != ButtonPress && type != ButtonRelease) return 0;
     BrowserInitDisplay();
     if (time == CurrentTime) time = x11wasm_eventTime + 1;
-    XID id = BrowserXiCorePointer == BROWSER_XI_POINTER ? BROWSER_XI_CORE_POINTER : BROWSER_XI_POINTER;
-    int offset = type == MotionNotify ? XI_DeviceMotionNotify :
-            (type == ButtonPress ? XI_DeviceButtonPress : XI_DeviceButtonRelease);
-    int axes[] = {x, y};
-    int previousScreen = x11wasm_browserDisplay.pointerScreen;
-    BrowserSelectPointerScreen(window);
-    int xi = BrowserXIInput(id, BROWSER_XI_EVENT + offset, button, BrowserMappedPointerState(state),
-            x, y, time, 0, 2, axes);
-    /* Core delivery compares the new screen with the previous pointer root. */
-    x11wasm_browserDisplay.pointerScreen = previousScreen;
-    return BrowserQueueCorePointerInput(type, window, button, state, x, y, time) || xi;
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
+    int extended = 0;
+    if (xi) {
+        int previousScreen = x11wasm_browserDisplay.pointerScreen;
+        BrowserSelectPointerScreen(window);
+        extended = xi->pointerInput(type, button, BrowserMappedPointerState(state), x, y, time);
+        /* Core delivery compares the new screen with the previous pointer root. */
+        x11wasm_browserDisplay.pointerScreen = previousScreen;
+    }
+    return BrowserQueueCorePointerInput(type, window, button, state, x, y, time) || extended;
 }
 
 static int

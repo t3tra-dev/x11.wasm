@@ -64,7 +64,7 @@ void BrowserXISwitchCoreFeedback(XID previous, XID next)
 
 XFeedbackState *XGetFeedbackControl(Display *display, XDevice *device, int *count)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NULL);
     XID id = device ? device->device_id : 0;
     if (count) *count = 0;
     if (!BrowserXiRequireDevice(display, id, X_GetFeedbackControl)) return NULL;
@@ -169,7 +169,7 @@ static int ChangeKeyboard(Display *display, XID id, unsigned long mask, XKbdFeed
 
 int XChangeFeedbackControl(Display *display, XDevice *device, unsigned long mask, XFeedbackControl *control)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     XID id = device ? device->device_id : 0;
     if (!BrowserXiRequireDevice(display, id, X_ChangeFeedbackControl)) return Success;
     if (!initialized) BrowserXIResetFeedback();
@@ -236,7 +236,7 @@ int XChangeFeedbackControl(Display *display, XDevice *device, unsigned long mask
 
 int XDeviceBell(Display *display, XDevice *device, XID class, XID feedbackId, int percent)
 {
-    BROWSER_XI_REQUEST(display);
+    BROWSER_XI_REQUEST(display, NoSuchExtension);
     XID id = device ? device->device_id : 0;
     if (!BrowserXiRequireDevice(display, id, X_DeviceBell)) return Success;
     if (!BrowserXiIsKeyboard(id) || (class != KbdFeedbackClass && class != BellFeedbackClass))

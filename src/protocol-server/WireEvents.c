@@ -1,3 +1,4 @@
+#include "browser/XInputHooks.h"
 #include "WireInt.h"
 #include "browser/WindowShape.h"
 
@@ -297,8 +298,9 @@ void WireDrainEvents(X11WasmWire *w)
         return;
     XEvent event;
     unsigned char packet[32];
+    const BrowserXInputHooks *xi = BrowserXInputExtension();
     while (BrowserTakeQueuedEvent(w->display, NULL, NULL, 1, &event, NULL, NULL)) {
-        if (WireXIWriteEvent(w, &event)) {
+        if (xi && xi->writeEvent(w, &event)) {
             if (w->failed) break;
             continue;
         }
