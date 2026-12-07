@@ -10,6 +10,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from xts_intrinsics_children import xt_program_files
+
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "test/xts-direct"
 
@@ -368,6 +370,7 @@ def main():
         source = upstream / group / test / (test + ".m")
         if not source.is_file():
             source = upstream / group / (test + ".m")
+        upstream_source = source
         if (ROOT / "tools/xts-inputs" / (source.name + ".patch")).is_file():
             source = corrected_input(source, directory)
         generated = directory / (test + ".c")
@@ -450,7 +453,9 @@ def main():
         if group.startswith("Xt"):
             # All Xlib symbols come from the direct archive. X.Org platform headers
             # provide Xos/Xfuncs for Xt and its Athena test fixtures.
-            private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve()])
+            extra, options = xt_program_files(upstream_source, directory, HARNESS)
+            companions.extend(extra)
+            private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve(), *options])
             support.extend([HARNESS / "shape-avs/environment.c", HARNESS / "intrinsics-fixtures.c",
                             out / "xts-intrinsics.a", xt_archive])
         if group == "SHAPE":
