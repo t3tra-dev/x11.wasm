@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +46,7 @@ def read_plan(manifests):
                 if not word.isdecimal() or int(word) < 1 or int(word) in verdicts:
                     raise ValueError(f"{manifest}: invalid or duplicate purpose {word} in {line}")
                 verdicts[int(word)] = verdict
-            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto|XI(?:proto)?|SHAPE)/\w+", name) or name in seen
+            if (not re.fullmatch(r"(?:Xlib\d+|Xopen|Xproto|XI(?:proto)?|SHAPE|Xt(?:\d+|[CE]))/\w+", name) or name in seen
                     or not verdicts):
                 raise ValueError(f"{manifest}: invalid or duplicate entry {line}")
             seen.add(name)
@@ -97,13 +98,13 @@ def generated_purposes(program):
     return list(map(int, re.findall(r"\{\s*t\d+\s*,\s*(\d+)\s*\}", program)))
 
 
-def full_xi_plan(mc, upstream, groups, out):
-    """Generate every original XI purpose for an exploratory coverage run."""
+def full_suite_plan(mc, upstream, groups, out):
+    """Generate every original purpose for an exploratory coverage run."""
     plan = []
     with TemporaryDirectory(dir=out) as temp:
         generated = Path(temp) / "complete.c"
         for group in groups:
-            for source in sorted((upstream / group).glob("*.m")):
+            for source in sorted((upstream / group).rglob("*.m")):
                 run([mc, "-o", generated, source], cwd=temp)
                 plan.append(dict(name=f"{group}/{source.stem}", category=group.lower(),
                                  purposes=generated_purposes(generated.read_text()),
@@ -226,6 +227,12 @@ def main():
     selection.add_argument("--category", action="append")
     selection.add_argument("--xi-suite", choices=("XI", "XIproto"), action="append",
                            help="run every upstream purpose, including unselected cases")
+    selection.add_argument("--xt-suite", choices=[*(f"Xt{n}" for n in range(3, 16)), "XtC", "XtE"],
+                           action="append", help="build every purpose in an upstream Intrinsics chapter")
+    parser.add_argument("--xt-sdk", type=Path, default=ROOT / "build/xt-direct-client",
+                        help="libXt headers and archive built for the direct Xlib ABI")
+    parser.add_argument("--protocol-include", type=Path, default=ROOT / "build/protocol-client/include",
+                        help="platform headers for libXt, including X11/Xos.h")
     parser.add_argument("--cases-dir", type=Path, default=HARNESS)
     parser.add_argument("--library-dir", type=Path, default=ROOT / "build/emscripten")
     parser.add_argument("--output", type=Path, default=ROOT / "build/xts-direct")
@@ -240,11 +247,13 @@ def main():
                  else sorted(cases.glob("*.txt")))
     upstream = xts / "xts5"
     mc = build_mc(xts, out)
-    if args.xi_suite:
-        plan = full_xi_plan(mc, upstream, dict.fromkeys(args.xi_suite), out)
+    suites = args.xi_suite or args.xt_suite
+    if suites:
+        plan = full_suite_plan(mc, upstream, dict.fromkeys(suites), out)
         # Keep the default expectations when adding the exploratory purposes.
-        xi_manifests = [cases / (group.lower() + ".txt") for group in dict.fromkeys(args.xi_suite)]
-        available = [path for path in xi_manifests if path.is_file()]
+        available = [cases / (name + ".txt") for name in
+                     (["intrinsics"] if args.xt_suite else [g.lower() for g in dict.fromkeys(suites)])]
+        available = [path for path in available if path.is_file()]
         defaults = {e["name"]: e for e in read_plan(available)} if available else {}
         for entry in plan:
             expected = defaults.get(entry["name"], {}).get("expectedVerdicts")
@@ -310,6 +319,14 @@ def main():
     font_dir.write_text("\n".join([str(len(fonts)), *font_index, ""]))
 
     groups = {entry["name"].split("/")[0] for entry in plan}
+    if any(group.startswith("Xt") for group in groups):
+        xt_sdk = args.xt_sdk.resolve()
+        xt_archive = xt_sdk / "lib/libXt.a"
+        if not xt_archive.is_file():
+            parser.error(f"direct libXt not found at {xt_archive}; build the Xt SDK first")
+        run([sys.executable, ROOT / "tools/build-xts-intrinsics-helpers.py", "--xts-src", xts,
+             "--xt-sdk", xt_sdk, "--library-dir", lib, "--output", out,
+             "--protocol-include", args.protocol_include.resolve()], env=env)
     if groups & {"XI", "XIproto"}:
         xi_archive = build_xi_helpers(upstream, out, flags, env)
         xi_harness = out / "xi-harness.o"
@@ -370,6 +387,8 @@ def main():
         preamble, header = found[0]
         # Use XTS's own declarations for Block_Info, the window hierarchy and input devices.
         core_event_headers = entry["category"] in {"event-hierarchy", "events", "input"}
+        if group.startswith("Xt"):
+            header = "xt-intrinsics.h"
         if not core_event_headers and group not in ("XI", "XIproto"):
             program = program.replace(preamble, f'#include "{header}"', 1)
         category_header = entry["category"] + ".h"
@@ -426,6 +445,11 @@ def main():
         if core_event_headers:
             private_flags.append("-D_PIX_VAL_")
         support = list(common)
+        if group.startswith("Xt"):
+            # All Xlib symbols come from the direct archive. X.Org platform headers
+            # provide Xos/Xfuncs for Xt and its Athena test fixtures.
+            private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve()])
+            support.extend([HARNESS / "shape-avs/environment.c", out / "xts-intrinsics.a", xt_archive])
         if group == "SHAPE":
             support.extend(shape_helpers)
         if group == "Xproto" and program_name.endswith("_r5"):
@@ -453,7 +477,7 @@ def main():
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(build, plan))
-    write_inventory(mc, upstream, plan, out, all_chapters=not (args.category or args.xi_suite))
+    write_inventory(mc, upstream, plan, out, all_chapters=not (args.category or suites))
     plan_file.write_text(json.dumps(plan, indent=2) + "\n")
     print(f"Built {len(plan)} XTS programs, {sum(len(e['purposes']) for e in plan)} purposes")
 

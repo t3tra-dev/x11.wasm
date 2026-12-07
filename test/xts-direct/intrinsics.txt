@@ -1,0 +1,10 @@
+# X Toolkit Intrinsics (direct Wasm libXt and libx11wasm).
+Xt11/XtCvtIntToPixel 1 2 3
+Xt11/XtOffset 1
+Xt3/DataTypes 1 2 3 4 5 6 7 8 9
+Xt3/XtIsShell 1 2
+Xt4/XtSetArg 1 2
+Xt4/XtToolkitInitialize 1
+Xt6/ApplicationShellWidget 1 2 3 4 5 6 7 8 9 10
+Xt6/ShellWidget 1 2 3 4 5 6 7 8 9 10 11
+XtE/StringDefs 1
