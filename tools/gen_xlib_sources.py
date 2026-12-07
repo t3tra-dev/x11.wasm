@@ -59,7 +59,7 @@ def main():
     for group in EXTENSIONS:
         lines.append(f"build $x11wasm_builddir/libx11wasm-{group}.a: x11wasm_archive " + join(groups[group]))
     lines.extend(["", "x11wasm_probe_objs = " + join(groups["probe"])])
-    lines.append("")
+    lines.extend(["", "build x11wasm_browser_probes: phony " + join(groups["probe"]), ""])
     for obj, source, group in sources:
         lines.append(f"build {obj}: x11wasm_compile_c $x11wasm_root/{source}")
         if group in EXTENSIONS:

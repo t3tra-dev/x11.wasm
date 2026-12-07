@@ -796,6 +796,33 @@ x11wasm_probe_objs = $x11wasm_builddir/probe-bitmap-files.o $
   $x11wasm_builddir/probe-wm-state.o $
   $x11wasm_builddir/probe-xlib-api.o
 
+build x11wasm_browser_probes: phony $x11wasm_builddir/probe-bitmap-files.o $
+  $x11wasm_builddir/probe-callbacks.o $
+  $x11wasm_builddir/probe-display-names.o $
+  $x11wasm_builddir/probe-display.o $
+  $x11wasm_builddir/probe-drawing.o $
+  $x11wasm_builddir/probe-errors.o $
+  $x11wasm_builddir/probe-event-queue.o $
+  $x11wasm_builddir/probe-event.o $
+  $x11wasm_builddir/probe-focus-crossing.o $
+  $x11wasm_builddir/probe-input-context.o $
+  $x11wasm_builddir/probe-input-methods.o $
+  $x11wasm_builddir/probe-keyboard.o $
+  $x11wasm_builddir/probe-pointer-grabs.o $
+  $x11wasm_builddir/probe-pointer.o $
+  $x11wasm_builddir/probe-resources.o $
+  $x11wasm_builddir/probe-window-events.o $
+  $x11wasm_builddir/probe-window-style.o $
+  $x11wasm_builddir/probe-wm-clipboard-targets.o $
+  $x11wasm_builddir/probe-wm-ewmh.o $
+  $x11wasm_builddir/probe-wm-hints.o $
+  $x11wasm_builddir/probe-wm-host-access.o $
+  $x11wasm_builddir/probe-wm-properties.o $
+  $x11wasm_builddir/probe-wm-property-mutation.o $
+  $x11wasm_builddir/probe-wm-selection.o $
+  $x11wasm_builddir/probe-wm-state.o $
+  $x11wasm_builddir/probe-xlib-api.o
+
 build $x11wasm_builddir/xlib-AllCells.o: x11wasm_compile_c $x11wasm_root/src/libX11/AllCells.c
 build $x11wasm_builddir/xlib-AllPlanes.o: x11wasm_compile_c $x11wasm_root/src/libX11/AllPlanes.c
 build $x11wasm_builddir/xlib-AllowEv.o: x11wasm_compile_c $x11wasm_root/src/libX11/AllowEv.c
