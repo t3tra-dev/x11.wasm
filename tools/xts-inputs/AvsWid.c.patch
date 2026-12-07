@@ -1,0 +1,31 @@
+--- AvsWid.c
++++ AvsWid.c
+@@ -90,3 +90,3 @@
+                                       XtWidgetGeometry *);
+-static Boolean sv_almost(Widget, Widget, Widget);
++static void sv_almost(Widget, Widget, XtWidgetGeometry *, XtWidgetGeometry *);
+ 
+@@ -122,3 +122,3 @@
+     /* set_values_hook		*/	NULL,
+-    /* set_values_almost	*/	(XtAlmostProc)sv_almost,
++    /* set_values_almost	*/	sv_almost,
+     /* get_values_hook		*/	NULL,
+@@ -172,12 +172,8 @@
+ 
+-static Boolean sv_almost(current, request, new)
+-    Widget current, request, new;
+-{
+-/*
+-    AvsWidget s_old = (AvsWidget) current;
+-    AvsWidget s_new = (AvsWidget) new;
+-*/
+-	avs_set_event(3, avs_get_event(3)+1);
+-
+-    return False;   
++static void sv_almost(Widget current, Widget new,
++                      XtWidgetGeometry *request, XtWidgetGeometry *reply)
++{
++    avs_set_event(3, avs_get_event(3) + 1);
++    /* This test widget declines the parent's compromise. */
++    request->request_mode = 0;
+ }

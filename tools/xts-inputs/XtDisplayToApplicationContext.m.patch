@@ -1,0 +1,11 @@
+--- XtDisplayToApplicationContext.m
++++ XtDisplayToApplicationContext.m
+@@ -131,2 +131,8 @@
+ 	XtAppSetErrorMsgHandler(app_ctext, XtEMH_Proc);
++	display = XOpenDisplay(NULL);
++	if (!display) {
++		tet_infoline("UNRESOLVED: Could not open an independent X display");
++		tet_result(TET_UNRESOLVED);
++		exit(1);
++	}
+ 	tet_infoline("TEST: Display unknown returns error");

@@ -1,0 +1,50 @@
+--- XtSetValues.m
++++ XtSetValues.m
+@@ -66,2 +66,3 @@
+ #include <X11/CoreP.h>
++#include "xt-refuse-geometry.h"
+ #include <xt/SquareCelP.h>
+@@ -1037,5 +1038,6 @@
+ Widget squarew;
+-Arg setargs[2], getargs[2];
+-Dimension cell_width, cell_height;
+-int invoked = 0;
++CompositeWidgetClass parent_class;
++XtGeometryHandler saved_manager;
++Arg setargs[2];
++Dimension width, height, original_width, original_height;
+ pid_t pid2;
+@@ -1049,18 +1051,18 @@
+ 	XtRealizeWidget(topLevel);
+-	tet_infoline("PREP: Set resource values return XtGeometryNo");
+-	setargs[0].name = XavsNpixmapWidthInCells;
+-	setargs[0].value = (XtArgVal) -1;
+-	setargs[1].name = XavsNpixmapHeightInCells;
+-	setargs[1].value = (XtArgVal) -1;
++	XtVaGetValues(squarew, XtNwidth, &original_width,
++		      XtNheight, &original_height, NULL);
++	parent_class = (CompositeWidgetClass)XtClass(XtParent(squarew));
++	saved_manager = parent_class->composite_class.geometry_manager;
++	parent_class->composite_class.geometry_manager = xts_refuse_geometry;
++	xts_geometry_refusals = 0;
++
++	XtSetArg(setargs[0], XtNwidth, original_width + 1);
++	XtSetArg(setargs[1], XtNheight, original_height + 1);
+ 	XtSetValues(squarew, setargs, 2);
+-	tet_infoline("PREP: Get resource values");
+-	XtVaGetValues(squarew,
+-			XavsNpixmapWidthInCells,
+-			&cell_width,
+-			XavsNpixmapHeightInCells,
+-			&cell_height,
+-			(char *)NULL);
+-	tet_infoline("TEST: Check original values returned");
+-	check_dec(DEFAULT_PIXMAP_WIDTH, cell_width, "XavsNpixmapWidthInCells");
+-	check_dec(DEFAULT_PIXMAP_HEIGHT, cell_height, "XavsNpixmapHeightInCells");
++
++	parent_class->composite_class.geometry_manager = saved_manager;
++	check_dec(1, xts_geometry_refusals, "geometry manager refusals");
++	XtVaGetValues(squarew, XtNwidth, &width, XtNheight, &height, NULL);
++	check_dec(original_width, width, "width after XtGeometryNo");
++	check_dec(original_height, height, "height after XtGeometryNo");
+ 	LKROF(pid2, AVSXTTIMEOUT-2);
