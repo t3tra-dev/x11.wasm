@@ -1,9 +1,6 @@
 --- a/src/NextEvent.c
 +++ b/src/NextEvent.c
-@@ -365,10 +365,15 @@
-     }
- }
- 
+@@ -368,7 +368,12 @@
 +extern void X11WasmXtWakeSignal(void);
 +extern int X11WasmXtSignalPoll(struct pollfd *, nfds_t, int);
 +
@@ -34,11 +31,7 @@
          if (nfds == -1) {
              /*
               *  interrupt occurred recalculate time value and wait again.
-@@ -1007,6 +1012,7 @@
-     SignalEventRec *sid = (SignalEventRec *) id;
- 
+@@ -1009,2 +1014,3 @@
      sid->se_notice = TRUE;
 +    X11WasmXtWakeSignal();
  }
- 
- XtInputId
