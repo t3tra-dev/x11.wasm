@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Browser and protocol, Xt and npm consumers, XTS]
+        suite: [Browser and protocol, Xt and npm consumers, XTS, XTS Intrinsics]
     steps:
       - uses: actions/checkout@v7
       - uses: emscripten-core/setup-emsdk@v16
@@ -45,7 +45,7 @@ jobs:
           make test-bundlers
 
       - name: Check out the upstream X Test Suite
-        if: matrix.suite == 'XTS'
+        if: startsWith(matrix.suite, 'XTS')
         env:
           XTS_REVISION: 6cf94400a09abecd6b86e4eb6441741acecd51f6
         run: |
@@ -55,13 +55,17 @@ jobs:
 
       - name: Run direct XTS against the Wasm Xlib archive
         if: matrix.suite == 'XTS'
-        run: make test-xts XTS_SRC="$PWD/build/xts-src"
+        run: make test-xts-x11 XTS_SRC="$PWD/build/xts-src"
+
+      - name: Run Intrinsics XTS against the direct Wasm archives
+        if: matrix.suite == 'XTS Intrinsics'
+        run: make test-xts XTS_CATEGORIES=intrinsics XTS_SRC="$PWD/build/xts-src"
 
       - name: Upload direct XTS results
-        if: always() && matrix.suite == 'XTS'
+        if: always() && startsWith(matrix.suite, 'XTS')
         uses: actions/upload-artifact@v7
         with:
-          name: xts-direct-results
+          name: ${{ matrix.suite == 'XTS' && 'xts-direct-results' || 'xts-intrinsics-results' }}
           path: |
             build/xts-direct/inventory.json
             build/xts-direct/plan.json

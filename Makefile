@@ -2,7 +2,7 @@ NINJA ?= ninja
 NINJA_FILE ?= build.ninja
 PLAYWRIGHT ?= npx playwright
 
-.PHONY: all x11wasm lib browser typecheck typecheck-js compile_commands compile-commands protocol-sdk test-protocol test-xts test-xts-direct xt-sdk test-xt test-bundlers test clean
+.PHONY: all x11wasm lib browser typecheck typecheck-js compile_commands compile-commands protocol-sdk test-protocol test-xts test-xts-direct test-xts-x11 xt-sdk test-xt test-bundlers test clean
 
 all: browser compile_commands
 
@@ -37,6 +37,9 @@ test-bundlers:
 test-protocol:
 	$(NINJA) -f $(NINJA_FILE) protocol-test
 	$(PLAYWRIGHT) test -c test/protocol/playwright.config.js
+
+test-xts-x11:
+	$(MAKE) test-xts XTS_CATEGORIES="$(basename $(notdir $(filter-out test/xts-direct/intrinsics.txt,$(wildcard test/xts-direct/*.txt))))"
 
 test-xts-direct: test-xts
 
