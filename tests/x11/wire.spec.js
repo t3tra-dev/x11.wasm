@@ -681,15 +681,22 @@ for (const le of [true, false]) {
   });
 }
 
-for (const le of [true, false]) {
-  test(`XTEST decodes XI1 valuators and validates device classes (${le ? "LSB" : "MSB"})`, async ({page}) => {
+for (const configuration of ["LSB", "MSB", "XTEST + XI", "XI + XTEST"]) {
+  test(`XTEST decodes XI1 valuators and validates device classes (${configuration})`, async ({page}) => {
     await page.goto("/");
-    const result = await page.evaluate(async le => {
-      const { createX11Server } = await import(new URL("/core.js", location.href).href);
-      const { xtest: xtestModule } = await import(new URL("/extensions/xtest.js", location.href).href);
-      const { xinput } = await import(new URL("/extensions/xinput.js", location.href).href);
-      const extensions = le ? [xtestModule, xinput] : [xinput, xtestModule];
-      const client = (await createX11Server({ extensions })).openConnection();
+    const result = await page.evaluate(async configuration => {
+      const le = configuration !== "MSB";
+      let server;
+      if (configuration.includes("+")) {
+        const { createX11Server } = await import(new URL("core.js", location.href).href);
+        const { xinput } = await import(new URL("extensions/xinput.js", location.href).href);
+        const { xtest } = await import(new URL("extensions/xtest.js", location.href).href);
+        server = await createX11Server({ extensions: configuration.startsWith("XI +") ? [xinput, xtest] : [xtest, xinput] });
+      } else {
+        const { createX11Server } = await import(new URL("index.js", location.href).href);
+        server = await createX11Server();
+      }
+      const client = server.openConnection();
       const send = (p) => client.write(new Uint8Array(p.buffer));
       const read = () => {
         const bytes = new Uint8Array(client.pending);
@@ -753,7 +760,7 @@ for (const le of [true, false]) {
       return {axes, range: [range.getUint8(1), range.getUint16(8, le)],
         proximity: [proximity.getUint8(1), proximity.getUint32(4, le) === event + 8],
         device: [device.getUint8(1) === errorBase, device.getUint32(4, le)]};
-    }, le);
+    }, configuration);
     expect(result).toEqual({ axes: [123, 35], range: [2, 2],
       proximity: [2, true], device: [true, 127] });
   });
