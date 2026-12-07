@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "extensions/ShapeInt.h"
 #include <sys/param.h>
 #include <X11/Xmd.h>
 #include <X11/extensions/shape.h>
@@ -169,6 +169,7 @@ static void ShapeError(Display *display, int code, XID value, int minor)
 static X11WasmResource *ShapeWindow(Display *display, Window id, int minor)
 {
     BrowserFlushPixmapRequests(display);
+    if (!BrowserExtensionEnabled(X11_WASM_SHAPE_MAJOR_OPCODE)) return NULL;
     X11WasmResource *w = BrowserWindowResource(id);
     if (!w) ShapeError(display, BadWindow, id, minor);
     return w;
@@ -198,42 +199,23 @@ static X11WasmResource *Destination(Display *display, Window id, int kind, int o
     return w;
 }
 
-static XRectangle DefaultRectangle(X11WasmResource *w, int kind)
-{
-    int b = kind == ShapeClip ? 0 : w->borderWidth;
-    XRectangle rect;
-    BrowserSetRectangleBounds(&rect, -b, -b, (int)w->width + b, (int)w->height + b);
-    return rect;
-}
-
 static XRectangle ShapeExtents(X11WasmResource *w, int kind)
 {
-    return w->clientShape[kind] ? w->clientShape[kind]->extents : DefaultRectangle(w, kind);
+    Region region = ShapeRegion(w, kind);
+    return region ? region->extents : BrowserWindowRectangle(w, kind);
 }
 
 static const XRectangle *ClientRectangles(X11WasmResource *w, int kind,
         XRectangle *fallback, int *count)
 {
-    Region region = w->clientShape[kind];
+    Region region = ShapeRegion(w, kind);
     if (region) {
         *count = region->rectCount;
         return region->rects;
     }
-    *fallback = DefaultRectangle(w, kind);
+    *fallback = BrowserWindowRectangle(w, kind);
     *count = 1;
     return fallback;
-}
-
-Region BrowserEffectiveShape(X11WasmResource *w, int kind)
-{
-    XRectangle geometry = DefaultRectangle(w, kind);
-    Region region = XCreateRegion();
-    XUnionRectWithRegion(&geometry, region, region);
-    if (w->clientShape[ShapeBounding])
-        XIntersectRegion(region, w->clientShape[ShapeBounding], region);
-    if (kind != ShapeBounding && w->clientShape[kind])
-        XIntersectRegion(region, w->clientShape[kind], region);
-    return region;
 }
 
 static void ShapeChanged(X11WasmResource *w, int kind)
@@ -249,8 +231,8 @@ static void ShapeChanged(X11WasmResource *w, int kind)
     shape->width = extents.width;
     shape->height = extents.height;
     shape->time = BrowserSelectionEventTime(CurrentTime);
-    shape->shaped = w->clientShape[kind] != NULL;
-    for (BrowserShapeSelection *s = w->shapeSelections; s; s = s->next)
+    shape->shaped = ShapeRegion(w, kind) != NULL;
+    for (BrowserShapeSelection *s = w->shape ? w->shape->selections : NULL; s; s = s->next)
         BrowserEnqueue(s->client, &event, 0, 0);
 }
 
@@ -261,8 +243,8 @@ static void SetShape(X11WasmResource *w, int kind, Region region)
     BrowserVisibilitySnapshot before;
     int visible = kind != ShapeInput && BrowserResourceIsVisible(w) && w->c_class != InputOnly;
     if (visible) BrowserCaptureVisibilitySnapshot(scope, &before);
-    XDestroyRegion(w->clientShape[kind]);
-    w->clientShape[kind] = region;
+    XDestroyRegion(ShapeRegion(w, kind));
+    ShapeWindowData(w)->regions[kind] = region;
     ShapeChanged(w, kind);
     if (visible) {
         BrowserQueueNewlyVisibleExposes(scope, &before, None);
@@ -289,6 +271,7 @@ Bool XShapeQueryExtension(Display *display, int *eventBase, int *errorBase)
 Status XShapeQueryVersion(Display *display, int *major, int *minor)
 {
     BrowserFlushPixmapRequests(display);
+    if (!BrowserExtensionEnabled(X11_WASM_SHAPE_MAJOR_OPCODE)) return False;
     if (major) *major = SHAPE_MAJOR_VERSION;
     if (minor) *minor = SHAPE_MINOR_VERSION;
     return True;
@@ -325,7 +308,7 @@ void XShapeCombineMask(Display *display, Window id, int kind, int x, int y, Pixm
     X11WasmResource *w = Destination(display, id, kind, op, X_ShapeMask);
     if (!w) return;
     if (mask == None) {
-        if (w->clientShape[kind]) SetShape(w, kind, NULL);
+        if (ShapeRegion(w, kind)) SetShape(w, kind, NULL);
         return;
     }
     X11WasmResource *p = BrowserFindServerResource(mask);
@@ -384,7 +367,7 @@ void XShapeOffsetShape(Display *display, Window id, int kind, int x, int y)
 {
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeOffset);
     if (!w || !CheckKind(display, w, kind, X_ShapeOffset)) return;
-    Region src = w->clientShape[kind];
+    Region src = ShapeRegion(w, kind);
     if (src)
         ApplyRectangles(display, w, kind, ShapeSet, x, y, src->rects, src->rectCount, X_ShapeOffset);
     else
@@ -399,8 +382,8 @@ Status XShapeQueryExtents(Display *display, Window id, Bool *boundingShaped,
     if (!w) return False;
     XRectangle bounding = ShapeExtents(w, ShapeBounding);
     XRectangle clip = ShapeExtents(w, ShapeClip);
-    if (boundingShaped) *boundingShaped = w->clientShape[ShapeBounding] != NULL;
-    if (clipShaped) *clipShaped = w->clientShape[ShapeClip] != NULL;
+    if (boundingShaped) *boundingShaped = ShapeRegion(w, ShapeBounding) != NULL;
+    if (clipShaped) *clipShaped = ShapeRegion(w, ShapeClip) != NULL;
     if (bx) *bx = bounding.x;
     if (by) *by = bounding.y;
     if (bw) *bw = bounding.width;
@@ -414,12 +397,12 @@ Status XShapeQueryExtents(Display *display, Window id, Bool *boundingShaped,
 
 static BrowserShapeSelection **FindSelection(X11WasmResource *w, BrowserClient *client)
 {
-    BrowserShapeSelection **s = &w->shapeSelections;
+    BrowserShapeSelection **s = &w->shape->selections;
     while (*s && (*s)->client != client) s = &(*s)->next;
     return s;
 }
 
-void BrowserForgetShapeSelection(X11WasmResource *w, BrowserClient *client)
+void ShapeForgetSelection(X11WasmResource *w, BrowserClient *client)
 {
     BrowserShapeSelection **s = FindSelection(w, client);
     if (*s) {
@@ -429,12 +412,14 @@ void BrowserForgetShapeSelection(X11WasmResource *w, BrowserClient *client)
     }
 }
 
-void BrowserFreeWindowShapes(X11WasmResource *w)
+void ShapeFreeWindow(X11WasmResource *w)
 {
     for (int kind = ShapeBounding; kind <= ShapeInput; ++kind)
-        XDestroyRegion(w->clientShape[kind]);
-    while (w->shapeSelections)
-        BrowserForgetShapeSelection(w, w->shapeSelections->client);
+        XDestroyRegion(ShapeRegion(w, kind));
+    while (w->shape->selections)
+        ShapeForgetSelection(w, w->shape->selections->client);
+    ckfree(w->shape);
+    w->shape = NULL;
 }
 
 void XShapeSelectInput(Display *display, Window id, unsigned long mask)
@@ -447,6 +432,7 @@ void XShapeSelectInput(Display *display, Window id, unsigned long mask)
         BrowserForgetShapeSelection(w, client);
         return;
     }
+    ShapeWindowData(w);
     BrowserShapeSelection **s = FindSelection(w, client);
     if (!*s) {
         *s = calloc(1, sizeof(**s));
@@ -461,7 +447,7 @@ void XShapeSelectInput(Display *display, Window id, unsigned long mask)
 unsigned long XShapeInputSelected(Display *display, Window id)
 {
     X11WasmResource *w = ShapeWindow(display, id, X_ShapeInputSelected);
-    return w && *FindSelection(w, BrowserClientForDisplay(display)) ? ShapeNotifyMask : 0;
+    return w && w->shape && *FindSelection(w, BrowserClientForDisplay(display)) ? ShapeNotifyMask : 0;
 }
 
 XRectangle *XShapeGetRectangles(Display *display, Window id, int kind, int *count, int *ordering)

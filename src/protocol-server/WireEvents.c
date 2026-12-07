@@ -1,4 +1,5 @@
 #include "WireInt.h"
+#include "browser/WindowShape.h"
 
 /* Xlib fields can be wider than their wire representations. Decode signed
  * coordinates explicitly and never cast unaligned network data to a struct. */
@@ -273,9 +274,12 @@ int WireEvent(X11WasmWire *w, unsigned char *p, XEvent *e, int encode)
         } else
             return 0;
         break;
-    case X11_WASM_SHAPE_EVENT_BASE:
-        WireShapeEvent(w, p, e, encode);
+    case X11_WASM_SHAPE_EVENT_BASE: {
+        const BrowserShapeHooks *hooks = BrowserGetShapeHooks();
+        if (!hooks) return 0;
+        hooks->wireEvent(w, p, e, encode);
         break;
+    }
     case MappingNotify:
         BYTE_AT(4, xmapping.request);
         BYTE_AT(5, xmapping.first_keycode);

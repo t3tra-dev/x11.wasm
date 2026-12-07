@@ -46,6 +46,28 @@ BrowserDrawableClipsInferiors(
     return BrowserDrawableHasVisibleInferiors(resourcePtr);
 }
 
+XRectangle BrowserWindowRectangle(X11WasmResource *w, int kind)
+{
+    int b = kind == ShapeClip ? 0 : w->borderWidth;
+    XRectangle rect;
+    BrowserSetRectangleBounds(&rect, -b, -b, (int)w->width + b, (int)w->height + b);
+    return rect;
+}
+
+Region BrowserEffectiveShape(X11WasmResource *w, int kind)
+{
+    XRectangle geometry = BrowserWindowRectangle(w, kind);
+    Region region = XCreateRegion();
+    XUnionRectWithRegion(&geometry, region, region);
+    if (w->shape) {
+        Region bounding = BrowserClientShape(w, ShapeBounding);
+        Region client = BrowserClientShape(w, kind);
+        if (bounding) XIntersectRegion(region, bounding, region);
+        if (kind != ShapeBounding && client) XIntersectRegion(region, client, region);
+    }
+    return region;
+}
+
 /* All region helpers return a caller-owned region in the requested window's
  * inner coordinates. A shaped ancestor clips the graphics of its descendants. */
 
@@ -65,9 +87,10 @@ BrowserRelativeShape(X11WasmResource *window, int kind, X11WasmResource *origin)
 int
 BrowserHasWindowShape(X11WasmResource *window, int input)
 {
+    if (!BrowserGetShapeHooks()) return False;
     for (; window; window = BrowserWindowParentResource(window)) {
-        if (window->clientShape[ShapeBounding] || window->clientShape[ShapeClip] ||
-                (input && window->clientShape[ShapeInput])) return 1;
+        if (BrowserClientShape(window, ShapeBounding) || BrowserClientShape(window, ShapeClip) ||
+                (input && BrowserClientShape(window, ShapeInput))) return 1;
     }
     return 0;
 }
@@ -81,7 +104,7 @@ BrowserInheritedShape(X11WasmResource *window, int kind)
         Region clip = BrowserRelativeShape(p, ShapeClip, window);
         XIntersectRegion(result, clip, result);
         XDestroyRegion(clip);
-        if (kind == ShapeInput && p->clientShape[ShapeInput]) {
+        if (kind == ShapeInput && BrowserClientShape(p, ShapeInput)) {
             Region input = BrowserRelativeShape(p, ShapeInput, window);
             XIntersectRegion(result, input, result);
             XDestroyRegion(input);
@@ -90,37 +113,23 @@ BrowserInheritedShape(X11WasmResource *window, int kind)
     return result;
 }
 
-/* Recompute descendants in their own coordinate systems, including the
- * intersection with clip and input shapes set on their ancestors. */
-
 void
 BrowserSyncWindowShapeTree(X11WasmResource *window)
 {
-    int shaped = BrowserHasWindowShape(window, True);
-    if (shaped || window->hasPresentedShape) {
-        for (int kind = ShapeBounding; kind <= ShapeInput; kind++) {
-            Region region = shaped ? BrowserInheritedShape(window, kind) : NULL;
-            X11WasmJsSetWindowShape(BrowserJsXId(window->id), kind,
-                    region ? region->rects : NULL, region ? region->rectCount : -1,
-                    window->borderWidth);
-            XDestroyRegion(region);
-        }
-        window->hasPresentedShape = shaped;
-    }
-    for (X11WasmResource *child = window->firstChildPtr; child; child = child->nextSiblingPtr)
-        BrowserSyncWindowShapeTree(child);
+    const BrowserShapeHooks *hooks = BrowserGetShapeHooks();
+    if (hooks) hooks->syncTree(window);
 }
 
 void
-BrowserWindowShapeChanged(X11WasmResource *window, int kind)
+BrowserFreeWindowShapes(X11WasmResource *window)
 {
-    BrowserSyncWindowShapeTree(window);
-    if (kind != ShapeInput) {
-        X11WasmResource *parent = BrowserWindowParentResource(window);
-        BrowserRefreshVisibilityTree(parent ? parent : window);
-    }
-    BrowserQueuePointerCrossingEvents(x11wasm_browserDisplay.pointerState,
-            x11wasm_browserDisplay.pointerX, x11wasm_browserDisplay.pointerY, CurrentTime);
+    if (window->shape) BrowserGetShapeHooks()->freeWindow(window);
+}
+
+void
+BrowserForgetShapeSelection(X11WasmResource *window, BrowserClient *client)
+{
+    if (window->shape) BrowserGetShapeHooks()->forgetSelection(window, client);
 }
 
 void

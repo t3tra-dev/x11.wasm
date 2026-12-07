@@ -59,14 +59,12 @@ typedef struct X11WasmResource {
     int damaged;
     XRectangle damage;
     unsigned long damageSerial;
-    Region clientShape[3];
+    struct BrowserWindowShape *shape; /* Allocated by SHAPE on first use. */
     Region backingValid; /* Drawable pixels covered by the elected backing store. */
     int hasDrawableCanvas;
-    struct BrowserShapeSelection *shapeSelections;
     XSetWindowAttributes atts;
     int hasBackgroundPixel;
     int hasBorderPixel;
-    int hasPresentedShape;
     unsigned int cursorShape;
     int hasCursorImage;
     int cursorKind;

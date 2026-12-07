@@ -1,30 +1,11 @@
-#include "XlibInt.h"
+#include "browser/WindowShape.h"
 #include <X11/extensions/shapeconst.h>
 
-/* Limit a rectangle starting at (x,y) to a region with the same visible
- * drawable. Each stacking or border boundary can split the rectangle. */
-static void
-BrowserLimitRun(int *size, int distance)
+/* No extension call is needed for rectangular windows. */
+static Bool
+BrowserShapeRun(X11WasmResource *window, int kind, int x, int y, int *width, int *height)
 {
-    if (size && distance < *size) *size = distance;
-}
-
-/* A run may cross neither a horizontal nor a vertical edge of the shape.
- * This preserves the rectangular fast path for windows without a client shape. */
-static int
-BrowserShapeRun(Region shape, int x, int y, int *width, int *height)
-{
-    if (!shape) return True;
-    if (width || height) {
-        for (int i = 0; i < shape->rectCount; i++) {
-            XRectangle r = shape->rects[i];
-            if (r.x > x) BrowserLimitRun(width, r.x - x);
-            if (r.x + r.width > x) BrowserLimitRun(width, r.x + r.width - x);
-            if (r.y > y) BrowserLimitRun(height, r.y - y);
-            if (r.y + r.height > y) BrowserLimitRun(height, r.y + r.height - y);
-        }
-    }
-    return XPointInRegion(shape, x, y);
+    return !window->shape || BrowserGetShapeHooks()->run(window, kind, x, y, width, height);
 }
 
 static X11WasmResource *
@@ -33,8 +14,8 @@ BrowserTopChildAt(X11WasmResource *parent, int x, int y, int includeInputOnly,
 {
     if (!parent || x < 0 || y < 0 || (unsigned)x >= parent->width ||
             (unsigned)y >= parent->height) return NULL;
-    if (!BrowserShapeRun(parent->clientShape[ShapeClip], x, y, width, height) ||
-            !BrowserShapeRun(parent->clientShape[ShapeBounding], x, y, width, height))
+    if (!BrowserShapeRun(parent, ShapeClip, x, y, width, height) ||
+            !BrowserShapeRun(parent, ShapeBounding, x, y, width, height))
         return NULL;
     int drawingToBacking = !includeInputOnly && BrowserMaintainsBacking(parent);
     for (X11WasmResource *child = parent->lastChildPtr; child; child = child->prevSiblingPtr) {
@@ -54,8 +35,8 @@ BrowserTopChildAt(X11WasmResource *parent, int x, int y, int includeInputOnly,
         BrowserLimitRun(height, bottom - y);
         int cx = x - child->x - (int)child->borderWidth;
         int cy = y - child->y - (int)child->borderWidth;
-        if (!BrowserShapeRun(child->clientShape[ShapeBounding], cx, cy, width, height) ||
-                (includeInputOnly && !BrowserShapeRun(child->clientShape[ShapeInput],
+        if (!BrowserShapeRun(child, ShapeBounding, cx, cy, width, height) ||
+                (includeInputOnly && !BrowserShapeRun(child, ShapeInput,
                         cx, cy, width, height))) continue;
         return child;
     }
@@ -72,23 +53,8 @@ X11WasmResource *
 BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y, int *width, int *height)
 {
     X11WasmResource *child;
-    if (window->hasPresentedShape && !BrowserMaintainsBacking(window)) {
-        int px = *x, py = *y;
-        for (X11WasmResource *p = window; p->parentPtr; ) {
-            px += p->x + (int)p->borderWidth;
-            py += p->y + (int)p->borderWidth;
-            p = p->parentPtr;
-            if (px < 0) BrowserLimitRun(width, -px);
-            if (py < 0) BrowserLimitRun(height, -py);
-            if (px < 0 || py < 0 || px >= (int)p->width || py >= (int)p->height)
-                return NULL;
-            BrowserLimitRun(width, (int)p->width - px);
-            BrowserLimitRun(height, (int)p->height - py);
-            if (!BrowserShapeRun(p->clientShape[ShapeBounding], px, py, width, height) ||
-                    !BrowserShapeRun(p->clientShape[ShapeClip], px, py, width, height))
-                return NULL;
-        }
-    }
+    if (window->shape && !BrowserGetShapeHooks()->ancestorRun(window, *x, *y, width, height))
+        return NULL;
     while ((child = BrowserTopChildAt(window, *x, *y, False, width, height)) != NULL) {
         *x -= child->x + (int)child->borderWidth;
         *y -= child->y + (int)child->borderWidth;
@@ -103,8 +69,8 @@ BrowserDrawableRectangle(X11WasmResource *window, int *x, int *y, int *width, in
         BrowserLimitRun(height, (int)child->height - *y);
         window = child;
     }
-    if (!BrowserShapeRun(window->clientShape[ShapeBounding], *x, *y, width, height) ||
-            !BrowserShapeRun(window->clientShape[ShapeClip], *x, *y, width, height)) return NULL;
+    if (!BrowserShapeRun(window, ShapeBounding, *x, *y, width, height) ||
+            !BrowserShapeRun(window, ShapeClip, *x, *y, width, height)) return NULL;
     return window;
 }
 

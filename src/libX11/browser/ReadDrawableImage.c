@@ -1,4 +1,4 @@
-#include "XlibInt.h"
+#include "browser/WindowShape.h"
 #include <sys/param.h>
 #include <X11/extensions/shapeconst.h>
 #include "browser/DrawableImage.h"
@@ -88,7 +88,9 @@ BrowserXYPixmapPixelForPlaneMask(
 static void
 BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image, int x, int y)
 {
-    if (!window->clientShape[ShapeClip] && x >= 0 && y >= 0 && x + image->width <= (int)window->width &&
+    Region clip = BrowserClientShape(window, ShapeClip);
+    Region bounding = BrowserClientShape(window, ShapeBounding);
+    if (!clip && x >= 0 && y >= 0 && x + image->width <= (int)window->width &&
             y + image->height <= (int)window->height)
         return;
     unsigned long pixel;
@@ -110,10 +112,10 @@ BrowserReadWindowBorder(Display *display, X11WasmResource *window, XImage *image
         int py = y + row;
         for (int col = 0; col < image->width; col++) {
             int px = x + col;
-            if (window->clientShape[ShapeBounding] &&
-                    !XPointInRegion(window->clientShape[ShapeBounding], px, py)) continue;
+            if (bounding &&
+                    !XPointInRegion(bounding, px, py)) continue;
             if (px >= 0 && px < (int)window->width && py >= 0 && py < (int)window->height &&
-                    (!window->clientShape[ShapeClip] || XPointInRegion(window->clientShape[ShapeClip], px, py)))
+                    (!clip || XPointInRegion(clip, px, py)))
                 continue;
             if (pattern) {
                 int tx = ((px + offsetX) % pattern->width + pattern->width) % pattern->width;
@@ -133,6 +135,8 @@ static void
 BrowserReadWindowChildren(Display *display, X11WasmResource *parent,
         XImage *image, int x, int y)
 {
+    Region parentClip = BrowserClientShape(parent, ShapeClip);
+    Region parentBounds = BrowserClientShape(parent, ShapeBounding);
     for (X11WasmResource *child = parent->firstChildPtr; child; child = child->nextSiblingPtr) {
         if (!child->mapped || child->c_class == InputOnly)
             continue;
@@ -147,21 +151,22 @@ BrowserReadWindowChildren(Display *display, X11WasmResource *parent,
         XImage *part = BrowserReadDrawableImage(display, child, left - cx, top - cy,
                 right - left, bottom - top, AllPlanes, ZPixmap);
         if (part) {
+            Region childBounds = BrowserClientShape(child, ShapeBounding);
             for (int row = 0; row < part->height; row++) {
-                if (!child->clientShape[ShapeBounding] && !parent->clientShape[ShapeClip] &&
-                        !parent->clientShape[ShapeBounding] && part->bits_per_pixel == 32 &&
+                if (!childBounds && !parentClip &&
+                        !parentBounds && part->bits_per_pixel == 32 &&
                         image->bits_per_pixel == 32) {
                     memcpy(image->data + (top - y + row) * image->bytes_per_line + (left - x) * 4,
                             part->data + row * part->bytes_per_line, part->width * 4);
                 } else {
                     for (int col = 0; col < part->width; col++) {
                         int px = left + col, py = top + row;
-                        if ((child->clientShape[ShapeBounding] &&
-                                !XPointInRegion(child->clientShape[ShapeBounding], px - cx, py - cy)) ||
-                                (parent->clientShape[ShapeClip] &&
-                                !XPointInRegion(parent->clientShape[ShapeClip], px, py)) ||
-                                (parent->clientShape[ShapeBounding] &&
-                                !XPointInRegion(parent->clientShape[ShapeBounding], px, py))) continue;
+                        if ((childBounds &&
+                                !XPointInRegion(childBounds, px - cx, py - cy)) ||
+                                (parentClip &&
+                                !XPointInRegion(parentClip, px, py)) ||
+                                (parentBounds &&
+                                !XPointInRegion(parentBounds, px, py))) continue;
                         BrowserImagePutPixel(image, px - x, py - y, BrowserImageGetPixel(part, col, row));
                     }
                 }

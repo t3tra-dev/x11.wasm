@@ -133,7 +133,6 @@ Region BrowserCopyWindowShape(X11WasmResource *window, GC gc);
 void BrowserCaptureVisibilitySnapshot(
     X11WasmResource *resourcePtr,
     BrowserVisibilitySnapshot *snapshotPtr);
-void BrowserWindowShapeChanged(X11WasmResource *window, int kind);
 void BrowserSyncWindowShapeTree(X11WasmResource *window);
 void BrowserFreeVisibilitySnapshot(
     BrowserVisibilitySnapshot *snapshotPtr);
