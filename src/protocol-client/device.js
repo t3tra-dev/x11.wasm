@@ -14,7 +14,11 @@ addToLibrary({
       FS.registerDevice(dev, {
         open(stream) {
           stream.seekable = false;
-          stream.wire = server['openX11Connection']();
+          // The Emscripten poll implementation waits on FS nodes. A
+          // notification retries readiness for each selected descriptor.
+          stream.wire = server['openX11Connection'](() => {
+            stream.node.notifyListeners({{{ cDefs.POLLIN }}} | {{{ cDefs.POLLHUP }}});
+          });
         },
         close(stream) {
           stream.wire.close();
@@ -61,9 +65,4 @@ addToLibrary({
       throw error;
     }
   },
-  X11WasmWaitReadable__deps: ['$FS'],
-  X11WasmWaitReadable__async: true,
-  X11WasmWaitReadable: (fd) => Asyncify.handleAsync(() => {
-    return FS.getStream(fd).wire.waitReadable();
-  }),
 });

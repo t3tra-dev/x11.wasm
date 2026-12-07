@@ -21,8 +21,12 @@
       return Promise.resolve();
     var id = Module['_X11WasmWireClientId'](wire);
     return new Promise(resolve => (X11WasmEventSignal.waiters[id] ||= []).push(resolve));
+  };
+  Module['x11WasmObserveClient'] = function (id, notify) {
+    X11WasmEventSignal.observers[id] = notify;
+    return () => { delete X11WasmEventSignal.observers[id]; };
   };`,
-  $X11WasmEventSignal: { waiters: {}, notifyPending: false },
+  $X11WasmEventSignal: { waiters: {}, observers: {}, notifyPending: false },
 
   X11WasmJsWaitForDelay__async: true,
   X11WasmJsWaitForDelay: function (delay) {
@@ -42,6 +46,7 @@
   X11WasmJsNotifyEvent__deps: ["$X11WasmEventSignal"],
   X11WasmJsNotifyEvent: function (clientId, queued) {
     const signal = X11WasmEventSignal;
+    signal.observers[clientId]?.();
     const waiters = signal.waiters[clientId];
     if (waiters) {
       delete signal.waiters[clientId];
