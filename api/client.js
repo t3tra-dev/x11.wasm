@@ -17,7 +17,7 @@
 /** @typedef {{createWindow(options:WindowOptions):X11Window, close():void}} X11Display */
 /** @typedef {{root:HTMLElement|string, defaultVisual?:"TrueColor"|"PseudoColor"|"GrayScale"}} ScreenOptions */
 /** @typedef {{root?:HTMLElement|string, screens?:readonly ScreenOptions[], windowManager?:boolean, browserWheelEvents?:boolean}} AppOptions */
-/** @typedef {Readonly<{name:string}>} X11Extension */
+/** @typedef {import("./extensions/descriptor.js").X11Extension} X11Extension */
 /** @typedef {AppOptions & {extensions?:readonly X11Extension[]}} ServerOptions */
 
 /**
