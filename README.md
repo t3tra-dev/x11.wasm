@@ -256,11 +256,26 @@ or as both a function and a macro.
 | XI | 285 | 316 | 316 |
 | XIproto | 108 | 108 | 108 |
 | SHAPE | 11 | 11 | 11 |
-| Total | 3,876 | 4,477 | 4,477 |
+| X11 subtotal | 3,876 | 4,477 | 4,477 |
+| Xt3–15, XtC and XtE | 1,092 | 1,458 | 1,458 |
+| Total | 4,968 | 5,935 | 5,935 |
 
-The other 601 executed purposes return UNTESTED (318), NOTINUSE (270), or
-UNSUPPORTED (13). The inventory lists the 1,458 Xt Intrinsics purposes
-separately.
+The other 601 X11 purposes return UNTESTED (318), NOTINUSE (270), or
+UNSUPPORTED (13).
+
+The 282 Xt programs also report 354 UNTESTED, 3 NOTINUSE, 5 UNSUPPORTED
+and 4 FAIL. Of the UNTESTED purposes, 349 are upstream XTS stubs. Five
+allocation tests observe Xt's fatal `allocError` but also ask to check a
+return value from that handler. The UNSUPPORTED cases target earlier
+releases of the Intrinsics. The four FAIL results preserve libXt 1.3.1's
+geometry behavior for existing Xaw and Motif applications. See the
+[geometry assertions](test/xts-direct/intrinsics-geometry.md) and the
+[per-purpose results](test/xts-direct/intrinsics.txt).
+
+The Xt AVS harness runs a fresh Wasm instance for each purpose. Its child
+adapter supports the parent waiting for a child and inspecting its exit
+status, event counters, or redirected output. Parallel Unix processes are
+outside the scope of this adapter.
 
 To run only the full XI and XIproto chapters, build them separately and
 point Playwright at that output.
