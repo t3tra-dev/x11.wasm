@@ -686,9 +686,9 @@ for (const le of [true, false]) {
     await page.goto("/");
     const result = await page.evaluate(async le => {
       const { createX11Server } = await import(new URL("/core.js", location.href).href);
-      const { xtest } = await import(new URL("/extensions/xtest.js", location.href).href);
+      const { xtest: xtestModule } = await import(new URL("/extensions/xtest.js", location.href).href);
       const { xinput } = await import(new URL("/extensions/xinput.js", location.href).href);
-      const extensions = le ? [xtest, xinput] : [xinput, xtest];
+      const extensions = le ? [xtestModule, xinput] : [xinput, xtestModule];
       const client = (await createX11Server({ extensions })).openConnection();
       const send = (p) => client.write(new Uint8Array(p.buffer));
       const read = () => {
