@@ -265,8 +265,8 @@ UNSUPPORTED (13).
 
 The 282 Xt programs also report 354 UNTESTED, 3 NOTINUSE, 5 UNSUPPORTED
 and 4 FAIL. Of the UNTESTED purposes, 349 are upstream XTS stubs. Five
-allocation tests observe Xt's fatal `allocError` but also ask to check a
-return value from that handler. The UNSUPPORTED cases target earlier
+allocation tests observe Xt's fatal `allocError` but also require the allocation call
+to return NULL after this fatal error. The UNSUPPORTED cases target earlier
 releases of the Intrinsics. The four FAIL results preserve libXt 1.3.1's
 geometry behavior for existing Xaw and Motif applications. See the
 [geometry assertions](test/xts-direct/intrinsics-geometry.md) and the
