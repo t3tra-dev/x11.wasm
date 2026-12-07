@@ -468,8 +468,9 @@ def main():
             extra, options = xt_program_files(upstream_source, directory, HARNESS)
             companions.extend(correct_xt_source(file, directory) if file.parent == directory else file
                               for file in extra)
-            if group == "Xt9" and test in {"XtGrabButton", "XtGrabKey", "XtGrabKeyboard",
-                                           "XtUngrabButton", "XtUngrabKey", "XtUngrabKeyboard"}:
+            if name in {"Xt9/XtGrabButton", "Xt9/XtGrabKey", "Xt9/XtGrabKeyboard",
+                        "Xt9/XtUngrabButton", "Xt9/XtUngrabKey", "Xt9/XtUngrabKeyboard",
+                        "Xt12/XtRegisterGrabAction"}:
                 private_flags.append("-DXTESTEXTENSION")
             private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve(), *options])
             support.extend([HARNESS / "shape-avs/environment.c", HARNESS / "intrinsics-fixtures.c",
