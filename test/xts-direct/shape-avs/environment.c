@@ -1,4 +1,5 @@
 #include "XtTest.h"
+#include <signal.h>
 
 extern const char *TestName;
 
@@ -25,4 +26,17 @@ _Noreturn void xts_avs_exit(int status)
     if (!xts_avs_child) abort();
     xts_avs_wait_status = (status & 0xff) << 8;
     longjmp(*xts_avs_child, 1);
+}
+
+/* Native AVS wait_for kills an overdue child and records a TET failure. A
+ * browser runner can also terminate a hung instance outside the Wasm thread. */
+void xts_avs_check_timeout(double started, int seconds)
+{
+    if (seconds > 0 && emscripten_get_now() - started >= 1000.0 * seconds) {
+        char message[96];
+        snprintf(message, sizeof(message), "ERROR: AVS child exceeded the %d second timeout", seconds);
+        tet_infoline(message);
+        tet_result(TET_FAIL);
+        xts_avs_wait_status = SIGKILL;
+    }
 }
