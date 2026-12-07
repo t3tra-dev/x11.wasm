@@ -17,6 +17,15 @@ the tarball. Select `Publish the tarball to npm` to publish that version.
 
 ## Display model
 
+The package root includes the standard extension set. For a core-only server
+or an application-specific set, import from `x11.wasm/core` and pass the
+desired extension descriptors at initialization. Each server owns its own
+registry. Xt Intrinsics link into the application and work with a core-only
+server. The [npm guide](npm/README.md) lists the extension entries and the
+compiler and linker options for buffered and direct Xt clients.
+Build the SDKs with `make xt-sdk` and run the Xt browser checks with
+`make test-xt`.
+
 By default, the server has one screen with a 24-bit TrueColor root visual.
 To create multiple screens on the same server, supply a separate DOM element
 for each root. Each screen has its own dimensions, window tree, visuals and
@@ -115,7 +124,8 @@ embedded applications such as Tk. Most requests execute immediately.
 `Display`. After `XSync` on that connection, another client can use the
 pixmap. Embedders calling `X11WasmFindResource` on its pending XID also
 submit the creator's queued pixmaps. Use the protocol SDK for general Xlib
-output buffering or a pollable `ConnectionNumber`.
+output buffering. Direct Xt clients use `X11WasmPollableConnectionNumber` via
+the `X11_WASM_POLLABLE_DISPLAY` compile-time option to poll each display’s event queue.
 
 While another connection owns a server grab, direct clients queue property
 changes, deletions and rotations in request order. With Asyncify, property
@@ -231,9 +241,9 @@ UNTESTED and NOTINUSE purposes. The direct tests use two browser screens
 with independent roots. One screen uses an indexed default visual, and Xcms
 runs with a PseudoColor primary screen as well. The XTS configuration uses
 core X11 event masks. The browser regressions cover the default wheel-enabled
-configuration. Xt chapters require the separate Intrinsics library.
+configuration. Xt chapters link the direct-ABI Xt archive and the pinned XTS widget fixtures.
 
-At XTS revision `6cf94400`, the default run checks 4,521 program/purpose
+At XTS revision `6cf94400`, the non-Xt chapters cover 4,521 program/purpose
 pairs across 809 program variants. The table counts each upstream purpose
 once per source program, including purposes exercised in both byte orders
 or as both a function and a macro.
