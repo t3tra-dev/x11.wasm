@@ -21,10 +21,11 @@ def run(args, **kwargs):
     subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
-def corrected_input(source, out):
+def corrected_input(source, out, patch=None):
     """Apply the pinned XTS input erratum to a build-local copy."""
     corrected = out / source.name
-    patch = ROOT / "tools/xts-inputs" / (source.name + ".patch")
+    if patch is None:
+        patch = ROOT / "tools/xts-inputs" / (source.name + ".patch")
     run(["patch", "-s", "-F", "0", "-o", corrected, source, patch])
     return corrected
 
@@ -374,8 +375,9 @@ def main():
         if not source.is_file():
             source = upstream / group / (test + ".m")
         upstream_source = source
-        if (ROOT / "tools/xts-inputs" / (source.name + ".patch")).is_file():
-            source = corrected_input(source, directory)
+        patch = ROOT / "tools/xts-inputs" / group / (source.name + ".patch")
+        if patch.is_file():
+            source = corrected_input(source, directory, patch)
         generated = directory / (test + ".c")
         selected = entry["purposes"]
         variant = ["-m"] if program_name.endswith("_m") else []
