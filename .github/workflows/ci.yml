@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Browser and protocol, XTS]
+        suite: [Browser and protocol, Xt and npm consumers, XTS]
     steps:
       - uses: actions/checkout@v7
       - uses: emscripten-core/setup-emsdk@v16
@@ -36,6 +36,13 @@ jobs:
           node --test tests/support/*.test.cjs
           make test
           make test-protocol
+
+      - name: Test Xt and bundled npm applications
+        if: matrix.suite == 'Xt and npm consumers'
+        run: |
+          npm ci --prefix test/bundlers
+          make test-xt
+          make test-bundlers
 
       - name: Check out the upstream X Test Suite
         if: matrix.suite == 'XTS'

@@ -63,7 +63,11 @@ jobs:
         working-directory: source
         run: |
           npm ci
-          ninja -f build.ninja x11wasm protocol-sdk
+          if [[ -f ninja/xt.ninja ]]; then
+            ninja -f build.ninja npm-sdk
+          else
+            ninja -f build.ninja x11wasm protocol-sdk
+          fi
           pack=npm/pack.sh
           if [[ ! -f "$pack" ]]; then pack=../npm/pack.sh; fi
           bash "$pack" "${RELEASE_TAG#v}" "$RUNNER_TEMP"

@@ -8,5 +8,40 @@
   },
   "main": "./index.js",
   "type": "module",
-  "types": "./index.d.ts"
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./core": {
+      "types": "./core.d.ts",
+      "import": "./core.js"
+    },
+    "./extensions/big-requests": {
+      "types": "./extensions/big-requests.d.ts",
+      "import": "./extensions/big-requests.js"
+    },
+    "./extensions/shape": {
+      "types": "./extensions/shape.d.ts",
+      "import": "./extensions/shape.js"
+    },
+    "./extensions/xinput": {
+      "types": "./extensions/xinput.d.ts",
+      "import": "./extensions/xinput.js"
+    },
+    "./extensions/xtest": {
+      "types": "./extensions/xtest.d.ts",
+      "import": "./extensions/xtest.js"
+    },
+    "./extensions/screensaver": {
+      "types": "./extensions/screensaver.d.ts",
+      "import": "./extensions/screensaver.js"
+    },
+    "./extensions/x11-wasm": {
+      "types": "./extensions/x11-wasm.d.ts",
+      "import": "./extensions/x11-wasm.js"
+    },
+    "./*": "./*"
+  }
 }

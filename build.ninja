@@ -139,3 +139,5 @@ rule x11wasm_link_protocol_test
   description = link buffered Xlib and XCB browser test
 build build/browser/protocol-test.js build/browser/protocol-test.wasm: x11wasm_link_protocol_test test/protocol/client.c build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a src/protocol-client/device.js
 build protocol-test: phony protocol-sdk build/browser/protocol-test.js
+
+include ninja/xt.ninja

@@ -1,0 +1,18 @@
+# Xt client archives use the Display ABI of the Xlib they are linked with.
+rule build_xt
+  command = EM_CACHE=$$(pwd)/$x11wasm_emcache python3 tools/build_xt.py $xt_mode
+  description = cross-build libXt for $out
+
+build build/xt-sdk-inputs: phony tools/build_xt.py tools/build_protocol_client.py src/xt-client/single-thread-wait.patch src/xt-client/session-shell.patch src/xt-client/next-event-wake.patch src/xt-client/signal-wait.c
+build build/xt-client/lib/libXt.a: build_xt build/xt-sdk-inputs | build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a
+build build/xt-direct-client/lib/libXt.a: build_xt build/xt-sdk-inputs src/protocol-client/poll.c include/X11/XlibWasm.h | build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a $x11wasm_xlib_common_deps
+  xt_mode = --direct
+build xt-sdk: phony build/xt-client/lib/libXt.a build/xt-direct-client/lib/libXt.a
+
+rule link_xt_test
+  command = EM_CACHE=$$(pwd)/$x11wasm_emcache emcc test/xt/client.c -Ibuild/xt-client/include -Ibuild/protocol-client/include build/xt-client/lib/libXt.a build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a --js-library src/protocol-client/device.js -sASYNCIFY -sMODULARIZE -sEXPORT_ES6 -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=ccall -o build/browser/xt-test.mjs
+  description = link Xt event-loop browser test
+
+build build/browser/xt-test.mjs build/browser/xt-test.wasm: link_xt_test test/xt/client.c build/xt-client/lib/libXt.a build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a src/protocol-client/device.js
+build xt-test: phony modular-server build/browser/xt-test.mjs build/browser/x11.html
+build npm-sdk: phony x11wasm protocol-sdk modular-server xt-sdk
