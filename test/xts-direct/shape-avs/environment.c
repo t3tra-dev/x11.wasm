@@ -4,6 +4,7 @@
 extern const char *TestName;
 
 jmp_buf *xts_avs_child;
+jmp_buf *xts_xt_error_target;
 int xts_avs_wait_status;
 
 void initconfig(void)
@@ -24,6 +25,8 @@ void initconfig(void)
 _Noreturn void xts_avs_exit(int status)
 {
     if (!xts_avs_child) abort();
+    /* Leaving the child also leaves any active call under test. */
+    xts_xt_error_target = NULL;
     xts_avs_wait_status = (status & 0xff) << 8;
     longjmp(*xts_avs_child, 1);
 }

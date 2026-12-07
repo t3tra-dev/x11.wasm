@@ -3,7 +3,7 @@
 
 #include <setjmp.h>
 
-static jmp_buf *xts_xt_error_target;
+extern jmp_buf *xts_xt_error_target;
 
 static _Noreturn void xts_resume_after_xt_error(void)
 {
