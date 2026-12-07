@@ -47,6 +47,16 @@ def main():
                 # Prototypes omitted by the historical K&R converter.
                 extra = ["-include", "stdlib.h", "-include", "X11/Xlib.h",
                          "-include", "X11/Xmu/CurUtil.h"]
+            elif source.name in ("avs_hier.c", "avs_hierd.c"):
+                # The AVS registers a three-argument Xt callback as a four-
+                # argument event handler. Preserve the callback data on Wasm.
+                text = source.read_text()
+                cast = "(XtEventHandler)DestroyTree"
+                if text.count(cast) != (3 if source.name == "avs_hier.c" else 1):
+                    raise ValueError(f"Unexpected DestroyTree event registrations in {source}")
+                source = work / source.name
+                source.write_text(text.replace(cast, "destroy_tree_event"))
+                extra += ["-include", ROOT / "test/xts-widgets/destroy-tree-event.h"]
             elif source.name == "Simple.c":
                 # Match the callback's Boolean return type in SimpleP.h.
                 text = source.read_text()
