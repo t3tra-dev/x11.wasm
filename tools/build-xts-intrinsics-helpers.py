@@ -40,6 +40,9 @@ def main():
             if source.parent.name == "libXtTest" and source.name == "event.c":
                 # AVS uses System V semaphore sets for its eight counted events.
                 source = ROOT / "test/xts-widgets/events.c"
+            elif source.parent.name == "libXtTest" and source.name == "avs_func.c":
+                # mem_limit observes allocation failures without touching the memory.
+                extra.extend(["-fno-builtin-malloc", "-fno-builtin-free"])
             elif source.name == "StrToCurs.c":
                 # Prototypes omitted by the historical K&R converter.
                 extra = ["-include", "stdlib.h", "-include", "X11/Xlib.h",
