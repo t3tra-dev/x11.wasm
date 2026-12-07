@@ -458,7 +458,7 @@ def main():
         if group.startswith("Xt"):
             # All Xlib symbols come from the direct archive. X.Org platform headers
             # provide Xos/Xfuncs for Xt and its Athena test fixtures.
-            if name in {"Xt13/XtMalloc", "Xt13/XtCalloc", "Xt13/XtRealloc", "Xt13/XtFree"}:
+            if group == "Xt13" and test in {"XtMalloc", "XtCalloc", "XtRealloc", "XtFree", "XtNew", "XtNewString"}:
                 # AVS probes the largest successful allocation, then exercises a
                 # real allocation failure without consuming the browser's heap.
                 private_flags.extend(["-sMAXIMUM_MEMORY=32MB", "-sABORTING_MALLOC=0"])
