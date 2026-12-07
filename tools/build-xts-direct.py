@@ -11,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from xts_intrinsics_children import xt_program_files
+from xts_intrinsics_inputs import correct_xt_source
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "test/xts-direct"
@@ -42,7 +43,7 @@ def read_plan(manifests):
             verdicts = {}
             verdict = "PASS"
             for index, word in enumerate(words[1:], 1):
-                if word in ("NOTINUSE:", "UNSUPPORTED:", "UNTESTED:"):
+                if word in ("FAIL:", "NOTINUSE:", "UNSUPPORTED:", "UNTESTED:"):
                     if index + 1 == len(words) or not words[index + 1].isdecimal():
                         raise ValueError(f"{manifest}: missing purpose after {word} in {line}")
                     verdict = word[:-1]
@@ -378,6 +379,8 @@ def main():
         patch = ROOT / "tools/xts-inputs" / group / (source.name + ".patch")
         if patch.is_file():
             source = corrected_input(source, directory, patch)
+        if group.startswith("Xt"):
+            source = correct_xt_source(source, directory)
         generated = directory / (test + ".c")
         selected = entry["purposes"]
         variant = ["-m"] if program_name.endswith("_m") else []
@@ -463,7 +466,11 @@ def main():
                 # real allocation failure without consuming the browser's heap.
                 private_flags.extend(["-sMAXIMUM_MEMORY=32MB", "-sABORTING_MALLOC=0"])
             extra, options = xt_program_files(upstream_source, directory, HARNESS)
-            companions.extend(extra)
+            companions.extend(correct_xt_source(file, directory) if file.parent == directory else file
+                              for file in extra)
+            if group == "Xt9" and test in {"XtGrabButton", "XtGrabKey", "XtGrabKeyboard",
+                                           "XtUngrabButton", "XtUngrabKey", "XtUngrabKeyboard"}:
+                private_flags.append("-DXTESTEXTENSION")
             private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve(), *options])
             support.extend([HARNESS / "shape-avs/environment.c", HARNESS / "intrinsics-fixtures.c",
                             out / "xts-intrinsics.a", xt_archive])
