@@ -373,33 +373,7 @@ build $x11wasm_lib: x11wasm_archive $x11wasm_builddir/xlib-AllCells.o $
   $x11wasm_builddir/wire-WireShape.o $
   $x11wasm_builddir/wire-WireXI.o $
   $x11wasm_builddir/wire-WireXIEvents.o $
-  $x11wasm_builddir/wire-WireXIState.o $
-  $x11wasm_builddir/probe-bitmap-files.o $
-  $x11wasm_builddir/probe-callbacks.o $
-  $x11wasm_builddir/probe-display-names.o $
-  $x11wasm_builddir/probe-display.o $
-  $x11wasm_builddir/probe-drawing.o $
-  $x11wasm_builddir/probe-errors.o $
-  $x11wasm_builddir/probe-event-queue.o $
-  $x11wasm_builddir/probe-event.o $
-  $x11wasm_builddir/probe-focus-crossing.o $
-  $x11wasm_builddir/probe-input-context.o $
-  $x11wasm_builddir/probe-input-methods.o $
-  $x11wasm_builddir/probe-keyboard.o $
-  $x11wasm_builddir/probe-pointer-grabs.o $
-  $x11wasm_builddir/probe-pointer.o $
-  $x11wasm_builddir/probe-resources.o $
-  $x11wasm_builddir/probe-window-events.o $
-  $x11wasm_builddir/probe-window-style.o $
-  $x11wasm_builddir/probe-wm-clipboard-targets.o $
-  $x11wasm_builddir/probe-wm-ewmh.o $
-  $x11wasm_builddir/probe-wm-hints.o $
-  $x11wasm_builddir/probe-wm-host-access.o $
-  $x11wasm_builddir/probe-wm-properties.o $
-  $x11wasm_builddir/probe-wm-property-mutation.o $
-  $x11wasm_builddir/probe-wm-selection.o $
-  $x11wasm_builddir/probe-wm-state.o $
-  $x11wasm_builddir/probe-xlib-api.o | $x11wasm_builddir/xcms-objects
+  $x11wasm_builddir/wire-WireXIState.o | $x11wasm_builddir/xcms-objects
 
 x11wasm_probe_objs = $x11wasm_builddir/probe-bitmap-files.o $
   $x11wasm_builddir/probe-callbacks.o $
