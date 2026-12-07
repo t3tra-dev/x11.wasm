@@ -68,6 +68,15 @@ EMSCRIPTEN_KEEPALIVE Window xt_open(void)
     return XtWindow(shell);
 }
 
+EMSCRIPTEN_KEEPALIVE int xt_extension_count(void)
+{
+    int count = -1;
+    char **names = XListExtensions(first, &count);
+    if (names)
+        XFreeExtensionList(names);
+    return count;
+}
+
 EMSCRIPTEN_KEEPALIVE void xt_arm_input(void)
 {
     XtAppAddInput(app, channel[0], (XtPointer)XtInputReadMask, input_callback, NULL);

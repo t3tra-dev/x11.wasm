@@ -11,6 +11,7 @@ test("an Xt shell processes timers, alternate inputs, signals and events on a se
     const shell = client._xt_open();
     if (!shell) return { shell };
 
+    const extensions = client._xt_extension_count();
     const run = name => client.ccall(name, "number", [], [], { async: true });
     client._xt_arm_input();
     const timer = run("xt_timer");
@@ -31,9 +32,9 @@ test("an Xt shell processes timers, alternate inputs, signals and events on a se
     const sent = await new Promise(resolve => setTimeout(() => resolve(peer._xt_change_property(shell)), 0));
     const received = await property;
     client._xt_close();
-    return { firstWrite, timerOnly, pendingInput, secondWrite, waitedInput, signalSeen, sent, received };
+    return { extensions, firstWrite, timerOnly, pendingInput, secondWrite, waitedInput, signalSeen, sent, received };
   });
   expect(observed).toEqual({
-    firstWrite: 1, timerOnly: 1, pendingInput: 1, secondWrite: 1, waitedInput: 2, signalSeen: 1, sent: 1, received: 1,
+    extensions: 0, firstWrite: 1, timerOnly: 1, pendingInput: 1, secondWrite: 1, waitedInput: 2, signalSeen: 1, sent: 1, received: 1,
   });
 });
