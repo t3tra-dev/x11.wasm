@@ -1,10 +1,316 @@
-# X Toolkit Intrinsics (direct Wasm libXt and libx11wasm).
-Xt11/XtCvtIntToPixel 1 2 3
-Xt11/XtOffset 1
+# All upstream Xt purposes, compiled against direct libXt and libx11wasm.
+# The four Xt8 FAIL results are documented in intrinsics-geometry.md.
+# Five Xt13 allocation error purposes observe allocError but cannot check a NULL
+# return from that fatal error path in libXt 1.3.1. They report UNTESTED.
+
+# Xt3
+Xt3/CompositeWidget 1 2 3 4 5 6 7 8 9 10 11
+Xt3/ConstraintWidget 1 2 3 4 5 6 7 8 9 10 11
+Xt3/CoreWidget 1 2 3 4 5 6 7 8 9
 Xt3/DataTypes 1 2 3 4 5 6 7 8 9
+Xt3/XtCheckSubclass 1 2 3
+Xt3/XtClass 1
+Xt3/XtInitializeWidgetClass 1 2
+Xt3/XtIsApplicationShell 1 2
+Xt3/XtIsComposite 1 2
+Xt3/XtIsConstraint 1 2
+Xt3/XtIsObject 1 2
+Xt3/XtIsOverrideShell 1 2
+Xt3/XtIsRectObject 1 2
 Xt3/XtIsShell 1 2
+Xt3/XtIsSubclass 1 2
+Xt3/XtIsTopLevelShell 1 2
+Xt3/XtIsTransientShell 1 2
+Xt3/XtIsVendorShell 1 2
+Xt3/XtIsWMShell 1 2
+Xt3/XtIsWidget 1 2
+Xt3/XtSuperClass 1
+
+# Xt4
+Xt4/XtAppCreateShell 1 2 3 UNTESTED: 4 5 6 7
+Xt4/XtAppInitialize 1 2 4 5 6 7 8 9 10 16 17 UNTESTED: 3 11 12 13 14 15 18 19 20 21 22 23 24 25 26 27 28 29
+Xt4/XtAppSetFallbackResources 1 2
+Xt4/XtCloseDisplay 1 2
+Xt4/XtCreateApplicationContext 1
+Xt4/XtCreateVarArgsList 1 UNTESTED: 2
+Xt4/XtCreateWidget 1 2 4 UNTESTED: 3
+Xt4/XtCreateWindow 1
+Xt4/XtDatabase 1 2
+Xt4/XtDestroyApplicationContext 1 2
+Xt4/XtDestroyWidget 1 2 UNTESTED: 3
+Xt4/XtDisplay 1
+Xt4/XtDisplayInitialize 1 2 11 12 UNTESTED: 3 4 5 6 7 8 9 10 13 14 15 16 17 18 19 20
+Xt4/XtDisplayOfObject 1 2
+Xt4/XtIsRealized 1 2 3
+Xt4/XtMergeArgLists 1 2 UNTESTED: 3
+Xt4/XtName 1
+Xt4/XtOpenDisplay 1 2 3 4 5 6 7 8 9 10 19 20 UNTESTED: 11 12 13 14 15 16 17 18 21 22 23 24 25 26 27 28
+Xt4/XtParent 1
+Xt4/XtRealizeWidget 2 10 UNTESTED: 1 3 4 5 6 7 8 9 11
+Xt4/XtScreen 1
+Xt4/XtScreenDatabase 1
+Xt4/XtScreenOfObject 1 2
 Xt4/XtSetArg 1 2
+Xt4/XtSetLanguageProc 1 2 3 4 7 8 UNTESTED: 5 6
 Xt4/XtToolkitInitialize 1
+Xt4/XtUnrealizeWidget 1 2 UNTESTED: 3 4
+Xt4/XtVaAppCreateShell 1 2 3 UNTESTED: 4 5 6 7
+Xt4/XtVaAppInitialize 1 2 4 5 6 7 8 9 10 16 17 UNTESTED: 3 11 12 13 14 15 18 19 20 21 22 23 24 25 26 27 28 29
+Xt4/XtVaCreateWidget 1 2 4 UNTESTED: 3 5 6 7 8
+Xt4/XtWidgetToApplicationContext 1
+Xt4/XtWindow 1
+Xt4/XtWindowOfObject 1 2
+
+# Xt5
+Xt5/XtCreateManagedWidget 1 UNTESTED: 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+Xt5/XtIsManaged 1 2 3
+Xt5/XtManageChild 1 3 6 UNTESTED: 2 4 5
+Xt5/XtManageChildren 1 3 4 UNTESTED: 2 5 6 7
+Xt5/XtMapWidget 1
+Xt5/XtSetMappedWhenManaged 1 2
+Xt5/XtUnmanageChild 1 3 4 7 UNTESTED: 2 5 6
+Xt5/XtUnmanageChildren 1 3 4 5 8 UNTESTED: 2 6 7
+Xt5/XtUnmapWidget 1
+Xt5/XtVaCreateManagedWidget 1 2 3 5 18 UNTESTED: 4 6 7 8 9 10 11 12 13 14 15 16 17 19
+
+# Xt6
 Xt6/ApplicationShellWidget 1 2 3 4 5 6 7 8 9 10
+Xt6/OverrideShellWidget 1 2 3 4 5 6 7 8 9 10
 Xt6/ShellWidget 1 2 3 4 5 6 7 8 9 10 11
+Xt6/TopLevelShellWidget 1 2 3 4 5 6 7 8 9 10
+Xt6/TransientShellWidget 1 2 3 4 5 6 7 8 9 10
+Xt6/VendorShellWidget 1 2 3 4 5 6 7 8 9 10
+Xt6/WMShellWidget 1 2 3 4 5 6 7 8 9 10
+
+# Xt7
+Xt7/XtCallbackExclusive 1 2 4 5 6 7 8 NOTINUSE: 3
+Xt7/XtCallbackNone 1 2 4 5 6 7 8 NOTINUSE: 3
+Xt7/XtCallbackNonexclusive 1 2 4 5 6 7 8 NOTINUSE: 3
+Xt7/XtCallbackPopdown 1 2 3 4 5 6 7 8 9
+Xt7/XtCreatePopupShell 1 2 3 UNTESTED: 4 5 6
+Xt7/XtMenuPopdown 1 2 3 4 5 6 7 8 9 10 11
+Xt7/XtMenuPopup 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22
+Xt7/XtPopdown 1 2 3 4 5 6 7 8
+Xt7/XtPopup 1 2 3 4 5 6 7 8 9 10 11
+Xt7/XtPopupSpringLoaded 1 2 3 4 5 6 7 8 9
+Xt7/XtVaCreatePopupShell 1 2 3 UNTESTED: 4 5 6
+
+# Xt8
+Xt8/XtConfigureWidget 1 2 3 4 5
+Xt8/XtMakeGeometryRequest 1 2 5 6 7 9 10 FAIL: 3 4 UNTESTED: 8 11
+Xt8/XtMakeResizeRequest 1 2 5 6 7 9 10 11 FAIL: 3 4 UNTESTED: 8 12
+Xt8/XtMoveWidget 1 2 3
+Xt8/XtQueryGeometry 1 2 3 4 5 6
+Xt8/XtResizeWidget 1 2 3 4
+Xt8/XtResizeWindow 1 2
+
+# Xt9
+Xt9/XtAddEventHandler 1 2 3 4 5 6 7 8
+Xt9/XtAddGrab 1 2 3 4 5
+Xt9/XtAddRawEventHandler 1 2 3 4 5 6 7 8 9
+Xt9/XtAppAddInput 1 2 5 UNTESTED: 3 4
+Xt9/XtAppAddTimeOut 1 2 3
+Xt9/XtAppAddWorkProc 1 2 3 4 5
+Xt9/XtAppMainLoop 1 2 3 4 7 UNTESTED: 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28
+Xt9/XtAppNextEvent 1 2 3 4
+Xt9/XtAppPeekEvent 1 2 3
+Xt9/XtAppPending 1 2 3 4 5
+Xt9/XtAppProcessEvent 1 3 4 5 6 7 9 UNTESTED: 2 8 10 11
+Xt9/XtBuildEventMask 1 2 3
+Xt9/XtCallAcceptFocus 1 2
+Xt9/XtDispatchEvent 1 6 10 UNSUPPORTED: 2 11 UNTESTED: 3 4 5 7 8 9
+Xt9/XtGrabButton 1 2 3 UNTESTED: 4 5
+Xt9/XtGrabKey 1 2 3 UNTESTED: 4 5
+Xt9/XtGrabKeyboard 1 2
+Xt9/XtGrabPointer 1 2
+Xt9/XtInsertEventHandler 1 2 3 4 5 6 7 8 9 10
+Xt9/XtInsertRawEventHandler 1 2 3 4 5 6 7 8 9 10
+Xt9/XtIsSensitive 1 2 3 4
+Xt9/XtRemoveEventHandler 1 2 3 4 5 6 UNTESTED: 7
+Xt9/XtRemoveGrab 1 2
+Xt9/XtRemoveInput 1
+Xt9/XtRemoveRawEventHandler 1 2 3 4 5 6 UNTESTED: 7
+Xt9/XtRemoveTimeOut 1
+Xt9/XtRemoveWorkProc 1 2
+Xt9/XtSetKeyboardFocus 1 2 3 4 5 6 UNTESTED: 7 8 9 10 11 12 13 14 15 16 17
+Xt9/XtSetSensitive 1 2 5 6 UNTESTED: 3 4
+Xt9/XtUngrabButton 1 2
+Xt9/XtUngrabKey 1 2
+Xt9/XtUngrabKeyboard 1
+Xt9/XtUngrabPointer 1
+
+# Xt10
+Xt10/XtAddCallback 1 2 3
+Xt10/XtAddCallbacks 1 2 3
+Xt10/XtCallCallbackList 1 2
+Xt10/XtCallCallbacks 1
+Xt10/XtHasCallbacks 1 2 3
+Xt10/XtRemoveAllCallbacks 1 UNTESTED: 2
+Xt10/XtRemoveCallback 1 2
+Xt10/XtRemoveCallbacks 1
+
+# Xt11
+Xt11/XtAppReleaseCacheRefs 1 2
+Xt11/XtAppSetTypeConverter 1 2 3 4 5 6 9 10 11 14 15 UNTESTED: 7 8 12 13
+Xt11/XtCallConverter 1 2 3 4 5 6 7 8 9 10 11 12 13 UNTESTED: 14 15
+Xt11/XtCallbackReleaseCacheRef 1
+Xt11/XtCallbackReleaseCacheRefList 1
+Xt11/XtConvertAndStore 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 UNTESTED: 17 18
+Xt11/XtCvtColorToPixel 1 2 3
+Xt11/XtCvtIntToBool 1 2 3
+Xt11/XtCvtIntToBoolean 1 2 3
+Xt11/XtCvtIntToColor 1 2 3 4
+Xt11/XtCvtIntToDimension 1 2 3
+Xt11/XtCvtIntToFloat 1 2 3
+Xt11/XtCvtIntToFont 1 2 3
+Xt11/XtCvtIntToPixel 1 2 3
+Xt11/XtCvtIntToPixmap 1 2 3
+Xt11/XtCvtIntToPosition 1 2 3
+Xt11/XtCvtIntToShort 1 2 3
+Xt11/XtCvtIntToUnsignedChar 1 2 3
+Xt11/XtCvtPixelToColor 1 2 3
+Xt11/XtCvtStringToAcceleratorTable 1 2 3 4
+Xt11/XtCvtStringToAtom 1 2 3 4
+Xt11/XtCvtStringToBool 1 2 3 4
+Xt11/XtCvtStringToBoolean 1 2 3 4
+Xt11/XtCvtStringToCursor 1 2 3 4 5
+Xt11/XtCvtStringToDimension 1 2 3 4
+Xt11/XtCvtStringToDisplay 1 2 3 4
+Xt11/XtCvtStringToFile 1 2 3 4
+Xt11/XtCvtStringToFloat 1 2 3 4
+Xt11/XtCvtStringToFont 1 2 3 4 5 UNTESTED: 6 7 8
+Xt11/XtCvtStringToFontSet 1 2 3 4 11 UNTESTED: 5 6 7 8 9 10
+Xt11/XtCvtStringToFontStruct 1 2 3 4 5 UNTESTED: 6 7 8
+Xt11/XtCvtStringToInitialState 1 2 3 4 5 6
+Xt11/XtCvtStringToInt 1 2 3 4
+Xt11/XtCvtStringToPixel 1 2 3 4 5 6 7 8 9
+Xt11/XtCvtStringToPosition 1 2 3 4
+Xt11/XtCvtStringToShort 1 2 3 4
+Xt11/XtCvtStringToTranslationTable 1 2 3 4
+Xt11/XtCvtStringToUnsignedChar 1 2 3 4
+Xt11/XtCvtStringToVisual 1 2 3 4 5
+Xt11/XtDisplayStringConversionWarning 1 2
+Xt11/XtDisplayToApplicationContext 1 2
+Xt11/XtGetApplicationResources 1 2
+Xt11/XtGetConstraintResourceList 1 2 3
+Xt11/XtGetResourceList 1 2
+Xt11/XtGetSubresources 1 2
+Xt11/XtGetSubvalues 1 2
+Xt11/XtGetValues 1 2 3 4 5
+Xt11/XtOffset 1
+Xt11/XtOffsetOf 1
+Xt11/XtSetSubvalues 1 2
+Xt11/XtSetTypeConverter 1 2 3 4 5 6 9 10 11 14 15 UNTESTED: 7 8 12 13
+Xt11/XtSetValues 1 2 3 4 5 7 9 10 13 UNTESTED: 6 8 11 12
+Xt11/XtVaGetApplicationResources 1 2 3 4
+Xt11/XtVaGetSubresources 1 2 3 4
+Xt11/XtVaGetSubvalues 1 2 3
+Xt11/XtVaGetValues 1 2 3 4 5 6 7
+Xt11/XtVaSetSubvalues 1 2 3 4
+Xt11/XtVaSetValues 1 2 3 4 5 7 9 10 13 14 15 UNTESTED: 6 8 11 12
+
+# Xt12
+Xt12/XtAppAddActionHook 1 2 3 4 5 6
+Xt12/XtAppAddActions 1 2 3 4
+Xt12/XtAugmentTranslations 1 2 3 4
+Xt12/XtCallActionProc 1 2
+Xt12/XtConvertCase 1 UNTESTED: 2
+Xt12/XtGetActionKeysym 1 2 3 4 5 6 7 8
+Xt12/XtGetActionList 1 2 3 4 5
+Xt12/XtGetKeysymTable 1 2 3 4
+Xt12/XtGetMultiClickTime 1 2
+Xt12/XtInstallAccelerators 1 2
+Xt12/XtInstallAllAccelerators 1
+Xt12/XtKeysymToKeycodeList 1 2
+Xt12/XtOverrideTranslations 1 2 3 4
+Xt12/XtParseAcceleratorTable 1
+Xt12/XtParseTranslationTable 1
+Xt12/XtRegisterCaseConverter 1 2
+Xt12/XtRegisterGrabAction 1 UNTESTED: 2 3 4 5 6 7 8 9 10 11
+Xt12/XtRemoveActionHook 1
+Xt12/XtSetKeyTranslator 1
+Xt12/XtSetMultiClickTime 1
+Xt12/XtTranslateKeycode 1 2
+Xt12/XtUninstallTranslations 1
+
+# Xt13
+Xt13/XtAddExposureToRegion 1 2 3
+Xt13/XtAllocateGC 1 3 4 6 7 8 9 UNTESTED: 2 5
+Xt13/XtAppError 1 3 UNTESTED: 2
+Xt13/XtAppErrorMsg 1 2 3
+Xt13/XtAppGetErrorDatabase 1
+Xt13/XtAppGetErrorDatabaseText 1 2 3 4
+Xt13/XtAppGetSelectionTimeout 1 2
+Xt13/XtAppSetErrorHandler 1 2
+Xt13/XtAppSetErrorMsgHandler 1 2
+Xt13/XtAppSetSelectionTimeout 1
+Xt13/XtAppSetWarningHandler 1 2
+Xt13/XtAppSetWarningMsgHandler 1 2
+Xt13/XtAppWarning 1 3 UNTESTED: 2
+Xt13/XtAppWarningMsg 1 2 3
+Xt13/XtCalloc 1 UNTESTED: 2 3 4 5 6
+Xt13/XtDisownSelection 1 2 3 UNTESTED: 4 5
+Xt13/XtFindFile 1 2 3 4 6 7 UNTESTED: 5
+Xt13/XtFree 1 2 UNTESTED: 3 4
+Xt13/XtGetApplicationNameAndClass 1 UNTESTED: 2 3
+Xt13/XtGetGC 1 2 UNTESTED: 3 4
+Xt13/XtGetSelectionRequest 1 2 3
+Xt13/XtGetSelectionValue 1 2 3 4
+Xt13/XtGetSelectionValueIncremental 1 2 3 4 5 UNTESTED: 6
+Xt13/XtGetSelectionValues 1 2 3 4 UNTESTED: 5
+Xt13/XtGetSelectionValuesIncremental 1 2 3 4 5 UNTESTED: 6 7
+Xt13/XtLastTimestampProcessed 1 2
+Xt13/XtMalloc 1 UNTESTED: 2 3 4 5 6
+Xt13/XtNameToWidget 1 2 3 5 6 7 UNTESTED: 4
+Xt13/XtNew 1 UNTESTED: 2 3 4 5
+Xt13/XtNewString 1 UNTESTED: 2 3 4 5
+Xt13/XtNumber 1
+Xt13/XtOwnSelection 1 2 3 4 5 7 8 UNTESTED: 6
+Xt13/XtOwnSelectionIncremental 1 2 3 4 5 7 8 10 UNTESTED: 6 9
+Xt13/XtRealloc 1 4 6 UNTESTED: 2 3 5 7 8 9 10 11 12
+Xt13/XtReleaseGC 1 2
+Xt13/XtResolvePathname 1 2 3 4 6 7 8 9 10 11 15 16 17 18 19 20 UNTESTED: 5 12 13 14
+Xt13/XtSetWMColormapWindows 1 2 3
+Xt13/XtTranslateCoords 1
+Xt13/XtWindowToWidget 1 2
+
+# Xt14
+Xt14/ObjectObject 1 2 3 4 5 6 7 8 9
+Xt14/RectangleObject 1 2 3 4 5 6 7 8 9
+
+# Xt15
+Xt15/XtSpecificationRelease UNSUPPORTED: 1 2
+
+# XtC
+XtC/XtAddActions 1 2 3
+XtC/XtAddConverter 1 2 3 4 5 6 9 10 UNTESTED: 7 8
+XtC/XtAddInput 1 2 5 UNTESTED: 3 4
+XtC/XtAddTimeOut 1 2
+XtC/XtAddWorkProc 1 2 3 4 5
+XtC/XtAppAddConverter 1 2 3 4 5 6 9 10 UNTESTED: 7 8
+XtC/XtConvert 1
+XtC/XtCreateApplicationShell 1 3 UNTESTED: 2 4 5 6 7
+XtC/XtDestroyGC 1 2
+XtC/XtDirectConvert 1 3 UNTESTED: 2
+XtC/XtError 1 3 UNTESTED: 2
+XtC/XtErrorMsg 1 2 3
+XtC/XtGetErrorDatabase 1
+XtC/XtGetErrorDatabaseText 1 2
+XtC/XtGetSelectionTimeout 1 2
+XtC/XtInitialize 1 2 3 4 5 6 7 8 9 15 16 25 UNTESTED: 10 11 12 13 14 17 18 19 20 21 22 23 24 26 27
+XtC/XtMainLoop 1 2 3 4 7 UNTESTED: 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28
+XtC/XtNextEvent 1 2 3 4
+XtC/XtPeekEvent 1 2 3
+XtC/XtPending 1 2
+XtC/XtProcessEvent 1 3 4 5 6 7 8 10 UNSUPPORTED: 2 UNTESTED: 9 11 12
+XtC/XtSetErrorHandler 1
+XtC/XtSetErrorMsgHandler 1
+XtC/XtSetSelectionTimeout 1
+XtC/XtSetWarningHandler 1
+XtC/XtSetWarningMsgHandler 1
+XtC/XtStringConversionWarning 1
+XtC/XtWarning 1 3 UNTESTED: 2
+XtC/XtWarningMsg 1 2 3
+
+# XtE
 XtE/StringDefs 1
