@@ -18,8 +18,11 @@ def xt_program_files(source, directory, harness):
             local = directory / name
             local.write_text(text.replace("#include <XtTest.h>", '#include "xt-intrinsics.h"'))
             companions.append(local)
-    if source.stem == "XtCheckSubclass":
-        # The DEBUG test intentionally invokes libXt's fatal error handler.
+    if source.stem in {"XtCheckSubclass", "XtAppInitialize", "XtVaAppInitialize",
+                       "XtAppError", "XtError", "XtAppErrorMsg", "XtErrorMsg"}:
+        # The default fatal handler exits the AVS child (including DEBUG class
+        # checks and failed display opens).
+        # The parent still has to check the callback or captured diagnostic.
         companions.append(harness / "xt-child-exit.c")
         link_options.append("-Wl,--wrap=exit")
     # These are the fixtures installed by Xt9 and Xt13's upstream build.
