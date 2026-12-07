@@ -14,6 +14,7 @@ from xts_intrinsics_children import xt_program_files
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "test/xts-direct"
+XT_CHAPTERS = tuple(f"Xt{n}" for n in range(3, 16)) + ("XtC", "XtE")
 
 
 def run(args, **kwargs):
@@ -229,7 +230,7 @@ def main():
     selection.add_argument("--category", action="append")
     selection.add_argument("--xi-suite", choices=("XI", "XIproto"), action="append",
                            help="run every upstream purpose, including unselected cases")
-    selection.add_argument("--xt-suite", choices=[*(f"Xt{n}" for n in range(3, 16)), "XtC", "XtE"],
+    selection.add_argument("--xt-suite", choices=(*XT_CHAPTERS, "all"),
                            action="append", help="build every purpose in an upstream Intrinsics chapter")
     parser.add_argument("--xt-sdk", type=Path, default=ROOT / "build/xt-direct-client",
                         help="libXt headers and archive built for the direct Xlib ABI")
@@ -250,6 +251,8 @@ def main():
     upstream = xts / "xts5"
     mc = build_mc(xts, out)
     suites = args.xi_suite or args.xt_suite
+    if args.xt_suite and "all" in args.xt_suite:
+        suites = XT_CHAPTERS
     if suites:
         plan = full_suite_plan(mc, upstream, dict.fromkeys(suites), out)
         # Keep the default expectations when adding the exploratory purposes.
@@ -453,6 +456,10 @@ def main():
         if group.startswith("Xt"):
             # All Xlib symbols come from the direct archive. X.Org platform headers
             # provide Xos/Xfuncs for Xt and its Athena test fixtures.
+            if name in {"Xt13/XtMalloc", "Xt13/XtCalloc", "Xt13/XtRealloc", "Xt13/XtFree"}:
+                # AVS probes the largest successful allocation, then exercises a
+                # real allocation failure without consuming the browser's heap.
+                private_flags.extend(["-sMAXIMUM_MEMORY=32MB", "-sABORTING_MALLOC=0"])
             extra, options = xt_program_files(upstream_source, directory, HARNESS)
             companions.extend(extra)
             private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve(), *options])
