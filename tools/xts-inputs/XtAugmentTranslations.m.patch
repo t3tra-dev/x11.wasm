@@ -1,0 +1,47 @@
+--- XtAugmentTranslations.m
++++ XtAugmentTranslations.m
+@@ -63,7 +63,7 @@
+ Widget labelw, rowcolw, click_quit;
+ 
+ extern const char *event_names[];
+-XtActionProc XtACT1_Proc(w, event, params, num_params)
++void XtACT1_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -89,7 +89,7 @@
+ /*
+ ** Procedure XtACT2_Proc
+ */
+-XtActionProc XtACT2_Proc(w, event, params, num_params)
++void XtACT2_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -115,7 +115,7 @@
+ /*
+ ** Procedure XtACT3_Proc
+ */
+-XtActionProc XtACT3_Proc(w, event, params, num_params)
++void XtACT3_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -141,7 +141,7 @@
+ /*
+ ** Procedure XtACT4_Proc
+ */
+-XtActionProc XtACT4_Proc(w, event, params, num_params)
++void XtACT4_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -152,7 +152,7 @@
+ /*
+ ** Procedure XtACT4a_Proc
+ */
+-XtActionProc XtACT4a_Proc(w, event, params, num_params)
++void XtACT4a_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;

@@ -1,0 +1,11 @@
+--- XtParseTranslationTable.m
++++ XtParseTranslationTable.m
+@@ -64,7 +64,7 @@
+ 
+ extern const char *event_names[];
+ 
+-XtActionProc XtACT_Proc(w, event, params, num_params)
++void XtACT_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;

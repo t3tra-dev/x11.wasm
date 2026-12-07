@@ -1,0 +1,20 @@
+--- XtRemoveAllCallbacks.m
++++ XtRemoveAllCallbacks.m
+@@ -65,7 +65,7 @@
+ /*
+ ** XtCBP_ProcOne()
+ */
+-XtCallbackProc XtCBP_ProcOne(w, client_data, call_data)
++void XtCBP_ProcOne(w, client_data, call_data)
+ Widget w;
+ XtPointer client_data, call_data;
+ {
+@@ -76,7 +76,7 @@
+ /*
+ ** XtCBP_ProcTwo()
+ */
+-XtCallbackProc XtCBP_ProcTwo(w, client_data, call_data)
++void XtCBP_ProcTwo(w, client_data, call_data)
+ Widget w;
+ XtPointer client_data, call_data;
+ {

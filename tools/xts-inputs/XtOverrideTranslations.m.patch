@@ -1,0 +1,38 @@
+--- XtOverrideTranslations.m
++++ XtOverrideTranslations.m
+@@ -64,7 +64,7 @@
+ 
+ extern const char *event_names[];
+ 
+-XtActionProc XtACT1_Proc(w, event, params, num_params)
++void XtACT1_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -82,7 +82,7 @@
+ /*
+ ** Procedure XtACT2_Proc
+ */
+-XtActionProc XtACT2_Proc(w, event, params, num_params)
++void XtACT2_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -100,7 +100,7 @@
+ /*
+ ** Procedure XtACT3_Proc
+ */
+-XtActionProc XtACT3_Proc(w, event, params, num_params)
++void XtACT3_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
+@@ -115,7 +115,7 @@
+ 	}
+ 	exit(0);
+ }
+-XtActionProc XtACT4_Proc(w, event, params, num_params)
++void XtACT4_Proc(w, event, params, num_params)
+ Widget w;
+ XEvent *event;
+ String *params;
