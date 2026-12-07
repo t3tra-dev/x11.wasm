@@ -17,6 +17,9 @@
 #ifndef X11WASM_XAFTERFUNCTION_DEFINED
 #define X11WASM_XAFTERFUNCTION_DEFINED
 typedef int (*XAfterFunction)(Display *display);
+typedef int (*X11WasmCloseDisplayProc)(Display *, XExtCodes *);
+extern XExtCodes *XAddExtension(Display *);
+extern X11WasmCloseDisplayProc XESetCloseDisplay(Display *, int, X11WasmCloseDisplayProc);
 #endif
 
 #ifdef __cplusplus

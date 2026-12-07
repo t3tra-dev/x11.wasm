@@ -9,6 +9,7 @@ BrowserCloseClientDisplay(BrowserClient *client)
     client->closePending = False;
     client->closing = 1;
     int status = XSync(display, False);
+    BrowserCloseXlibExtensions(client);
     BrowserForgetIMInstantiateCallbacks(display);
     if (x11wasm_focusedInputContext && x11wasm_focusedInputContext->inputMethod->display == display) {
         x11wasm_focusedInputContext = NULL;
