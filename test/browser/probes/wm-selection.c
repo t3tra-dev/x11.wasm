@@ -131,7 +131,7 @@ X11WasmTestLocalSelectionConversion(void)
     data = NULL;
 
     BrowserClearEventQueue();
-    requestTime++;
+    requestTime = CurrentTime;
     if (XConvertSelection(display, selection, target, None, requestor,
 	    requestTime) != Success) {
 	goto cleanup;
@@ -190,7 +190,7 @@ X11WasmTestLocalSelectionConversion(void)
 	    || (XGetSelectionOwner(display, selection) != owner)) {
 	goto cleanup;
     }
-    requestTime = x11wasm_eventTime + 1;
+    requestTime = CurrentTime;
     if (XConvertSelection(display, selection, target, property, requestor,
 	    requestTime) != Success) {
 	goto cleanup;

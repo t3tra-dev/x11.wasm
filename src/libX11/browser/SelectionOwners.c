@@ -160,7 +160,9 @@ BrowserQueueSelectionNotify(
     event.xselection.selection = selection;
     event.xselection.target = target;
     event.xselection.property = property;
-    event.xselection.time = BrowserSelectionEventTime(time);
+    /* The requestor matches this reply against the original conversion,
+     * including CurrentTime when the client sent it verbatim. */
+    event.xselection.time = time;
     return BrowserEnqueue(client, &event, 0, 0);
 }
 
@@ -184,7 +186,7 @@ BrowserFailQueuedSelectionRequestsForOwner(
                 event->xselection.selection = request.selection;
                 event->xselection.target = request.target;
                 event->xselection.property = None;
-                event->xselection.time = BrowserSelectionEventTime(request.time);
+                event->xselection.time = request.time;
             } else {
                 for (int pos = offset; pos + 1 < client->display->qlen; pos++) {
                     client->queue[(client->head + pos) % client->capacity] =
@@ -222,7 +224,7 @@ BrowserQueueSelectionRequest(
     event.xselectionrequest.selection = selection;
     event.xselectionrequest.target = target;
     event.xselectionrequest.property = property;
-    event.xselectionrequest.time = BrowserSelectionEventTime(time);
+    event.xselectionrequest.time = time;
     X11WasmSelectionOwner *record = BrowserFindSelectionOwner(selection);
     if (!record || !BrowserEnqueue(record->client, &event, 0, 0)) return 0;
     BrowserClient *recipient = record->client;
