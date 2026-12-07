@@ -381,7 +381,7 @@ test("X pointer events update browser pointer state metadata", async ({
   await waitForX11Runtime(page);
   const windowId = await createMappedWindow(page);
 
-  const metadata = await page.evaluate(({ windowId }) => {
+  const metadata = await page.evaluate(() => {
     const module =
       /** @type {Window & { Module?: { _X11WasmQueuePointerEvent?: Function, x11WasmBackend?: X11WasmBackendSnapshot } }} */ (
         window
@@ -400,6 +400,7 @@ test("X pointer events update browser pointer state metadata", async ({
     const read = () => ({
       backendCaptureWindow: backend.pointerCaptureWindow,
       backendPointerState: backend.pointerState,
+      grabWindow: backend.pointerGrabWindow,
       backendPointerWindow: backend.pointerWindow,
       rootCaptureWindow: root.getAttribute(
         "data-x11-wasm-pointer-capture-window",
@@ -410,6 +411,8 @@ test("X pointer events update browser pointer state metadata", async ({
       rootY: root.getAttribute("data-x11-wasm-pointer-y"),
     });
 
+    // The unselected child is under the pointer. Its press propagates to the
+    // root, which owns the automatic X grab while the browser captures the child.
     const pressResult = module._X11WasmQueuePointerEvent(
       buttonPress,
       rootWindow,
@@ -447,9 +450,9 @@ test("X pointer events update browser pointer state metadata", async ({
       motionResult,
       pressResult,
       releaseResult,
-      windowId,
+      rootWindow,
     };
-  }, { windowId });
+  });
 
   expect(metadata.pressResult).toBe(1);
   expect(metadata.motionResult).toBe(1);
@@ -457,6 +460,7 @@ test("X pointer events update browser pointer state metadata", async ({
   expect(metadata.afterPress).toEqual({
     backendCaptureWindow: windowId,
     backendPointerState: 256,
+    grabWindow: metadata.rootWindow,
     backendPointerWindow: windowId,
     rootCaptureWindow: String(windowId),
     rootPointerState: "256",
@@ -467,6 +471,7 @@ test("X pointer events update browser pointer state metadata", async ({
   expect(metadata.afterMotion).toEqual({
     backendCaptureWindow: windowId,
     backendPointerState: 256,
+    grabWindow: metadata.rootWindow,
     backendPointerWindow: windowId,
     rootCaptureWindow: String(windowId),
     rootPointerState: "256",
@@ -477,6 +482,7 @@ test("X pointer events update browser pointer state metadata", async ({
   expect(metadata.afterRelease).toEqual({
     backendCaptureWindow: 0,
     backendPointerState: 0,
+    grabWindow: 0,
     backendPointerWindow: windowId,
     rootCaptureWindow: "0",
     rootPointerState: "0",
@@ -1525,17 +1531,23 @@ test("X passive wildcard grabs support partial ungrab", async ({ page }) => {
 
     return {
       rootWindow,
+      // A removed combination falls back to the root's automatic grab.
+      // Release it before trying the passive grab that remains on the child.
       pointerGrab: grabButton(anyButton, shiftMask),
       pointerPartialUngrab: ungrabButton(button1, shiftMask),
       pointerUngrabbedPress: queueButton(buttonPress, button1, shiftMask, 320),
       afterPointerUngrabbedPress: readPointerGrab(),
-      pointerStillGrabbedPress: queueButton(buttonPress, button2, shiftMask, 321),
+      pointerUngrabbedRelease: queueButton(
+        buttonRelease, button1, shiftMask | button1Mask, 321,
+      ),
+      afterPointerUngrabbedRelease: readPointerGrab(),
+      pointerStillGrabbedPress: queueButton(buttonPress, button2, shiftMask, 322),
       afterPointerStillGrabbedPress: readPointerGrab(),
       pointerRelease: queueButton(
         buttonRelease,
         button2,
         shiftMask | button2Mask,
-        322,
+        323,
       ),
       pointerFinalUngrab: ungrabButton(anyButton, shiftMask),
       keyboardGrab: grabKey(anyKey, shiftMask),
@@ -1556,18 +1568,22 @@ test("X passive wildcard grabs support partial ungrab", async ({ page }) => {
         340,
       ),
       afterPointerModifierUngrabbedPress: readPointerGrab(),
+      pointerModifierUngrabbedRelease: queueButton(
+        buttonRelease, button1, shiftMask | button1Mask, 341,
+      ),
+      afterPointerModifierUngrabbedRelease: readPointerGrab(),
       pointerModifierStillGrabbedPress: queueButton(
         buttonPress,
         button1,
         controlMask,
-        341,
+        342,
       ),
       afterPointerModifierStillGrabbedPress: readPointerGrab(),
       pointerModifierRelease: queueButton(
         buttonRelease,
         button1,
         controlMask | button1Mask,
-        342,
+        343,
       ),
       pointerModifierFinalUngrab: ungrabButton(button1, anyModifier),
       keyboardModifierGrab: grabKey(keycodeA, anyModifier),
@@ -1601,6 +1617,7 @@ test("X passive wildcard grabs support partial ungrab", async ({ page }) => {
     pointerGrab: 0,
     pointerPartialUngrab: 0,
     pointerUngrabbedPress: 1,
+    pointerUngrabbedRelease: 1,
     pointerStillGrabbedPress: 1,
     pointerRelease: 1,
     pointerFinalUngrab: 0,
@@ -1614,6 +1631,7 @@ test("X passive wildcard grabs support partial ungrab", async ({ page }) => {
     pointerModifierGrab: 0,
     pointerModifierPartialUngrab: 0,
     pointerModifierUngrabbedPress: 1,
+    pointerModifierUngrabbedRelease: 1,
     pointerModifierStillGrabbedPress: 1,
     pointerModifierRelease: 1,
     pointerModifierFinalUngrab: 0,
@@ -1626,6 +1644,11 @@ test("X passive wildcard grabs support partial ungrab", async ({ page }) => {
     keyboardModifierFinalUngrab: 0,
     rootWindow: metadata.rootWindow,
     afterPointerUngrabbedPress: {
+      active: "1",
+      rootWindow: String(metadata.rootWindow),
+      window: metadata.rootWindow,
+    },
+    afterPointerUngrabbedRelease: {
       active: "0",
       rootWindow: null,
       window: 0,
@@ -1646,6 +1669,11 @@ test("X passive wildcard grabs support partial ungrab", async ({ page }) => {
       window: metadata.rootWindow,
     },
     afterPointerModifierUngrabbedPress: {
+      active: "1",
+      rootWindow: String(metadata.rootWindow),
+      window: metadata.rootWindow,
+    },
+    afterPointerModifierUngrabbedRelease: {
       active: "0",
       rootWindow: null,
       window: 0,

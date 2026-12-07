@@ -44,7 +44,6 @@ BrowserUpdatePointerStateForSuppressedEvent(
     unsigned int time,
     int resetScreenSaver)
 {
-    Window target;
     int rootX = x;
     int rootY = y;
 
@@ -53,12 +52,10 @@ BrowserUpdatePointerStateForSuppressedEvent(
 	BrowserResetScreenSaverForInput();
     }
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
-    x = rootX;
-    y = rootY;
     BrowserQueueImplicitPointerCrossingEvents(type, state, rootX, rootY,
 	    time);
-    target = BrowserResolvePointerEventWindow((Window)window, &x, &y);
-    BrowserUpdatePointerState(target, rootX, rootY, state);
+    BrowserUpdatePointerState(BrowserHitTestRoot(rootX, rootY, NULL, NULL),
+            rootX, rootY, state);
 }
 
 static int
@@ -115,8 +112,9 @@ BrowserQueuePointerEventFieldsWithState(
             y = rootY;
         }
     }
-    target = BrowserResolvePointerEventWindow((Window)window, &x, &y);
-    BrowserUpdatePointerState(target, rootX, rootY, pointerState);
+    Window hit = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
+    target = BrowserResolvePointerEventWindow(hit, &x, &y);
+    BrowserUpdatePointerState(hit, rootX, rootY, pointerState);
 
     BrowserSetCommonEventFields(&event, type, target, (Time)time);
     if (type == MotionNotify) {
@@ -164,7 +162,7 @@ BrowserQueuePointerEventFieldsWithState(
     }
     event.xany.window = deliveryTarget;
     if (type == ButtonPress) {
-	x11wasm_browserDisplay.pointerCaptureWindow = deliveryTarget;
+	x11wasm_browserDisplay.pointerCaptureWindow = hit;
 	BrowserSyncPointerState();
     }
     {
@@ -369,8 +367,9 @@ X11WasmQueueWheelEvent(
     BrowserClampPointerToGrabConfine(&rootX, &rootY);
     x = rootX;
     y = rootY;
-    target = BrowserResolvePointerEventWindow((Window)window, &x, &y);
-    BrowserUpdatePointerState(target, rootX, rootY, state);
+    Window hit = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
+    target = BrowserResolvePointerEventWindow(hit, &x, &y);
+    BrowserUpdatePointerState(hit, rootX, rootY, state);
 
     BrowserSetCommonEventFields(&event, X11_WASM_BROWSER_WHEEL_EVENT, target,
 	    (Time)time);

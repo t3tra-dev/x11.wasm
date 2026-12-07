@@ -384,7 +384,7 @@ void BrowserRecordPointerMotion(
     int rootY,
     Time time);
 Window BrowserResolvePointerEventWindow(
-    Window window,
+    Window hit,
     int *xPtr,
     int *yPtr);
 void BrowserRevertInputFocusForUnviewableWindow(

@@ -84,24 +84,21 @@ BrowserTranslateWindowCoordinates(
 
 Window
 BrowserResolvePointerEventWindow(
-    Window window,
+    Window hit,
     int *xPtr,
     int *yPtr)
 {
     int rootX = (xPtr != NULL) ? *xPtr : 0;
     int rootY = (yPtr != NULL) ? *yPtr : 0;
     Window target;
-    Window rawTarget;
     Window grabWindow;
     int hasGrab;
 
-    (void)window;
     BrowserInitDisplay();
-    rawTarget = BrowserHitTestRoot(rootX, rootY, NULL, NULL);
     grabWindow = x11wasm_browserDisplay.pointerGrabWindow;
     hasGrab = BrowserWindowCanReceiveEvents(grabWindow);
 
-    target = rawTarget;
+    target = hit;
     if (hasGrab && !x11wasm_browserDisplay.pointerGrabOwnerEvents) {
 	target = grabWindow;
     } else if (!hasGrab
