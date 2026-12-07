@@ -17,6 +17,8 @@ XGrabPointer(
     X11WasmResource *confinePtr = NULL;
     Window resolvedGrabWindow;
 
+    /* Xlib sends this argument in a CARD16 request field. */
+    eventMask = (uint16_t)eventMask;
     if (display == NULL) {
 	display = X11WasmGetDisplay(NULL);
     }
