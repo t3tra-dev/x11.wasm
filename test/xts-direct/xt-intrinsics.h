@@ -1,9 +1,10 @@
 #ifndef X11_WASM_XTS_INTRINSICS_H
 #define X11_WASM_XTS_INTRINSICS_H
 
-/* Keep the upstream declarations for the AVS widgets, helpers and assertions.
- * Tests run in separate browser instances. The mc wrapper's parent only waits
- * for its isolated child, whose TET results are reported by our normal runner. */
+/* Each purpose starts in a fresh browser instance. Within a purpose the AVS
+ * child bodies run sequentially in one Wasm address space. The original
+ * parents inspect exit status, counted AVS events and captured files. Tests
+ * that need private parent state must preserve the values they observe. */
 #include <XtTest.h>
 #include "avs-child.h"
 

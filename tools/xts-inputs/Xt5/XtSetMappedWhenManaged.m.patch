@@ -1,0 +1,37 @@
+--- a/XtSetMappedWhenManaged.m
++++ b/XtSetMappedWhenManaged.m
+@@ -143,6 +143,9 @@
+ 	XtUnmapWidget(labelw_msg);
+ 	tet_infoline("TEST: Set mapped_when_managed to True");
+ 	XtSetMappedWhenManaged(labelw_msg, True);
++	/* Snapshot the parent widget before the AVS child dispatches events. */
++	args[0].name = XtNmappedWhenManaged;
++	XtVaGetValues(labelw_msg, XtNmappedWhenManaged, &value, (char *)NULL);
+ 	FORK(pid2);
+ 	tet_infoline("TEST: MapNotify event was generated for widget");
+ 	analyse_events(click_quit);
+@@ -151,8 +154,6 @@
+ 	status = avs_get_event(1);
+ 	check_dec(1, status, "MapNotify event count");
+ 	tet_infoline("TEST: Resource value XtNmappedWhenManaged is True.");
+-	args[0].name = XtNmappedWhenManaged;
+-	XtVaGetValues(labelw_msg, XtNmappedWhenManaged, &value, (char *)NULL);
+ 	check_dec(True, value, "XtNmappedWhenManaged");
+ 	tet_result(TET_PASS);
+ >>ASSERTION Good A
+@@ -179,6 +180,8 @@
+ 	XSelectInput(display, window, (unsigned long)StructureNotifyMask);
+ 	tet_infoline("TEST Set mapped_when_managed to False");
+ 	XtSetMappedWhenManaged(labelw_msg, False);
++	/* Snapshot the parent widget before the AVS child dispatches events. */
++	XtVaGetValues(labelw_msg, XtNmappedWhenManaged, &value, (char *)NULL);
+ 	FORK(pid2);
+ 	tet_infoline("TEST: UnmapNotify event was generated for widget");
+ 	analyse_events2(click_quit);
+@@ -187,6 +190,5 @@
+ 	status = avs_get_event(1);
+ 	check_dec(1, status, "UnmapNotify event count");
+ 	tet_infoline("TEST: Resource value XtNmappedWhenManaged is False.");
+-	XtVaGetValues(labelw_msg, XtNmappedWhenManaged, &value, (char *)NULL);
+ 	check_dec(False, value, "XtNmappedWhenManaged");
+ 	tet_result(TET_PASS);
