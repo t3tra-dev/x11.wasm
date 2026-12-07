@@ -1,0 +1,11 @@
+--- XtMakeGeometryRequest.m
++++ XtMakeGeometryRequest.m
+@@ -197,7 +197,7 @@
+ shall issue an invalidParent error.
+ >>CODE
+ Widget labelw_good, labelw_good2;
+-XtWidgetGeometry request;
++XtWidgetGeometry request = { .request_mode = CWWidth | CWHeight, .width = 10, .height = 10 };
+ XtWidgetGeometry reply_return;
+ XtWidgetGeometry intended, geom;
+ XtGeometryResult result;

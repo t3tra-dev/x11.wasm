@@ -1,0 +1,136 @@
+--- XtMakeResizeRequest.m
++++ XtMakeResizeRequest.m
+@@ -73,7 +73,7 @@
+ Widget labelw, rowcolw, click_quit;
+ 
+ Widget cooperative_widget5;
+-XtWidgetGeometry intended5, geom5;
++XtWidgetGeometry geom5;
+ 
+ /*destroy callback for test 5*/
+ void XtCBP(w, client_data, call_data)
+@@ -123,7 +123,7 @@
+ respectively and return XtGeometryYes.
+ >>CODE
+ Widget cooperative_composite, cooperative_widget;
+-XtWidgetGeometry intended, geom;
++XtWidgetGeometry geom;
+ XtGeometryResult result;
+ Dimension width, height;
+ Dimension width_return, height_return;
+@@ -142,8 +142,7 @@
+ 	tet_infoline("PREP: Create windows for widgets and map them");
+ 	XtRealizeWidget(topLevel);
+ 	tet_infoline("PREP: Query geometry of cooperative widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, &intended, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("PREP: Change geometry of cooperative widget");
+ 	width = geom.width + 10;
+ 	height = geom.height + 10;
+@@ -154,8 +153,7 @@
+ 	check_dec(width, width_return, "width");
+ 	check_dec(height, height_return, "height");
+ 	tet_infoline("PREP: Request geometry of cooperative_widget widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, NULL, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("TEST: Cooperative_widget widget is resized");
+ 	check_dec(width, geom.width, "width");
+ 	check_dec(height, geom.height, "height");
+@@ -174,7 +172,7 @@
+ respectively and return XtGeometryYes.
+ >>CODE
+ Widget cooperative_composite, cooperative_widget;
+-XtWidgetGeometry intended, geom;
++XtWidgetGeometry geom;
+ XtGeometryResult result;
+ Dimension width, height;
+ Dimension width_return, height_return;
+@@ -191,8 +189,7 @@
+ 						cooperative_composite,
+ 						(ArgList) 0, 0);
+ 	tet_infoline("PREP: Query geometry of cooperative widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, &intended, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("PREP: Change geometry of cooperative widget");
+ 	width = geom.width + 10;
+ 	height = geom.height + 10;
+@@ -203,8 +200,7 @@
+ 	check_dec(width, width_return, "width");
+ 	check_dec(height, height_return, "height");
+ 	tet_infoline("PREP: Request geometry of cooperative_widget widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, NULL, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("TEST: Cooperative_widget widget is resized");
+ 	check_dec(width, geom.width, "width");
+ 	check_dec(height, geom.height, "height");
+@@ -220,7 +216,7 @@
+ Widget cooperative_composite, cooperative_widget, cooperative_widget2;
+ XtWidgetGeometry intended, geom;
+ XtGeometryResult result;
+-Dimension width, height;
++Dimension width = 10, height = 10;
+ Dimension width_return, height_return;
+ Widget labelw_good, labelw_good2;
+ pid_t pid2;
+@@ -323,8 +319,7 @@
+ 	tet_infoline("PREP: Create windows for widgets and map them");
+ 	XtRealizeWidget(topLevel);
+ 	tet_infoline("PREP: Query geometry of cooperative widget");
+-	intended5.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget5, &intended5, &geom5);
++	XtVaGetValues(cooperative_widget5, XtNwidth, &geom5.width, XtNheight, &geom5.height, NULL);
+ 	tet_infoline("PREP: Add destroy callback procedure to cooperative widget");
+ 	XtAddCallback(cooperative_widget5,
+ 			XtNdestroyCallback,
+@@ -356,7 +351,7 @@
+ shall return XtGeometryYes.
+ >>CODE
+ Widget cooperative_composite, cooperative_widget;
+-XtWidgetGeometry intended, geom;
++XtWidgetGeometry geom;
+ XtGeometryResult result;
+ Dimension width, height;
+ Dimension width_return, height_return;
+@@ -375,8 +370,7 @@
+ 	tet_infoline("PREP: Create windows for widgets and map them");
+ 	XtRealizeWidget(topLevel);
+ 	tet_infoline("PREP: Query geometry of cooperative widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, &intended, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("PREP: Do not change width and height of cooperative widget");
+ 	width = geom.width;
+ 	height = geom.height;
+@@ -387,8 +381,7 @@
+ 	check_dec(width, width_return, "width");
+ 	check_dec(height, height_return, "height");
+ 	tet_infoline("PREP: Request geometry of cooperative_widget widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, NULL, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("TEST: Cooperative_widget widget is resized");
+ 	check_dec(width, geom.width, "width");
+ 	check_dec(height, geom.height, "height");
+@@ -549,7 +542,7 @@
+ procedure returns.
+ >>CODE
+ Widget cooperative_composite, cooperative_widget;
+-XtWidgetGeometry intended, geom;
++XtWidgetGeometry geom;
+ XtGeometryResult result;
+ Dimension width, height;
+ Dimension width_return, height_return;
+@@ -568,8 +561,7 @@
+ 	tet_infoline("PREP: Create windows for widgets and map them");
+ 	XtRealizeWidget(topLevel);
+ 	tet_infoline("PREP: Query geometry of cooperative widget");
+-	intended.request_mode = CWWidth|CWHeight;
+-	XtQueryGeometry(cooperative_widget, &intended, &geom);
++	XtVaGetValues(cooperative_widget, XtNwidth, &geom.width, XtNheight, &geom.height, NULL);
+ 	tet_infoline("PREP: Change width and height of cooperative widget");
+ 	width = geom.width+10;
+ 	height = geom.height+10;
