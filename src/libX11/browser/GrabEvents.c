@@ -209,17 +209,16 @@ BrowserFindPassiveKeyGrab(
     return best;
 }
 
+static const unsigned int pointerGrabMask = ButtonPressMask | ButtonReleaseMask
+    | EnterWindowMask | LeaveWindowMask | PointerMotionMask | PointerMotionHintMask
+    | Button1MotionMask | Button2MotionMask | Button3MotionMask | Button4MotionMask
+    | Button5MotionMask | ButtonMotionMask | KeymapStateMask;
+
 int
 BrowserPointerGrabEventMaskIsValid(
     unsigned int eventMask)
 {
-    const unsigned int allowedMask = ButtonPressMask | ButtonReleaseMask
-	    | EnterWindowMask | LeaveWindowMask | PointerMotionMask
-	    | PointerMotionHintMask | Button1MotionMask | Button2MotionMask
-	    | Button3MotionMask | Button4MotionMask | Button5MotionMask
-	    | ButtonMotionMask | KeymapStateMask;
-
-    return (eventMask & ~allowedMask) == 0;
+    return (eventMask & ~pointerGrabMask) == 0;
 }
 
 int
@@ -468,6 +467,43 @@ BrowserEnterPointerGrab(Window grab, Window confine, Time time)
     BrowserQueueGrabCrossing(source, grab, time, NotifyGrab);
 }
 
+static void
+ActivateButtonGrab(const X11WasmPassiveButtonGrab *grabPtr, Time time)
+{
+    BrowserEnterPointerGrab(grabPtr->window, grabPtr->confineTo, time);
+    x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
+    x11wasm_browserDisplay.pointerGrabWindow = grabPtr->window;
+    x11wasm_browserDisplay.pointerGrabOwnerEvents = grabPtr->ownerEvents;
+    x11wasm_browserDisplay.pointerGrabEventMask = grabPtr->eventMask;
+    BrowserSetPointerGrabCursor(grabPtr->cursor);
+    x11wasm_browserDisplay.pointerGrabPointerMode = grabPtr->pointerMode;
+    x11wasm_browserDisplay.pointerGrabKeyboardMode = grabPtr->keyboardMode;
+    x11wasm_browserDisplay.pointerGrabTime = BrowserRequestEffectiveTime(time);
+    x11wasm_browserDisplay.pointerGrabPassive = 1;
+    BrowserSyncPointerGrabCursor();
+    BrowserSyncPointerGrabState();
+}
+
+void
+BrowserActivateAutomaticPointerGrab(Window window, Time time)
+{
+    X11WasmResource *resource = BrowserWindowResource(window);
+    /* ButtonPress selection on a window is exclusive to one client. */
+    for (BrowserSubscription *s = resource->subscriptions; s; s = s->next) {
+        if (!(s->mask & ButtonPressMask)) continue;
+        X11WasmPassiveButtonGrab grab = {
+            .client = s->client->display,
+            .window = window,
+            .ownerEvents = (s->mask & OwnerGrabButtonMask) != 0,
+            .eventMask = s->mask & pointerGrabMask,
+            .pointerMode = GrabModeAsync,
+            .keyboardMode = GrabModeAsync
+        };
+        ActivateButtonGrab(&grab, time);
+        break;
+    }
+}
+
 int
 BrowserActivatePassiveButtonGrab(
     Window eventWindow,
@@ -493,18 +529,7 @@ BrowserActivatePassiveButtonGrab(
 		|| !BrowserVisibilityVisibleRect(confine, &bounds, False)) return 0;
     }
     x11wasm_browserDisplay.pointerState = state | BrowserPointerButtonMask(button);
-    BrowserEnterPointerGrab(grabPtr->window, grabPtr->confineTo, time);
-    x11wasm_browserDisplay.pointerGrabClient = grabPtr->client;
-    x11wasm_browserDisplay.pointerGrabWindow = grabPtr->window;
-    x11wasm_browserDisplay.pointerGrabOwnerEvents = grabPtr->ownerEvents;
-    x11wasm_browserDisplay.pointerGrabEventMask = grabPtr->eventMask;
-    BrowserSetPointerGrabCursor(grabPtr->cursor);
-    x11wasm_browserDisplay.pointerGrabPointerMode = grabPtr->pointerMode;
-    x11wasm_browserDisplay.pointerGrabKeyboardMode = grabPtr->keyboardMode;
-    x11wasm_browserDisplay.pointerGrabTime = BrowserRequestEffectiveTime(time);
-    x11wasm_browserDisplay.pointerGrabPassive = 1;
-    BrowserSyncPointerGrabCursor();
-    BrowserSyncPointerGrabState();
+    ActivateButtonGrab(grabPtr, time);
     return 1;
 }
 

@@ -76,7 +76,6 @@ BrowserQueuePointerEventFieldsWithState(
     XEvent event;
     Window target;
     Window deliveryTarget;
-    Window captureTarget;
     int rootX = x;
     int rootY = y;
     int queued;
@@ -117,7 +116,6 @@ BrowserQueuePointerEventFieldsWithState(
         }
     }
     target = BrowserResolvePointerEventWindow((Window)window, &x, &y);
-    captureTarget = target;
     BrowserUpdatePointerState(target, rootX, rootY, pointerState);
 
     BrowserSetCommonEventFields(&event, type, target, (Time)time);
@@ -166,7 +164,7 @@ BrowserQueuePointerEventFieldsWithState(
     }
     event.xany.window = deliveryTarget;
     if (type == ButtonPress) {
-	x11wasm_browserDisplay.pointerCaptureWindow = captureTarget;
+	x11wasm_browserDisplay.pointerCaptureWindow = deliveryTarget;
 	BrowserSyncPointerState();
     }
     {
@@ -191,6 +189,9 @@ BrowserQueuePointerEventFieldsWithState(
             ? BrowserEnqueue(BrowserClientForDisplay(x11wasm_browserDisplay.pointerGrabClient),
                     &event, 0, 0)
             : BrowserQueueEvent(&event);
+    if (type == ButtonPress && queued && !hasPointerGrab) {
+        BrowserActivateAutomaticPointerGrab(deliveryTarget, event.xbutton.time);
+    }
     if (type == ButtonRelease) {
 	BrowserReleasePassivePointerGrabIfIdle(pointerState);
     }

@@ -344,6 +344,7 @@ void BrowserClampPointerToGrabConfine(
     int *rootYPtr);
 void BrowserSetPointerGrabCursor(
     Cursor cursor);
+void BrowserActivateAutomaticPointerGrab(Window window, Time time);
 int BrowserActivatePassiveButtonGrab(
     Window eventWindow,
     unsigned int button,
