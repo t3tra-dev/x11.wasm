@@ -279,6 +279,8 @@ def main():
          tet / "dtet2lib/rescode.c", "-o", verdicts], env=env)
     common.append(verdicts)
     helpers = {"badgc.c", "checkevent.c", "lookupname.c", "notmember.c"}
+    if args.xt_suite:
+        helpers.update((HARNESS / "intrinsics.sources").read_text().split())
     for manifest in manifests:
         extra = manifest.with_suffix(".sources")
         if extra.exists():
@@ -366,8 +368,7 @@ def main():
         source = upstream / group / test / (test + ".m")
         if not source.is_file():
             source = upstream / group / (test + ".m")
-        if name in {"XI/UngrabDeviceButton", "Xlib7/XcmsVisualOfCCC",
-                    "Xlib14/XUnsetICFocus", "Xlib15/XGetClassHint"}:
+        if (ROOT / "tools/xts-inputs" / (source.name + ".patch")).is_file():
             source = corrected_input(source, directory)
         generated = directory / (test + ".c")
         selected = entry["purposes"]
@@ -408,11 +409,12 @@ def main():
                 image = upstream / group / test / image_name
                 if image.is_file():
                     assets.extend(["--embed-file", f"{image}@/xts/{test}/{image.name}"])
-        if test == "XSetFontPath" or re.search(r"=\s*(?:font(?:focus)?|locale)startup\s*;|\b(?:tp)?fontstartup\s*\(", program):
+        if test in ("XtCvtStringToFontSet", "XSetFontPath") or re.search(r"=\s*(?:font(?:focus)?|locale)startup\s*;|\b(?:tp)?fontstartup\s*\(", program):
             if not fonts:
                 raise ValueError(f"{name}: missing XTS BDF fonts")
+            font_mount = "/browser/fonts" if group.startswith("Xt") else "/xts/fonts"
             for asset in [font_dir, *fonts]:
-                assets.extend(["--embed-file", f"{asset}@/xts/fonts/{asset.name}"])
+                assets.extend(["--embed-file", f"{asset}@{font_mount}/{asset.name}"])
         # The X/Open keysym tests split their assertions across additional C files.
         test_dir = upstream / group / test
         companions = sorted(test_dir.glob("Test*.c")) if group == "Xopen" else []
@@ -449,7 +451,8 @@ def main():
             # All Xlib symbols come from the direct archive. X.Org platform headers
             # provide Xos/Xfuncs for Xt and its Athena test fixtures.
             private_flags.extend(["-I", xt_sdk / "include", "-I", args.protocol_include.resolve()])
-            support.extend([HARNESS / "shape-avs/environment.c", out / "xts-intrinsics.a", xt_archive])
+            support.extend([HARNESS / "shape-avs/environment.c", HARNESS / "intrinsics-fixtures.c",
+                            out / "xts-intrinsics.a", xt_archive])
         if group == "SHAPE":
             support.extend(shape_helpers)
         if group == "Xproto" and program_name.endswith("_r5"):
