@@ -40,6 +40,10 @@ typedef struct BrowserClient {
     BrowserSavedWindow *saveSet;
     struct BrowserXlibExtension *extensions;
     X11WasmQueuedEvent *queue;
+    struct BrowserConnectionWatch *connectionWatches;
+    struct BrowserInternalConnection *internalConnections;
+    int pollFd;
+    void (*closePollFd)(int);
     uint64_t lastQueueSerial;
     int head;
     int capacity;
@@ -61,6 +65,7 @@ extern XErrorHandler x11wasm_errorHandler;
 extern XIOErrorHandler x11wasm_ioErrorHandler;
 /* Displays, clients and resource lifetime. */
 BrowserClient *BrowserClientForDisplay(Display *display);
+void BrowserFreeConnectionWatches(BrowserClient *client);
 X11WasmResource *BrowserFindServerResource(XID id);
 Bool BrowserFlushPixmapById(Pixmap id);
 void BrowserFlushPixmapRequests(Display *display);

@@ -1,6 +1,63 @@
 #include "extensions/XiInt.h"
 #include "callbacks.h"
 #include <X11/extensions/XTest.h>
+#include <poll.h>
+
+static void WatchAuxiliaryFd(Display *display, XPointer data, int fd, Bool opening,
+        XPointer *watchData)
+{
+    (void)display;
+    if (opening) {
+        *(int *)data += fd;
+        *watchData = data;
+    } else if (*watchData == data) {
+        *(int *)data -= fd;
+    }
+}
+
+static void ReadAuxiliaryFd(Display *display, int fd, XPointer data)
+{
+    (void)display;
+    *(int *)data += fd;
+}
+
+EMSCRIPTEN_KEEPALIVE int X11WasmTestDisplayDescriptors(void)
+{
+    Display *first = XOpenDisplay(NULL), *second = XOpenDisplay(NULL);
+    if (!first || !second) return __LINE__;
+    struct pollfd fds[2] = {{X11WasmPollableConnectionNumber(first), POLLIN, 0},
+            {X11WasmPollableConnectionNumber(second), POLLIN, 0}};
+    if (fds[0].fd < 0 || fds[1].fd < 0 || fds[0].fd == fds[1].fd) return __LINE__;
+    XSync(first, True);
+    XSync(second, True);
+    XEvent event = {.type = ClientMessage};
+    XPutBackEvent(second, &event);
+    if (poll(fds, 2, 0) != 1 || fds[0].revents != 0 || !(fds[1].revents & POLLIN)) return __LINE__;
+    XNextEvent(second, &event);
+    if (poll(fds, 2, 0) != 0) return __LINE__;
+
+    int firstWatch = 0, secondWatch = 0, reads = 0;
+    if (!XAddConnectionWatch(first, WatchAuxiliaryFd, (XPointer)&firstWatch) ||
+            !_XRegisterInternalConnection(first, 7, ReadAuxiliaryFd, (XPointer)&reads) ||
+            !XAddConnectionWatch(first, WatchAuxiliaryFd, (XPointer)&secondWatch) ||
+            !_XRegisterInternalConnection(first, 9, ReadAuxiliaryFd, (XPointer)&reads)) return __LINE__;
+    if (firstWatch != 16 || secondWatch != 16) return __LINE__;
+    int count = -1, *aux = NULL;
+    if (!XInternalConnectionNumbers(first, &aux, &count) || count != 2 ||
+            aux[0] != 7 || aux[1] != 9) return __LINE__;
+    XFree(aux);
+    XProcessInternalConnection(second, 7);
+    XProcessInternalConnection(first, 9);
+    if (reads != 9) return __LINE__;
+    XRemoveConnectionWatch(first, WatchAuxiliaryFd, (XPointer)&firstWatch);
+    _XUnregisterInternalConnection(first, 7);
+    if (firstWatch != 16 || secondWatch != 9) return __LINE__;
+    XCloseDisplay(first);
+    if (firstWatch != 16 || secondWatch != 0 || poll(fds, 2, 0) != 1 ||
+            !(fds[0].revents & POLLNVAL)) return __LINE__;
+    XCloseDisplay(second);
+    return 0;
+}
 
 static int browserTestAfterFunctionCount;
 

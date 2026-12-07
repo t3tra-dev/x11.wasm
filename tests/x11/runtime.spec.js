@@ -1449,6 +1449,13 @@ test("keyboard replay preserves the source event and SyncBoth keeps device order
   expect(result).toBe(0);
 });
 
+test("direct display descriptors report per-client readiness and auxiliary connections", async ({ page }) => {
+  await waitForX11Runtime(page);
+  const failedLine = await page.evaluate(() =>
+    /** @type {any} */ (window).Module._X11WasmTestDisplayDescriptors());
+  expect(failedLine, "failing C assertion line").toBe(0);
+});
+
 test("Xlib connections share resources and isolate events and ownership", async ({ page }) => {
   await waitForX11Runtime(page);
   const line = await page.evaluate(() => {

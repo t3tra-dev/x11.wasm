@@ -85,7 +85,11 @@ typedef int Status;
 #define QueuedAfterReading 1
 #define QueuedAfterFlush 2
 
+#ifdef X11_WASM_POLLABLE_DISPLAY
+#define ConnectionNumber(dpy) X11WasmPollableConnectionNumber(dpy)
+#else
 #define ConnectionNumber(dpy) 	(((_XPrivDisplay)(dpy))->fd)
+#endif
 #define RootWindow(dpy, scr) 	(ScreenOfDisplay(dpy,scr)->root)
 #define DefaultScreen(dpy) 	(((_XPrivDisplay)(dpy))->default_screen)
 #define DefaultRootWindow(dpy) 	(ScreenOfDisplay(dpy,DefaultScreen(dpy))->root)

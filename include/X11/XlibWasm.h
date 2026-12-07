@@ -97,6 +97,11 @@ extern KeySym XkbKeycodeToKeysym(Display *d,
 extern KeySym XStringToKeysym(_Xconst char *c);
 extern Window XRootWindow(Display *d, int i);
 extern int XConnectionNumber(Display *d);
+extern int X11WasmPollableConnectionNumber(Display *d);
+extern Status XInternalConnectionNumbers(Display *d, int **fds, int *count);
+extern void XProcessInternalConnection(Display *d, int fd);
+extern Status XAddConnectionWatch(Display *d, XConnectionWatchProc callback, XPointer data);
+extern void XRemoveConnectionWatch(Display *d, XConnectionWatchProc callback, XPointer data);
 extern int XDefaultScreen(Display *d);
 extern Window XDefaultRootWindow(Display *d);
 extern Visual *XDefaultVisual(Display *d, int i);

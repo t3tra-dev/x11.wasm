@@ -48,6 +48,10 @@
 #include "browser/Properties.h"
 #include "browser/Bridge.h"
 
+typedef void (*_XInternalConnectionProc)(Display *, int, XPointer);
+Status _XRegisterInternalConnection(Display *, int, _XInternalConnectionProc, XPointer);
+void _XUnregisterInternalConnection(Display *, int);
+
 /* Shared scalar validation and string helpers. */
 int BrowserBadMatchOrError(
     Display **displayPtr,

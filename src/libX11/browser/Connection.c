@@ -408,6 +408,11 @@ BrowserCloseConnection(BrowserClient *client)
         if (r->display == display) r->display = x11wasm_primaryClient.display;
     }
     if (display->cms.release) display->cms.release(display, None);
+    if (client->closePollFd) {
+        client->closePollFd(client->pollFd);
+        client->closePollFd = NULL;
+    }
+    BrowserFreeConnectionWatches(client);
     BrowserClearClientQueue(client);
     if (client->queue) ckfree(client->queue);
     X11WasmJsNotifyEvent(client->id, 0);
