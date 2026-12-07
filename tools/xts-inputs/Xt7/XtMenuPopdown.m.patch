@@ -1,0 +1,11 @@
+--- XtMenuPopdown.m
++++ XtMenuPopdown.m
+@@ -133,7 +133,7 @@
+ 	check_dec(1, status, "events received by popup3 count");
+ 	tet_infoline("PREP: Send ButtonPress event over wire for translation");
+ 	if (test_for == 1)
+-		send_event((Widget)menuw, KeyPress, KeyPressMask, TRUE);
++		send_event((Widget)menuw, ButtonPress, ButtonPressMask, TRUE);
+ 	else
+ 		send_event((Widget)menuw3, ButtonPress, ButtonPressMask, TRUE);
+ 	avs_set_event(1,0);
