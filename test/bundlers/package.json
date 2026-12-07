@@ -1,0 +1,9 @@
+{
+  "name": "x11-wasm-bundler-tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "vite": "8.4.1",
+    "webpack": "5.113.0"
+  }
+}
