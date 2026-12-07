@@ -3,7 +3,7 @@ rule build_xt
   command = EM_CACHE=$$(pwd)/$x11wasm_emcache python3 tools/build_xt.py $xt_mode
   description = cross-build libXt for $out
 
-build build/xt-sdk-inputs: phony tools/build_xt.py tools/build_protocol_client.py src/xt-client/single-thread-wait.patch src/xt-client/session-shell.patch src/xt-client/next-event-wake.patch src/xt-client/signal-wait.c
+build build/xt-sdk-inputs: phony tools/build_xt.py tools/build_protocol_client.py src/xt-client/single-thread-wait.patch src/xt-client/session-shell.patch src/xt-client/next-event-wake.patch src/xt-client/realloc-zero.patch src/xt-client/signal-wait.c
 build build/xt-client/lib/libXt.a: build_xt build/xt-sdk-inputs | build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a
 build build/xt-direct-client/lib/libXt.a: build_xt build/xt-sdk-inputs src/protocol-client/poll.c include/X11/XlibWasm.h | build/protocol-client/lib/libX11.a build/protocol-client/lib/libxcb.a $x11wasm_xlib_common_deps
   xt_mode = --direct

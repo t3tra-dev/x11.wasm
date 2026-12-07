@@ -43,6 +43,11 @@ def main():
             elif source.parent.name == "libXtTest" and source.name == "avs_func.c":
                 # mem_limit observes allocation failures without touching the memory.
                 extra.extend(["-fno-builtin-malloc", "-fno-builtin-free"])
+            elif source.name == "AvsWid.c":
+                corrected = work / source.name
+                subprocess.run(["patch", "-s", "-F", "0", "-o", corrected, source,
+                                ROOT / "tools/xts-inputs/AvsWid.c.patch"], check=True)
+                source = corrected
             elif source.name == "StrToCurs.c":
                 # Prototypes omitted by the historical K&R converter.
                 extra = ["-include", "stdlib.h", "-include", "X11/Xlib.h",
