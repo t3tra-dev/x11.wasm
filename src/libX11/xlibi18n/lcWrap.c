@@ -1,4 +1,5 @@
 #include "XlibInt.h"
+#include <strings.h>
 
 char *
 XSetLocaleModifiers(
@@ -165,5 +166,15 @@ XDefaultString(void)
 Bool
 XSupportsLocale(void)
 {
-    return True;
+    /* Emscripten libc accepts arbitrary locale names. The browser text
+     * converters implement the C locale and UTF-8 multibyte encodings. */
+    const char *name = setlocale(LC_CTYPE, NULL);
+    if (!name) return False;
+    if (!strcmp(name, "C") || !strcmp(name, "POSIX")) return True;
+    const char *codeset = strchr(name, '.');
+    if (!codeset) return False;
+    ++codeset;
+    size_t n = strcspn(codeset, "@");
+    return (n == 5 && !strncasecmp(codeset, "UTF-8", n))
+        || (n == 4 && !strncasecmp(codeset, "UTF8", n));
 }
