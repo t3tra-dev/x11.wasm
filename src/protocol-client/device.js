@@ -17,7 +17,9 @@ addToLibrary({
           // The Emscripten poll implementation waits on FS nodes. A
           // notification retries readiness for each selected descriptor.
           stream.wire = server['openX11Connection'](() => {
-            stream.node.notifyListeners({{{ cDefs.POLLIN }}} | {{{ cDefs.POLLHUP }}});
+            const flags = (stream.wire.pending ? {{{ cDefs.POLLIN }}} : 0) |
+              (stream.wire.closed ? {{{ cDefs.POLLHUP }}} : 0);
+            if (flags) stream.node.notifyListeners(flags);
           });
         },
         close(stream) {
@@ -65,4 +67,8 @@ addToLibrary({
       throw error;
     }
   },
+  // Older static client archives call this directly for a single display.
+  X11WasmWaitReadable__deps: ['$FS'],
+  X11WasmWaitReadable__async: true,
+  X11WasmWaitReadable: (fd) => Asyncify.handleAsync(() => FS.getStream(fd).wire.waitReadable()),
 });
