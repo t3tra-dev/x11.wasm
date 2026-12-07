@@ -25,7 +25,7 @@ const cases = {
   shape: {
     entry: 'import {createX11Server} from "x11.wasm/core"; import {shape} from "x11.wasm/extensions/shape";',
     // Both servers exist before any queries run, so leaked registration is observable.
-    servers: ['createX11Server({root: "#one", extensions: [shape]})', 'createX11Server({root: "#two"})'],
+    servers: ['createX11Server({root: "#one", extensions: enable ? [shape] : []})', 'createX11Server({root: "#two"})'],
     binaries: ["x11-core.wasm", "shape.wasm"], expected: [shaped, empty],
   },
   default: {
@@ -67,10 +67,11 @@ async function hash(dir, file) {
   return createHash("sha256").update(await readFile(join(dir, file))).digest("hex");
 }
 
-async function checkBuild(browser, outDir, expectedFiles, expectedResults) {
+async function checkBuild(browser, outDir, fixture, expectedFiles) {
   const files = await wasmFiles(outDir);
   const digests = await Promise.all(files.map(file => hash(outDir, file)));
-  assert.deepEqual(digests.sort(), expectedFiles, "Emitted Wasm differs from the selected package binaries");
+  const emitted = Object.values(expectedFiles).sort();
+  assert.deepEqual(digests.sort(), emitted, "Emitted Wasm differs from the selected package binaries");
   const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
   const server = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, "http://localhost");
@@ -83,18 +84,29 @@ async function checkBuild(browser, outDir, expectedFiles, expectedResults) {
     }
   });
   await new Promise((done, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", done); });
-  const page = await browser.newPage();
   try {
-    const received = new Set();
-    page.on("response", response => {
-      const path = new URL(response.url()).pathname.slice(1);
-      if (response.ok() && path.endsWith(".wasm")) received.add(path);
-    });
-    await page.goto("http://127.0.0.1:" + server.address().port);
-    assert.deepEqual(await page.evaluate(probeServers), expectedResults);
-    assert.deepEqual([...received].sort(), files.sort(), "Browser did not fetch exactly the emitted Wasm assets");
+    const scenarios = [{ enable: true, expected: fixture.expected, fetched: emitted }];
+    if (fixture === cases.shape) {
+      // A consumer can import an optional extension and decide at startup whether to fetch it.
+      scenarios.push({ enable: false, expected: [empty, empty], fetched: [expectedFiles["x11-core.wasm"]] });
+    }
+    for (const { enable, expected, fetched } of scenarios) {
+      const page = await browser.newPage();
+      try {
+        const received = new Set();
+        page.on("response", response => {
+          const path = new URL(response.url()).pathname.slice(1);
+          if (response.ok() && path.endsWith(".wasm")) received.add(path);
+        });
+        await page.goto("http://127.0.0.1:" + server.address().port);
+        assert.deepEqual(await page.evaluate(probeServers, enable), expected);
+        const hashes = await Promise.all([...received].map(path => hash(outDir, path)));
+        assert.deepEqual(hashes.sort(), fetched, "Browser did not fetch exactly the selected Wasm binaries");
+      } finally {
+        await page.close();
+      }
+    }
   } finally {
-    await page.close();
     await new Promise(done => server.close(done));
   }
 }
@@ -107,18 +119,17 @@ try {
   const browser = await chromium.launch();
   try {
     for (const [name, fixture] of Object.entries(cases)) {
-      const expectedFiles = await Promise.all(fixture.binaries.map(binary => {
+      const expectedFiles = Object.fromEntries(await Promise.all(fixture.binaries.map(async binary => {
         const matches = packaged.filter(file => basename(file) === binary);
         assert.equal(matches.length, 1, "Expected one packaged " + binary);
-        return hash(packageDir, matches[0]);
-      }));
-      expectedFiles.sort();
+        return [binary, await hash(packageDir, matches[0])];
+      })));
       await writeFile(join(consumer, "app.js"), fixture.entry +
-        "\nglobalThis.startServers = () => Promise.all([" + fixture.servers.join(",") + "]);\n");
+        "\nglobalThis.startServers = enable => Promise.all([" + fixture.servers.join(",") + "]);\n");
       for (const [tool, bundle] of Object.entries(builders)) {
         const out = join(consumer, "dist", tool, name);
         await bundle(out);
-        await checkBuild(browser, out, expectedFiles, fixture.expected);
+        await checkBuild(browser, out, fixture, expectedFiles);
         console.log(tool + " / " + name + " passed (" + fixture.binaries.join(", ") + ")");
       }
     }

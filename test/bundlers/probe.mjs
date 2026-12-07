@@ -1,6 +1,6 @@
 // Runs in Chromium against a server created by the bundled public API.
-export async function probeServers() {
-  const servers = await globalThis.startServers();
+export async function probeServers(enable) {
+  const servers = await globalThis.startServers(enable);
   return servers.map((server) => {
     const connection = server.openConnection();
     function exchange(packet) {
