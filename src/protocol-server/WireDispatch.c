@@ -1,5 +1,4 @@
 #include "WireInt.h"
-#include "extensions/XiInt.h"
 
 /* Core request envelopes from X11 protocol version 11.0. Positive sizes
  * are fixed, negative sizes have a checked variable-length tail. */
@@ -439,33 +438,13 @@ static void PropertyRequest(X11WasmWire *w, const unsigned char *p, size_t n)
 
 void WireDispatch(X11WasmWire *w, const unsigned char *p, size_t n)
 {
-    if (p[0] == BROWSER_XI_OPCODE) {
-        WireXI(w, p, n);
+    if (p[0] >= 128) {
+        X11WasmExtensionDispatch dispatch = BrowserExtensionRequest(p[0]);
+        if (dispatch) dispatch(w, p, n);
+        else WireError(w, BadRequest, 0);
         return;
     }
-    if (p[0] == X11_WASM_BIG_REQUESTS_MAJOR_OPCODE) {
-        if (p[1] != 0) {
-            WireError(w, BadRequest, 0);
-        } else if (n != 4) {
-            WireError(w, BadLength, 0);
-        } else {
-            unsigned char *reply = WireReply(w, 0);
-            if (reply) {
-                w->bigRequests = 1;
-                WirePut32(w, reply + 8, X11_WASM_EXTENDED_MAX_REQUEST_SIZE);
-            }
-        }
-        return;
-    }
-    if (p[0] == X11_WASM_SHAPE_MAJOR_OPCODE) {
-        WireShape(w, p, n);
-        return;
-    }
-    if (p[0] == X11_WASM_XTEST_MAJOR_OPCODE) {
-        WireXTest(w, p, n);
-        return;
-    }
-    int bytes = p[0] < 128 ? requestBytes[p[0]] : 0;
+    int bytes = requestBytes[p[0]];
     if (!bytes) {
         WireError(w, BadRequest, 0);
         return;

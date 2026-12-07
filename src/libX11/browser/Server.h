@@ -53,22 +53,11 @@ typedef struct BrowserClient {
     struct BrowserClient *next;
 } BrowserClient;
 
-typedef struct X11WasmExtensionInfo {
-    const char *name;
-    int majorOpcode;
-    int firstEvent;
-    int firstError;
-    Bool wire;
-} X11WasmExtensionInfo;
-
 extern BrowserClient x11wasm_primaryClient;
 extern X11WasmDisplayState x11wasm_browserDisplay;
 extern int x11wasm_browserDisplayInitialized;
 extern XErrorHandler x11wasm_errorHandler;
 extern XIOErrorHandler x11wasm_ioErrorHandler;
-extern const X11WasmExtensionInfo x11wasm_browserExtensions[];
-extern const size_t x11wasm_browserExtensionCount;
-
 /* Displays, clients and resource lifetime. */
 BrowserClient *BrowserClientForDisplay(Display *display);
 X11WasmResource *BrowserFindServerResource(XID id);
@@ -109,8 +98,6 @@ int BrowserValidateScreenSaverPreferBlanking(
 
 /* Screens and extensions. */
 int BrowserResizeScreen(int screen, unsigned int width, unsigned int height, int queueEvents);
-const X11WasmExtensionInfo *BrowserFindExtension(
-    const char *name);
 int BrowserResizeRoot(
     unsigned int width,
     unsigned int height,

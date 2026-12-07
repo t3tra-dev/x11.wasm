@@ -12,15 +12,12 @@ static void QueryExtension(X11WasmWire *w, const unsigned char *name, size_t siz
     unsigned char *reply = WireReply(w, 0);
     if (!reply)
         return;
-    for (size_t i = 0; i < x11wasm_browserExtensionCount; ++i) {
-        const X11WasmExtensionInfo *ext = &x11wasm_browserExtensions[i];
-        if (ext->wire && strlen(ext->name) == size && !memcmp(name, ext->name, size)) {
-            reply[8] = True;
-            reply[9] = ext->majorOpcode;
-            reply[10] = ext->firstEvent;
-            reply[11] = ext->firstError;
-            return;
-        }
+    const X11WasmExtensionInfo *ext = BrowserFindExtension((const char *)name, size, True);
+    if (ext) {
+        reply[8] = True;
+        reply[9] = ext->majorOpcode;
+        reply[10] = ext->firstEvent;
+        reply[11] = ext->firstError;
     }
 }
 
@@ -28,9 +25,10 @@ static void ListExtensions(X11WasmWire *w)
 {
     size_t bytes = 0;
     unsigned int count = 0;
-    for (size_t i = 0; i < x11wasm_browserExtensionCount; ++i) {
-        const X11WasmExtensionInfo *ext = &x11wasm_browserExtensions[i];
-        if (ext->wire) {
+    size_t installed = BrowserExtensionCount();
+    for (size_t i = 0; i < installed; ++i) {
+        const X11WasmExtensionInfo *ext = BrowserExtensionAt(i, True);
+        if (ext) {
             bytes += 1 + strlen(ext->name);
             ++count;
         }
@@ -40,9 +38,9 @@ static void ListExtensions(X11WasmWire *w)
         return;
     reply[1] = count;
     unsigned char *name = reply + 32;
-    for (size_t i = 0; i < x11wasm_browserExtensionCount; ++i) {
-        const X11WasmExtensionInfo *ext = &x11wasm_browserExtensions[i];
-        if (ext->wire) {
+    for (size_t i = 0; i < installed; ++i) {
+        const X11WasmExtensionInfo *ext = BrowserExtensionAt(i, True);
+        if (ext) {
             size_t len = strlen(ext->name);
             *name++ = len;
             memcpy(name, ext->name, len);

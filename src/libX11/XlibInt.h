@@ -37,6 +37,7 @@
 #endif
 
 #include "browser/Protocol.h"
+#include "browser/Extensions.h"
 #include "browser/Server.h"
 #include "browser/Events.h"
 #include "browser/Input.h"

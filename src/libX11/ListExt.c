@@ -7,13 +7,17 @@ XListExtensions(
 {
     BrowserFlushPixmapRequests(display);
     char **list;
-    size_t count = x11wasm_browserExtensionCount;
+    size_t count = BrowserExtensionCount();
     size_t i;
 
     (void)display;
+    if (!count) {
+        if (nextensionsReturn) *nextensionsReturn = 0;
+        return NULL;
+    }
     list = (char **)ckalloc(sizeof(char *) * (count + 1U));
     for (i = 0; i < count; i++) {
-	list[i] = BrowserDupString(x11wasm_browserExtensions[i].name);
+	list[i] = BrowserDupString(BrowserExtensionAt(i, False)->name);
     }
     list[count] = NULL;
     if (nextensionsReturn != NULL) {

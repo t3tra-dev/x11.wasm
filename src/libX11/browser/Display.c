@@ -187,6 +187,7 @@ BrowserInitDisplay(void)
     if (x11wasm_browserDisplayInitialized) {
 	return;
     }
+    BrowserStartExtensions();
     memset(state, 0, sizeof(*state));
 
     state->allowedWindowEventMask = X11_WASM_CORE_WINDOW_EVENT_MASK;

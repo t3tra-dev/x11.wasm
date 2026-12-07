@@ -9,7 +9,7 @@ XQueryExtension(
     int *firstErrorReturn)
 {
     BrowserFlushPixmapRequests(display);
-    const X11WasmExtensionInfo *extensionPtr = BrowserFindExtension(name);
+    const X11WasmExtensionInfo *extensionPtr = BrowserFindExtension(name, name ? strlen(name) : 0, False);
 
     (void)display;
     if (majorOpcodeReturn != NULL) {

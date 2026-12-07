@@ -924,18 +924,26 @@ X11WasmTestXlibApis(void)
             && xiVersion->major_version == 1 && xiVersion->minor_version == 3;
     XFree(xiVersion);
     if (!supportsXI13) goto cleanup;
+    static const struct { const char *name; int opcode; } expectedExtensions[] = {
+        { X11_WASM_EXTENSION_NAME, X11_WASM_EXTENSION_MAJOR_OPCODE },
+        { X11_WASM_BIG_REQUESTS_EXTENSION_NAME, X11_WASM_BIG_REQUESTS_MAJOR_OPCODE },
+        { XTestExtensionName, X11_WASM_XTEST_MAJOR_OPCODE },
+        { ScreenSaverName, X11_WASM_SCREENSAVER_MAJOR_OPCODE },
+        { "SHAPE", X11_WASM_SHAPE_MAJOR_OPCODE },
+        { INAME, BROWSER_XI_OPCODE },
+    };
     extensionList = XListExtensions(&x11wasm_browserDisplay.display, &extensionCount);
     if (!XTestQueryExtension(&x11wasm_browserDisplay.display, &firstEvent,
             &firstError, &majorOpcode, &screenSaverMinor)
             || firstEvent || firstError || majorOpcode != XTestMajorVersion
             || screenSaverMinor != XTestMinorVersion || !extensionList
-            || extensionCount != (int)x11wasm_browserExtensionCount
+            || extensionCount != (int)(sizeof(expectedExtensions) / sizeof(expectedExtensions[0]))
             || extensionList[extensionCount] != NULL) goto cleanup;
     for (int i = 0; i < extensionCount; i++) {
-        if (!extensionList[i] || strcmp(extensionList[i], x11wasm_browserExtensions[i].name)
+        if (!extensionList[i] || strcmp(extensionList[i], expectedExtensions[i].name)
                 || !XQueryExtension(&x11wasm_browserDisplay.display,
                 extensionList[i], &majorOpcode, &firstEvent, &firstError)
-                || majorOpcode != x11wasm_browserExtensions[i].majorOpcode)
+                || majorOpcode != expectedExtensions[i].opcode)
             goto cleanup;
         for (int j = 0; j < i; j++) {
             if (!strcmp(extensionList[i], extensionList[j])) goto cleanup;
