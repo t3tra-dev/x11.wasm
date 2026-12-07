@@ -1,0 +1,12 @@
+--- a/src/Alloc.c
++++ b/src/Alloc.c
+@@ -182,3 +182,9 @@
+ XtRealloc(char *ptr, unsigned size)
+ {
++    /* A zero-size realloc can leave a live minimum-size dlmalloc chunk.
++     * The Intrinsics release the caller's non-null block in this case. */
++    if (ptr != NULL && size == 0) {
++        Xfree(ptr);
++        return NULL;
++    }
+     if (ptr == NULL) {

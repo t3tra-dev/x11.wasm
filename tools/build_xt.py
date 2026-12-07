@@ -38,7 +38,8 @@ def main():
     # Upstream's wait implementation always takes drop_lock, including on
     # single-threaded builds. Its declaration and one caller still omit it.
     patches = ROOT / "src/xt-client"
-    for patch in ("single-thread-wait.patch", "session-shell.patch", "next-event-wake.patch"):
+    for patch in ("single-thread-wait.patch", "session-shell.patch", "next-event-wake.patch",
+                  "realloc-zero.patch"):
         run("patch", "-p1", "-i", patches / patch, cwd=xt)
     for dependency in (sm, ice):
         shutil.copytree(dependency / "include/X11", include / "X11", dirs_exist_ok=True)
