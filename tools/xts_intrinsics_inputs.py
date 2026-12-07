@@ -33,7 +33,8 @@ def correct_xt_source(source, directory):
     # AVS repeats its private SquareCell class in multiple test programs.
     # GetCopyGC takes the base Xt Widget, including in this SetValues method.
     text = original.replace("GetCopyGC(newcw);", "GetCopyGC((Widget)newcw);")
-    handlers = set(SET_HANDLER.findall(text))
+    # Companion C files may refer to callbacks defined by the main .m input.
+    handlers = set(SET_HANDLER.findall(text)) if source.suffix == ".m" else set()
     guarded = False
     for handler in sorted(handlers):
         definition = re.compile(r'(\bvoid\s+)' + handler +
