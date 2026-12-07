@@ -31,7 +31,7 @@ _Noreturn void xts_avs_exit(int status);
 #define KROF3(pid, status, timeout) \
     XTS_AVS_WAIT(pid, timeout) \
     (status) = xts_avs_wait_status; \
-} while (0)
+} while (0);
 #define KROF2(pid, status) KROF3(pid, status, MAX_TIME_TO_RUN)
 
 #define exit(status) xts_avs_exit(status)
