@@ -68,7 +68,7 @@ The X.Org X Test Suite runs in the browser against `libx11wasm.a`, without a hos
 make test-xts XTS_SRC=/path/to/xts
 ```
 
-Each upstream test purpose is counted once, including those exercised in both byte orders.
+Each upstream test purpose is counted once across byte orders, function and macro variants, and screen configurations. The default visual, depth and colormap tests run with TrueColor, PseudoColor and GrayScale primary screens.
 
 | Suite | Purposes run / upstream | TET PASS |
 | --- | ---: | ---: |

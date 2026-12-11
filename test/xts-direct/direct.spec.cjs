@@ -43,14 +43,22 @@ const test = base.extend({
   }, { scope: "worker" }],
 });
 
+function screenConfigurations(category, name) {
+  if (/^Xlib3\/XDefault(?:Visual|Depth|Colormap)(?:OfScreen)?(?:_m)?$/.test(name)) {
+    return ["TrueColor", "PseudoColor", "GrayScale"].map(primaryVisual => ({ primaryVisual, byteOrder: 0 }));
+  }
+  const primaryVisual = category === "xcms" ? "PseudoColor" : "TrueColor";
+  // Xst normally forks its tester, inheriting pristine globals in each byte order.
+  const byteOrders = /^(?:Xproto|XIproto)\//.test(name) ? [1, 2] : [0];
+  return byteOrders.map(byteOrder => ({ primaryVisual, byteOrder }));
+}
+
 for (const { category, name, script, purposes, expectedVerdicts = {} } of plan) {
   for (const purpose of purposes) {
     test(`${category} / ${name} TP ${purpose}`, async ({ page, xtsOrigin }, testInfo) => {
       const messages = [];
       page.on("console", message => messages.push(message.text()));
-      // Xst normally forks its tester, inheriting pristine globals in each byte order.
-      const byteOrders = /^(?:Xproto|XIproto)\//.test(name) ? [1, 2] : [0];
-      for (const byteOrder of byteOrders) {
+      for (const { primaryVisual, byteOrder } of screenConfigurations(category, name)) {
         const children = [];
         let result;
         do {
@@ -75,7 +83,7 @@ for (const { category, name, script, purposes, expectedVerdicts = {} } of plan) 
                 [purpose, screens.length, byteOrder], { async: true })).catch(reject);
             });
             return { result, children };
-          }, { purpose, byteOrder, children, primaryVisual: category === "xcms" ? "PseudoColor" : "TrueColor" });
+          }, { purpose, byteOrder, children, primaryVisual });
           result = outcome.result;
           if (result === -1) {
             expect(outcome.children).toHaveLength(completed + 1);
@@ -84,7 +92,8 @@ for (const { category, name, script, purposes, expectedVerdicts = {} } of plan) 
         } while (result === -1);
         const verdict = tetVerdicts[result] ?? `UNKNOWN(${result})`;
         testInfo.annotations.push({ type: "TET", description: verdict });
-        const context = byteOrder ? [`Xst byte order ${byteOrder}`, ...messages] : messages;
+        const context = [`Primary visual ${primaryVisual}`, ...messages];
+        if (byteOrder) context.unshift(`Xst byte order ${byteOrder}`);
         expect.soft(verdict, context.join("\n")).toBe(expectedVerdicts[purpose] ?? "PASS");
       }
     });
