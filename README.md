@@ -19,7 +19,7 @@ win.map();
 
 `root` accepts an element or CSS selector. To reuse a canvas for the root window, put it directly inside that container. Each `openDisplay()` shares the server's windows and has its own event queue. Call `win.destroy()` to remove one window or `display.close()` to close the client. [JavaScript API](npm/README.md)
 
-The package entry point starts the full server. To select extensions when building from this checkout, import `createX11Server` from `x11.wasm/core` and pass an `extensions` array at startup. For example, import `shape` from `x11.wasm/extensions/shape` and use `extensions: [shape]`. The core entry point loads only the selected extensions. [Extension imports](npm/README.md#choose-server-extensions)
+The package entry point starts the full server. To select extensions, import `createX11Server` from `x11.wasm/core` and pass an `extensions` array at startup. For example, import `shape` from `x11.wasm/extensions/shape` and use `extensions: [shape]`. The core entry point loads only the selected extensions. [Extension imports](npm/README.md#choose-server-extensions)
 
 ## C API
 
